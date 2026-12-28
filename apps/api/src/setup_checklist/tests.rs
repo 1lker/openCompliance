@@ -192,10 +192,7 @@ impl Fixture {
     }
 
     async fn today(&self) -> NaiveDate {
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&self.pool)
-            .await
-            .unwrap()
+        open_compliance_core::test_support::utc_today(&self.pool).await
     }
 
     async fn create_scope_entry(

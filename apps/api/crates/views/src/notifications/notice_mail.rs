@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use open_compliance_core::{account_mail::fill, outbound_mail::UNTRANSLATED};
 
-use crate::test_title_search;
+use crate::{devices::statements::WORK_TITLE, test_title_search};
 
 /// The two forms the languages of the app tell apart in an email's counts.
 #[derive(Deserialize)]
@@ -38,9 +38,13 @@ pub(super) struct Words {
     line_overdue: String,
     line_due_soon: String,
     pub(super) source_gone: String,
+    pub(super) approved_changes: Counted,
+    state_computer: String,
     more: String,
     pub(super) work_count: Counted,
     pub(super) update_count: Counted,
+    /// What an assignment asks of its owner, by the kind of the record.
+    asks: HashMap<String, String>,
     collection_subject: String,
     collection: String,
     reminder_subject: String,
@@ -51,6 +55,7 @@ pub(super) struct Words {
     reply_subject: String,
     proof_expiring: String,
     proof_expired: String,
+    backup_overdue: String,
     signal: String,
     signal_line: String,
     signals_many: Counted,
@@ -61,8 +66,10 @@ pub(super) struct Words {
     pub(super) relay_subject: String,
     pub(super) relay_body: String,
     pub(super) open: String,
+    pub(super) backup_guide: String,
     pub(super) choose: String,
     pub(super) turn_off: String,
+    pub(super) slack_choose: String,
     pub(super) page: PageWords,
 }
 
@@ -148,6 +155,14 @@ impl Words {
         fill(line, &[("title", title), ("date", &self.date(due_on))])
     }
 
+    /// The title of a piece of due work: a text of the product in this language, a record's own as it is.
+    pub(super) fn work_title(&self, title: &str, language: &str) -> String {
+        if title == WORK_TITLE {
+            return self.state_computer.clone();
+        }
+        test_title_search::translated(title, language).unwrap_or_else(|| title.to_owned())
+    }
+
     /// The state and the last day of a piece of due work, without its title.
     pub(super) fn due_detail(&self, due_on: NaiveDate, overdue: bool) -> String {
         let detail = if overdue {
@@ -156,6 +171,11 @@ impl Words {
             &self.page.due_soon
         };
         fill(detail, &[("date", &self.date(due_on))])
+    }
+
+    /// What the assignment of a record of kind `of` asks of its owner.
+    pub(super) fn ask(&self, of: &str) -> Option<String> {
+        self.asks.get(of).cloned()
     }
 
     /// `text` as a sentence. A text or a title at its end may bring its own full stop.
@@ -211,7 +231,16 @@ impl Said {
     /// The text in `language`, or `None` when this version has no words for it: a stored message may be older or
     /// newer than the words.
     pub(super) fn text(&self, language: &str) -> Option<String> {
-        self.fill(self.template(language)?, language)
+        let text = self.fill(self.template(language)?, language)?;
+        let consequence = self
+            .key
+            .strip_prefix("headline.")
+            .and_then(|kind| NOTICES.get(language)?.get("consequence")?.get(kind));
+        Some(match consequence {
+            Some(consequence) if language == "ja" => format!("{text}。{consequence}"),
+            Some(consequence) => format!("{text}. {consequence}"),
+            None => text,
+        })
     }
 
     /// The text for a subject line, which is shorter for some events.
@@ -223,6 +252,7 @@ impl Said {
             "reminder_overdue" => &words.reminder_overdue_subject,
             "headline.trust_center_proof_expiring" => &words.proof_expiring,
             "headline.trust_center_proof_expired" => &words.proof_expired,
+            "headline.backup_overdue" => &words.backup_overdue,
             key if key.starts_with("mention.") => &words.mention_subject,
             key if key.starts_with("reply.") => &words.reply_subject,
             _ => return self.text(language),

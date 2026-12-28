@@ -103,7 +103,8 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     if (showMissing) {
       setError(undefined);
       showMissing();
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('[role="main"] [aria-invalid="true"]')?.focus());
+      requestAnimationFrame(() => document
+        .querySelector<HTMLElement>('[role="main"] :is([aria-invalid="true"], [data-oc-missing-note])')?.focus());
       return;
     }
     setError(undefined);

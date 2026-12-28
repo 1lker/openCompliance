@@ -16,7 +16,8 @@ import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { ApiError } from "../shared/apiError";
 import { documentName } from "../shared/documentName";
 import { saveBlob } from "../shared/download";
-import { withRequestTimeout } from "../shared/timeouts";
+import { downloadFailureText } from "../shared/downloadFailure";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -25,7 +26,7 @@ import { formatCount } from "../ui/format";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import {
   ContentStack, EmptyState, Facts, InlineFacts, ListRow, Notice, Page, PageFailure, PageHeaderMenu, ProseMeasure, Region, Rows,
-  TextLink, useTabPanelIds,
+  TextLink, Timeline, TimelineEntry, useTabPanelIds,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { TabCount } from "../ui/layout/TabCount";
@@ -39,6 +40,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import ApproveDialog from "./ApproveDialog";
+import { DocumentOutcome } from "./DocumentOutcome";
 import EditDetailsDrawer from "./EditDetailsDrawer";
 import EditSectionDrawer from "./EditSectionDrawer";
 import { gapMarks } from "./gaps";
@@ -52,6 +54,12 @@ import { useDocumentWrite } from "./useDocumentWrite";
 
 type Editor = { kind: "section"; key: string; isStep?: true } | { kind: "compare"; key: string } | { kind: "details" }
   | { kind: "approve" } | { kind: "signed" };
+
+/** The sign of a revision in the document's history: approved, first written, or changed. */
+function revisionSign({ revision, approval }: Soc2Document["revisions"][number]) {
+  if (approval) return { icon: "oc:approved", tone: "success" } as const;
+  return { icon: revision === 1 ? "oc:add" : "oc:draft" } as const;
+}
 
 /**
  * What the newest revision needs next: its first gap, a look at the first section whose records changed, an approval, or
@@ -167,7 +175,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs(untitled)} />
-          <PageSkeleton kind="record" label={t("record.loading")} />
+          <PageSkeleton kind="record" label={t("record.loading")} hasOutcome hasTabs />
         </ContentStack>
       </Page>
     );
@@ -185,6 +193,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
   // Fill next gap goes on to the following section with a gap after each save; Edit saves one section.
   const isStepping = editor?.kind === "section" && editor.isStep === true;
   const changedSections = document.sections.filter(({ recordsChanged }) => recordsChanged).length;
+  const seesChanged = changedSections > 0 && (canManage || (canApprove && document.state === "draft"));
   // A signed file belongs to an approved revision: the one open, or the newest one while a draft is open.
   const approvedRevision = document.approval ? document.revision
     : document.revisions.find(({ approval }) => approval !== null)?.revision;
@@ -209,7 +218,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
     setIsExporting(true);
     try {
       const { blob, filename } = await exportSoc2Document(access, document.id, document.revision, format,
-        withRequestTimeout(controller.signal), allowMissingCharacters);
+        withRequestTimeout(controller.signal, LARGE_DOWNLOAD_TIMEOUT_MS), allowMissingCharacters);
       if (controller.signal.aborted) return;
       saveBlob(blob, filename);
       toast.done(t("download.done"));
@@ -217,7 +226,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
       else if (error instanceof ControlScopeError) onAccessChange();
-      else if (!incompletePdf.offer(error, () => void download(format, true))) toast.failed(t("download.failed"));
+      else if (!incompletePdf.offer(error, () => void download(format, true))) toast.failed(downloadFailureText(error, t("download.failed")));
     } finally {
       exporting.current = null;
       if (!controller.signal.aborted) setIsExporting(false);
@@ -230,7 +239,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
   ) : !isCurrent ? (
     <Notice status="info" title={t("revision.earlier", { revision: formatCount(document.revision) })}
       action={<Button label={t("revision.openCurrent")} variant="secondary" onClick={() => goTo({ revision: null })} />} />
-  ) : changedSections > 0 && (canManage || (canApprove && document.state === "draft")) ? (
+  ) : tab === "document" ? undefined : seesChanged ? (
     <Notice status="info" title={t("section.changed", { count: changedSections, value: formatCount(changedSections) })}
       description={canManage ? t("section.changedHint") : t("section.changedApprover")} />
   ) : document.state === "draft" && document.approvableFrom ? (
@@ -262,20 +271,17 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       leadFacts={[document.reportType === "type1" ? t("details.asOf") : t("details.period"), t("record.gaps")]}
       facts={(
         <Facts placement="page" items={[
-          { icon: "oc:document", label: t("list.document"), value: kindLabels[document.kind] },
-          { icon: "oc:evidence", label: t("reportType.label"), value: reportTypeLabels[document.reportType] },
+          { label: t("list.document"), value: kindLabels[document.kind] },
+          { label: t("reportType.label"), value: reportTypeLabels[document.reportType] },
           {
-            icon: "oc:factDate",
             label: document.reportType === "type1" ? t("details.asOf") : t("details.period"),
             value: reportPeriod(document),
           },
           {
-            icon: "oc:periodCovered",
             label: t("details.bridgeThrough"),
             value: document.details.bridgeThrough && <DateText value={document.details.bridgeThrough} />,
           },
           {
-            icon: "oc:audits",
             label: t("record.audit"),
             value: document.engagement && (
               <TextLink href={engagementHref({ engagementId: document.engagement.id })} type="inherit">
@@ -284,18 +290,15 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
             ),
           },
           {
-            icon: "oc:workspace",
             label: t("details.auditorFirm"),
             value: document.details.auditorFirm && <bdi>{document.details.auditorFirm}</bdi>,
           },
-          { icon: "oc:evidenceGap", label: t("record.gaps"), value: document.gapCount > 0 && formatCount(document.gapCount) },
+          { label: t("record.gaps"), value: document.gapCount > 0 && formatCount(document.gapCount) },
           {
-            icon: "oc:factRevision",
             label: t("record.changedBy"),
             value: <Person person={document.revisedBy} secondary={<DateText value={document.revisedAt} />} inline />,
           },
           {
-            icon: "oc:approved",
             label: t("record.approvedBy"),
             value: document.approval && (
               <Person person={document.approval.approvedBy} secondary={<DateText value={document.approval.approvedAt} />} inline />
@@ -350,6 +353,9 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
     >
       {tab === "document" && (
         <ContentStack>
+          {isCurrent && (
+            <DocumentOutcome document={document} changedSections={seesChanged ? changedSections : 0} canManage={canManage} />
+          )}
           {document.sections.map((section) => (
             <Region
               key={section.key}
@@ -396,23 +402,24 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
         </Rows>
       ))}
       {tab === "history" && (
-        <Rows aria-label={t("revision.history")}>
+        <Timeline aria-label={t("revision.history")}>
           {document.revisions.map((item) => (
-            <ListRow
+            <TimelineEntry
               key={item.revision}
-              title={t("revision.number", { revision: formatCount(item.revision) })}
-              href={soc2DocumentsHref({ documentId: document.id, revision: item.revision === document.currentRevision ? null : item.revision })}
-              status={item.approval ? <LifecycleText kind="soc2_document" state="approved" /> : undefined}
-              meta={(
-                <InlineFacts items={[
-                  <Person key="person" person={item.revisedBy} inline />,
-                  <DateText key="date" value={item.revisedAt} withTime />,
-                  item.approval?.singleOperator && <Text key="alone" type="supporting" color="secondary">{t("approve.aloneMark")}</Text>,
-                ]} />
+              {...revisionSign(item)}
+              title={(
+                <TextLink href={soc2DocumentsHref({ documentId: document.id, revision: item.revision === document.currentRevision ? null : item.revision })}>
+                  {t("revision.number", { revision: formatCount(item.revision) })}
+                </TextLink>
               )}
-            />
+              status={item.approval ? <LifecycleText kind="soc2_document" state="approved" /> : undefined}
+              at={<DateText value={item.revisedAt} withTime />}
+              by={[<Person key="person" person={item.revisedBy} inline />]}
+            >
+              {item.approval?.singleOperator && <Text as="p" color="secondary">{t("approve.aloneMark")}</Text>}
+            </TimelineEntry>
           ))}
-        </Rows>
+        </Timeline>
       )}
       {incompletePdf.dialog}
     </Page>

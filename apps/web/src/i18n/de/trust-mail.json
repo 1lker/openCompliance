@@ -4,6 +4,14 @@
   "instructions": "Öffnen Sie den folgenden Link, um den Erhalt von Mitteilungen per E-Mail zu bestätigen. Der Link läuft in 24 Stunden ab.",
   "ignore": "Falls Sie kein Abonnement angefordert haben, können Sie diese Nachricht ignorieren.",
   "unsubscribe": "Mitteilungen abbestellen",
+  "request": {
+    "confirm": "Bestätigen Sie Ihre Dokumentenanfrage",
+    "instructions": "Öffnen Sie den Link unten und wählen Sie „Anfrage bestätigen“, um Ihre Anfrage nach Dokumenten an {{site}} zu senden. Der Link ist 24 Stunden gültig.",
+    "text": "Bestätigen Sie, dass Sie bei {{site}} Dokumente angefragt haben. Das Team sieht Ihre Anfrage erst nach Ihrer Bestätigung.",
+    "button": "Anfrage bestätigen",
+    "note": "Der Link ist 24 Stunden gültig.",
+    "ignore": "Wenn Sie keine Dokumente angefragt haben, können Sie diese Nachricht ignorieren. Ohne Ihre Bestätigung wird nichts gesendet."
+  },
   "access": {
     "subject": "Ihr Zugriff: {{site}}",
     "body": "Die Dokumente, die Sie auf dieser Seite angefordert haben, stehen bereit: {{site}}. Öffnen Sie sie über den folgenden Link. Er ist gültig bis {{expires}}.",

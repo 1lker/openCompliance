@@ -97,6 +97,26 @@
     "hrSystems": "RH",
     "deviceManagement": "Appareils"
   },
+  "start": {
+    "title": "Commencer avec des brouillons prêts",
+    "lede": "Sélection établie d’après vos réponses. Modifiez-la maintenant ou plus tard.",
+    "controls": "Mesures",
+    "controlsDetail": "Ajoutées ensemble pour vos référentiels, sous votre responsabilité. Modifiables plus tard.",
+    "policies": "Politiques",
+    "policiesDetail": "Brouillons remplis avec les données de votre entreprise. Rien n’est publié.",
+    "risks": "Risques",
+    "risksDetail": "Risques courants avec des évaluations suggérées, à vérifier.",
+    "vendors": "Fournisseurs",
+    "vendorsDetail": "Issus des outils choisis, ajoutés comme proposés.",
+    "selected": "Sélection : {{selected}} sur {{total}}",
+    "choose": "Choisir",
+    "showAll": "Tout afficher ({{total}})",
+    "without": "Commencer sans brouillons",
+    "loading": "Chargement des brouillons…",
+    "failed": "Impossible de charger les brouillons.",
+    "retry": "Réessayer",
+    "nothingLeft": "Tout ce que nous pourrions suggérer figure déjà dans votre espace de travail."
+  },
   "team": {
     "title": "Qui participe à la configuration ?",
     "lede": "Les responsables des mesures, des politiques ou des preuves. Vous pouvez passer cette étape et les inviter plus tard.",
@@ -105,6 +125,7 @@
     "role": "Rôle à l’arrivée",
     "contributor": "Contributeur",
     "administrator": "Administrateur",
+    "administratorAlone": "Pour ouvrir mesures et politiques, ajoutez Responsable de la conformité sous Membres.",
     "emailed": "Chaque personne recevra un lien de connexion par e-mail à la fin de la configuration.",
     "links": "À la fin de la configuration, vous recevrez un lien de connexion distinct à transmettre à chaque personne.",
     "localLinks": "À la fin, vous obtenez un lien de connexion pour chaque personne. Ces liens ne s’ouvrent que sur cet ordinateur tant que le serveur n’a pas d’adresse accessible aux autres.",
@@ -124,6 +145,8 @@
     "title": "Configuration de {{name}} terminée",
     "lede": "Trois étapes pour obtenir vos premières preuves.",
     "next": "Étapes suivantes",
+    "leftovers": "Toujours dans votre espace de travail, bien que désélectionnés",
+    "leftoversDetail": "Une tentative précédente les avait déjà ajoutés. Retirez ce dont vous n’avez pas besoin dans son registre.",
     "connect": "Connecter {{name}}",
     "connectDetail": "Importe les enregistrements et lance les premières vérifications.",
     "connectors": "Connecter un premier outil",
@@ -135,7 +158,18 @@
     "policies": "Utiliser des modèles de politiques",
     "policiesDetail": "Les politiques attendues par vos référentiels.",
     "policiesAction": "Ouvrir",
-    "open": "Ouvrir l’espace de travail"
+    "open": "Ouvrir l’espace de travail",
+    "risks": "Vérifier vos risques",
+    "risksDetail": "Les évaluations sont des suggestions. Adaptez-les à votre entreprise.",
+    "ownControls": "Parcourir vos mesures",
+    "ownControlsDetail": "Confiez chacune à la personne qui l’applique.",
+    "drafts": "Terminer vos brouillons de politiques",
+    "draftsDetail": "Complétez ce qui manque, puis envoyez-les pour approbation.",
+    "featuresUnused": "Non utilisé par vos référentiels : {{features}}",
+    "featuresOff": "Retiré du menu : {{features}}",
+    "featuresDetail": "Un menu plus court pour votre équipe. Réversible dans les paramètres.",
+    "featuresTurnOff": "Retirer du menu",
+    "featuresTurnOn": "Afficher dans le menu"
   },
   "preview": {
     "caption": "Votre espace au fil de vos réponses",
@@ -147,11 +181,13 @@
     "evidence": "Preuves",
     "connectors": "Connecteurs",
     "people": "Personnes",
-    "controlsReady": "Mesures initiales à adopter"
+    "controlsReady": "Mesures initiales à adopter",
+    "program": "Votre programme"
   },
   "resume": {
     "title": "Terminer la configuration",
-    "body": "Entreprise, référentiels, outils et équipe en quelques étapes.",
+    "body": "Entreprise, référentiels, outils, premiers brouillons et équipe en quelques étapes.",
+    "cutShort": "La configuration s’est arrêtée avant que tout soit ajouté. Poursuivez-la pour ajouter le reste.",
     "start": "Commencer la configuration",
     "continue": "Poursuivre la configuration",
     "hide": "Masquer"

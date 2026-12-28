@@ -401,7 +401,6 @@ export default function ControlReviews({
               headingLevel={subsectionLevel}
               variant="first-use"
               placement="region"
-              hint={t("recordOneWhenTheOwnerHasCheckedThe")}
             >
               {t("noReviewsRecordedYet")}
             </EmptyState>

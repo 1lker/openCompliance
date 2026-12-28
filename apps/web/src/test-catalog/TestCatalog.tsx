@@ -11,6 +11,7 @@ import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -630,18 +631,17 @@ function CatalogList({
     };
 
     const emptyTable = filtered.length === 0 ? (
-      <EmptyState
-        title={t("tests.noMatches")}
-        description={t("tests.trySearch")}
-        isCompact
-        actions={(
+      <OcEmptyState variant="no-results"
+        hint={t("tests.trySearch")}
+        action={(
           <Button
             label={t("tests.clearFilters")}
             variant="secondary"
             onClick={clearFilters}
           />
-        )}
-      />
+        )}>
+        {t("tests.noMatches")}
+      </OcEmptyState>
     ) : (
       <EmptyState
         title={t("tests.emptyPage")}
@@ -852,9 +852,10 @@ function CatalogList({
       count: filtered.length, start: formatInlineCount(pageStart + 1),
       end: formatInlineCount(pageStart + pageRows.length), total: formatInlineCount(filtered.length),
     })
-    : t("tests.filtered", {
-      count: entries.length, shown: formatInlineCount(filtered.length), total: formatInlineCount(entries.length),
-    });
+    : filtered.length === entries.length ? t("tests.count", { count: entries.length, total: formatInlineCount(entries.length) })
+      : t("tests.filtered", {
+        count: entries.length, shown: formatInlineCount(filtered.length), total: formatInlineCount(entries.length),
+      });
 
   const statusOptions = (reviewer
     ? TEST_STATUS_OPTIONS.filter((option) => option.value !== "disabled")

@@ -15,6 +15,8 @@ export type ControlReviewSource = {
   reviewId: string;
 };
 
+export type FindingDetail = { scope: string; reportSummary: string | null; assessedOn: string | null };
+
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
 export type FixDocumentRef = { id: string; version: number; title?: string; uploadedThrough?: string };
@@ -79,6 +81,8 @@ export type RemediationTaskRecord = {
   vendor?: VendorSource | null;
   dataSubjectRequest?: DataSubjectRequestSource | null;
   controlReview?: ControlReviewSource | null;
+  /** What the external finding is about; sent only to the task's owner while the task is open. */
+  findingDetail?: FindingDetail;
   checkDetail: {
     result: TaskCheckResult;
     description: string;
@@ -259,6 +263,15 @@ function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
   };
 }
 
+function decodeFindingDetail(value: unknown): FindingDetail {
+  const finding = requireRecord(value);
+  return {
+    scope: requireText(finding.scope),
+    reportSummary: optionalText(finding.reportSummary),
+    assessedOn: optionalText(finding.assessedOn),
+  };
+}
+
 function decodeHandover(value: unknown): TaskHandover | undefined {
   if (value === undefined || value === null) return undefined;
   const handover = requireRecord(value);
@@ -362,6 +375,7 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     ...(task.controlReview !== undefined
       ? { controlReview: decodeControlReviewSource(task.controlReview) }
       : {}),
+    ...(task.findingDetail !== undefined ? { findingDetail: decodeFindingDetail(task.findingDetail) } : {}),
     checkDetail: decodeCheck(task.checkDetail),
     history: decodeHistory(task.history),
   };

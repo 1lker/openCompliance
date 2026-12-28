@@ -33,10 +33,15 @@
   },
   "timeline": {
     "showFull": "Vollständige Version anzeigen",
+    "showFullNumbered": "Vollständige Version {{number}} anzeigen",
     "changedFields": "Geänderte Felder",
     "was": "Vorher",
     "now": "Jetzt",
     "changedTo": "geändert zu"
+  },
+  "download": {
+    "serverBusy": "Der Server ist ausgelastet. Versuchen Sie den Download in einer Minute erneut.",
+    "inProgress": "Ein Download wird bereits vorbereitet. Versuchen Sie es danach erneut."
   },
   "dialog": {
     "back": "Zurück",
@@ -74,6 +79,9 @@
     "noChecksHint": "Erfasste Prüfergebnisse werden hier angezeigt."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Offen"
+    },
     "record": {
       "in_review": "In Überprüfung",
       "in_force": "In Kraft",
@@ -119,6 +127,13 @@
     "trust_center_document": {
       "published": "Veröffentlicht",
       "withdrawn": "Zurückgezogen"
+    },
+    "trust_center_policy": {
+      "not_public": "Nicht veröffentlicht",
+      "public": "Veröffentlicht",
+      "waiting_for_revision": "Aktualisierung ausstehend",
+      "not_in_force": "Nicht mehr in Kraft",
+      "page_hidden": "Veröffentlicht, Seite ausgeblendet"
     },
     "trust_center_domain": {
       "unverified": "Nicht bestätigt",
@@ -462,7 +477,7 @@
       "late": "Verspätet",
       "open": "Offen",
       "overdue": "Überfällig",
-      "nothing_to_check": "Nichts zu prüfen"
+      "nothing_to_check": "Nichts verfolgt"
     },
     "new_hire": {
       "in_progress": "In Arbeit",
@@ -485,7 +500,7 @@
       "late": "Verspätet entfernt",
       "open": "Offen",
       "overdue": "Überfällig",
-      "nothing_to_check": "Nichts zu prüfen"
+      "nothing_to_check": "Nichts verfolgt"
     },
     "training": {
       "complete": "Abgeschlossen",
@@ -525,7 +540,7 @@
     "sheetPicker": "Blatt",
     "sheetOf": "Blatt {{name}}, 1 von {{total}}",
     "noText": "Kein Text",
-    "textOnlyWord": "Nur Text. Kopf- und Fußzeilen, Fußnoten, Kommentare, Layout und Bilder sind in der heruntergeladenen Datei.",
+    "textOnlyWord": "Nur Text. Kopf- und Fußzeilen, Notizen, Kommentare, Layout und Bilder: herunterladen.",
     "textOnlySlides": "Nur Text. Sprechernotizen, Layout und Bilder sind in der heruntergeladenen Datei.",
     "startOnly": "Nur der Anfang dieser Datei wird angezeigt. Laden Sie sie herunter, um den Rest zu lesen.",
     "tooLarge": "Diese Datei ist zu groß für die Vorschau. Laden Sie sie herunter, um sie zu öffnen.",
@@ -544,6 +559,11 @@
       "docx": "Word-Dokument",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "Die Malware-Prüfung hat in dieser Datei etwas gefunden. Sie wurde nicht gespeichert.",
+    "notScannable": "Die Malware-Prüfung kann diese Datei nicht vollständig lesen, zum Beispiel wegen eines Passworts. Sie wurde nicht gespeichert.",
+    "unavailable": "Die Malware-Prüfung antwortet nicht, daher wurde die Datei nicht gespeichert. Versuchen Sie es später erneut."
   },
   "pdfCharacters": {
     "title": "In dieser PDF fehlen einige Zeichen",

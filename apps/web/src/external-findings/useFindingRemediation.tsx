@@ -44,10 +44,11 @@ export interface FindingRemediation {
   task: RemediationTaskRecord | null | undefined;
   /** The member recorded the fix and another member with program management verifies it. */
   blockedBySod: boolean;
+  /** Nobody has a task to fix it: none was opened, or a retest after the verified fix found the problem still open. */
+  needsTask: boolean;
   isOpen: boolean;
   isVerified: boolean;
   sentBackAt: string | null;
-  canAssign: boolean;
   isResolved: boolean;
   /** The state's one primary step: Assign remediation, Record fix or Verify fix. */
   primary?: ReactNode;
@@ -393,10 +394,10 @@ export function useFindingRemediation({
     state,
     task,
     blockedBySod,
+    needsTask,
     isOpen,
     isVerified,
     sentBackAt,
-    canAssign,
     isResolved,
     primary,
     secondary,

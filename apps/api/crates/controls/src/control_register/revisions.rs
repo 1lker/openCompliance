@@ -9,6 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::NaiveDate;
+use open_compliance_core::invalid_field::refused_body;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, types::Json as DbJson};
@@ -458,7 +459,7 @@ pub async fn append(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let due_soon = due_soon_days(window);
     let id = positive_id(&id)?;
-    let Json(mut request) = payload.map_err(|_| invalid())?;
+    let Json(mut request) = payload.map_err(refused_body)?;
     request.input.validate(&member)?;
     if request.expected_revision < 1 {
         return Err(invalid());

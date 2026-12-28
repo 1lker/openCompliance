@@ -29,9 +29,10 @@ import { DocumentField } from "./DocumentField";
 import { formatInlineCount } from "./labels";
 import { stakeholderQuery } from "./queries";
 import {
-  agreementKinds, knownMembers, memberRoles, stakeholderRoles, type Agreement, type Item, type Section, type SectionName,
+  agreementKinds, knownMembers, memberRoles, stakeholderRoles, type Agreement, type PlainItem as Item, type PlainSectionName as SectionName,
+  type Section,
 } from "./sections";
-import { dataSharedLabels, type Vendor } from "./transport";
+import { dataSharedLabels, type DataShared, type Vendor } from "./transport";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export function Stakeholder({ access, vendor, id }: { access: WorkspaceAccess; vendor: Vendor; id: string }) {
@@ -64,17 +65,20 @@ type Props = {
   onSave: (item: Item, requestId: string) => void;
 };
 
+/** The data of a new service while neither the vendor nor the person has said it; the form asks for it before saving. */
+const NOT_CHOSEN = "" as DataShared;
+
 export function SectionDrawer({ section, base, index, access, vendor, busy, error, onAccessChange, onClose, onSave }: Props) {
   const { t } = useTranslation("vendors");
   const people = knownMembers(access, vendor);
-  const current = base.items[index];
+  const current = base.items[index] as Item | undefined;
   const available = stakeholderRoles.filter(role =>
     !base.items.some((item, i) => i !== index && "role" in item && item.role === role));
   const [initial] = useState<Item>(() => {
     if (current) return current;
     switch (section) {
       case "agreements": return { kind: "other", title: "" };
-      case "services": return { name: "", description: "", dataShared: vendor.dataShared };
+      case "services": return { name: "", description: "", dataShared: vendor.dataShared ?? NOT_CHOSEN };
       case "subprocessors": return { name: "", purpose: "", country: "" };
       case "stakeholders": return { role: available[0] ?? "business_owner", memberId: "" };
     }
@@ -175,7 +179,7 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
         : !row.name.trim() ? ["name", required] : tooLong(row.name) ? ["name", limit]
           : "purpose" in row ? (!row.purpose.trim() ? ["purpose", required]
             : !row.country.trim() ? ["country", required] : tooLong(row.country) ? ["country", limit] : null)
-            : !row.description.trim() ? ["description", required] : null,
+            : !row.description.trim() ? ["description", required] : !row.dataShared ? ["dataShared", required] : null,
   );
   const title = t(`records.${section}.${current ? "edit" : "add"}`);
   const uploading = picker.mode === "upload";
@@ -254,7 +258,7 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
             <>
               <TextArea label={t("serviceProvided")} status={missingStatus("description")} value={row.description} rows={3} maxLength={TEXT_MAX}
                 isDisabled={busy} onChange={description => change({ ...row, description })} />
-              <Selector label={t("dataShared")} value={row.dataShared} isDisabled={busy}
+              <Selector label={t("dataShared")} status={missingStatus("dataShared")} value={row.dataShared} isDisabled={busy}
                 options={Object.entries(dataSharedLabels).map(([value, label]) => ({ value, label }))}
                 onChange={dataShared => { if (dataShared) change({ ...row, dataShared: dataShared as typeof row.dataShared }); }} />
             </>

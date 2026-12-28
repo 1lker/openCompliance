@@ -1,0 +1,45 @@
+name: Check a Terraform plan against framework requirements
+description: Says which SOC 2, ISO 27001, GDPR, KVKK and other requirements a change of infrastructure code would break, before it is applied.
+inputs:
+  plan:
+    description: The JSON of the plan, written with terraform show -json.
+    default: plan.json
+  source:
+    description: The folder the plan was made in, at the same commit.
+    default: .
+  frameworks:
+    description: The keys of the frameworks to ask for, with spaces or line breaks between them. Every framework when empty.
+    default: ""
+  settings:
+    description: The settings file. When empty, open-compliance.toml in the source folder or the nearest folder above it.
+    default: ""
+  only-new:
+    description: Whether to fail only on what this change brings, true or false.
+    default: "false"
+  strict:
+    description: Whether to fail also when a result cannot be decided, true or false.
+    default: "false"
+  oc:
+    description: The path of an oc command that is already there. When empty, the one of this release is downloaded and its signature checked.
+    default: ""
+outputs:
+  sarif:
+    description: The SARIF file with the findings, for github/codeql-action/upload-sarif.
+    value: ${{ steps.check.outputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      # Every input goes in through the environment, never into the text of the script.
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTION_REF: ${{ github.action_ref }}
+        INPUT_PLAN: ${{ inputs.plan }}
+        INPUT_SOURCE: ${{ inputs.source }}
+        INPUT_FRAMEWORKS: ${{ inputs.frameworks }}
+        INPUT_SETTINGS: ${{ inputs.settings }}
+        INPUT_ONLY_NEW: ${{ inputs.only-new }}
+        INPUT_STRICT: ${{ inputs.strict }}
+        INPUT_OC: ${{ inputs.oc }}
+      run: '"$GITHUB_ACTION_PATH/run.sh"'

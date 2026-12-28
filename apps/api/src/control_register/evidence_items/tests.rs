@@ -26,8 +26,24 @@ use crate::{
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const SOC2: &str = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
+/// Largest answer a test reads.
+const DOWNLOAD_MAX: usize = 1024 * 1024;
 const ACCESS_REVIEW: &str = "access-review";
 const BACKGROUND_CHECKS: &str = "background-checks";
+
+/// Posts `body` and returns the answer's bytes as text, for a file whose entries are not compressed.
+async fn download(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, String) {
+    let request = Request::post(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), DOWNLOAD_MAX).await.unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
 
 struct Fixture {
     _root: TempDir,
@@ -376,6 +392,46 @@ async fn a_replayed_revision_with_the_largest_expected_revision_is_refused() {
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "request_id_reused");
     assert_eq!(f.history(&control, &item).await.len(), 2);
+
+    // A workspace that works with SOC 2 alone owes no Statement of Applicability; ISO/IEC 27001 asks for one.
+    let control = f.adopt("adopt-risks", &["risk-assessment"]).await[0]
+        .1
+        .clone();
+    let asks_for_statement = async || {
+        let items = f.items(&control).await;
+        assert!(!items.is_empty());
+        items
+            .iter()
+            .any(|item| item["libraryItemId"] == "risk-assessment/statement-of-applicability")
+    };
+    assert!(!asks_for_statement().await);
+    let activate_iso = async |request: &str, active: bool| {
+        let (status, body) = call(
+            &f.app,
+            "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+            Some(&f.operator),
+            Some(json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": request, "active": active})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    };
+    activate_iso("activate-iso", true).await;
+    assert!(asks_for_statement().await);
+    // A control without its items is offered the statement only while the program asks for one.
+    f.forget_items(&control).await;
+    let offers_statement = async || {
+        let path = format!("/api/controls/{control}/evidence-items/library-changes");
+        let (status, offered) = call(&f.app, &path, Some(&f.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{offered}");
+        let changes = offered["changes"].as_array().unwrap();
+        assert!(!changes.is_empty());
+        changes
+            .iter()
+            .any(|change| change["libraryItemId"] == "risk-assessment/statement-of-applicability")
+    };
+    assert!(offers_statement().await);
+    activate_iso("deactivate-iso", false).await;
+    assert!(!offers_statement().await);
 }
 
 #[tokio::test]
@@ -567,10 +623,11 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
 
     // A file already on the control is linked to its item, never attached a second time.
     let document = f.upload("screening").await;
+    let evidence_day = today();
     let pin = |request: &str| {
         json!({
             "workspaceId": f.workspace, "memberId": "operator", "requestId": request,
-            "documentId": document, "version": 1, "evidenceOn": today(), "expectedRevision": 1,
+            "documentId": document, "version": 1, "evidenceOn": evidence_day, "expectedRevision": 1,
         })
     };
     let pins_path = format!("/api/controls/{control}/document-pins");
@@ -583,7 +640,7 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
         ("link-attached-again", StatusCode::OK),
     ] {
         let (status, answer) = f
-            .link(&control, &item_id, request, &document, today())
+            .link(&control, &item_id, request, &document, evidence_day)
             .await;
         assert_eq!(status, expected, "{answer}");
         assert_eq!(answer["item"]["documentCount"], 1, "{answer}");
@@ -758,6 +815,122 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     let readable = format!("/api/controls/{control}/document-pins/{newer_pin}/confirm");
     let (status, confirmed) = call(&f.app, &readable, Some(&holder), Some(as_holder)).await;
     assert_eq!(status, StatusCode::OK, "{confirmed}");
+
+    // The control's evidence as a ZIP, whose entries are stored as they are: each member gets the files they may
+    // open, and another workspace's control answers like a missing one.
+    let archive = format!("/api/controls/{control}/evidence-archive");
+    let hidden = format!("documents/{document}/v1/");
+    let open = format!("documents/{newer}/v1/");
+    // A linked statement nobody approved is named as left out.
+    sqlx::query(
+        "INSERT INTO control_evidence_item_records (workspace_id, item_id, control_id, kind, matched_by_template)
+         VALUES ($1, $2, $3, 'statement', true)",
+    )
+    .bind(&f.workspace)
+    .bind(item_id.parse::<i64>().unwrap())
+    .bind(control.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for (member, cookie, reads_all) in [("operator", &f.operator, true), ("holder", &holder, false)]
+    {
+        let (_, summary) = call(&f.app, &archive, Some(cookie), None).await;
+        assert_eq!(
+            json!([summary["documents"], summary["leftOut"]]),
+            if reads_all {
+                json!([2, 1])
+            } else {
+                json!([1, 2])
+            },
+            "{summary}"
+        );
+        let body = json!({"workspaceId": f.workspace, "memberId": member});
+        let (status, zip) = download(&f.app, &archive, cookie, body).await;
+        assert_eq!(status, StatusCode::OK, "{zip}");
+        assert!(zip.contains(&open));
+        assert_eq!(zip.contains(&hidden), reads_all, "{member}");
+    }
+    let past = format!("{archive}?from=2020-01-01&to=2020-12-31");
+    let (_, summary) = call(&f.app, &past, Some(&f.operator), None).await;
+    assert_eq!(summary["documents"], 0, "{summary}");
+    // A day the database cannot hold is a wrong request, not a failure of the server.
+    let out_of_range = format!("{archive}?from=-9999-01-01&to=2020-12-31");
+    let (status, _) = call(&f.app, &out_of_range, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // A period keeps older evidence while it is valid and marks what expired in it, a partial scan says so beside
+    // its verdict, and a statement approved later stays out.
+    sqlx::query(
+        "WITH records AS (
+             INSERT INTO control_manual_evidence
+                 (workspace_id, control_id, control_revision, title, document_reference, evidence_on, valid_until,
+                  submitted_by_member_id, request_id)
+             VALUES ($1, $2, 1, 'Lapsed record', 'ref-1', '2019-12-01', '2020-02-01', 'operator', 'archive-1'),
+                    ($1, $2, 1, 'Older record', 'ref-2', '2019-12-01', NULL, 'operator', 'archive-2'))
+         INSERT INTO control_prowler_evidence
+             (workspace_id, control_id, control_revision, scanner_version, account_id, check_id, resource_id,
+              observed_at, source_digest, reported_verdict, reported_coverage, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 1, '5.53.0', '111122223333', 's3_account_level_public_access_blocks',
+                 'arn:aws:s3:us-east-1:111122223333:account', '2020-03-01T12:00:00Z',
+                 'sha256:' || repeat('9', 64), 'pass', 'partial', 'operator', 'archive-scan')",
+    )
+    .bind(&f.workspace)
+    .bind(control.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let mut soa = json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": "archive-soa",
+        "title": "Statement"});
+    let versions = "/api/iso-27001/soa-versions";
+    let (status, draft) = call(&f.app, versions, Some(&f.operator), Some(soa.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{draft}");
+    let version = format!("{versions}/{}", draft["version"]["id"].as_str().unwrap());
+    let decision = json!({"workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+        "entries": [{"annexACode": "A.5.1", "applicable": true, "implementationStatus": "implemented"}]});
+    let request = Request::put(&version)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, &f.operator)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(decision.to_string()))
+        .unwrap();
+    let decided = f.app.clone().oneshot(request).await.unwrap().status();
+    assert_eq!(decided, StatusCode::OK);
+    let approve = format!("{version}/approve");
+    soa.as_object_mut().unwrap().remove("title");
+    soa["expectedRevision"] = json!(2);
+    soa["singleOperator"] = json!(true);
+    soa["approvalNote"] = json!("Synthetic approval");
+    let (status, approved) = call(&f.app, &approve, Some(&f.operator), Some(soa)).await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    let in_period = json!({"from": "2020-01-01", "to": "2020-12-31"});
+    for (period, statement) in [(json!({}), true), (in_period, false)] {
+        let mut body = json!({"workspaceId": f.workspace, "memberId": "operator"});
+        body.as_object_mut()
+            .unwrap()
+            .extend(period.as_object().unwrap().clone());
+        let (status, zip) = download(&f.app, &archive, &f.operator, body).await;
+        assert_eq!(status, StatusCode::OK, "{zip}");
+        assert!(zip.contains("Expired: valid until 2020-02-01"), "{zip}");
+        assert!(zip.contains(",pass,partial,"), "{zip}");
+        assert_eq!(zip.contains("Older record"), statement, "{zip}");
+        assert_eq!(
+            zip.contains("statements/statement-of-applicability-v1.json"),
+            statement,
+            "{zip}"
+        );
+    }
+    let framework = format!("{SOC2}/evidence-archive");
+    let (_, summary) = call(&f.app, &framework, Some(&f.operator), None).await;
+    assert_eq!(summary["documents"], 2, "{summary}");
+    let (status, _) = call(&f.app, &framework, Some(&holder), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let as_other = json!({"workspaceId": other.workspace, "memberId": "operator"});
+    let foreign = download(&other.app, &archive, &other.operator, as_other.clone()).await;
+    let missing = "/api/controls/999999999/evidence-archive";
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        foreign,
+        download(&other.app, missing, &other.operator, as_other).await
+    );
     let (status, set_aside) = f
         .revise(
             &control,

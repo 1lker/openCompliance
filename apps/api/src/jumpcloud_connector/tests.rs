@@ -505,7 +505,7 @@ async fn single_org_connect_and_run_never_passes_admin_mfa_on_flag_alone() {
 
 /// Missing scope (403) names the scope, Directory Insights HTTP 402 is classified as out-of-licence
 /// (not missing scope), and resetting the API key (HTTP 401) breaks the connection cleanly with
-/// `Revoked` health and every scope unknown.
+/// `Revoked` health and every scope unknown. A refused computer list keeps the last whole one.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
@@ -614,7 +614,44 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
         json!(["out_of_licence"])
     );
 
-    // 2. Reset API key (HTTP 401): verify returns 409 jumpcloud_api_key_refused + Revoked health,
+    // 2. A refused computer list (HTTP 403) keeps the last whole one, marked incomplete. Only a whole
+    //    read without computers removes it, and a refusal after that adds none.
+    let refused = || Reply::status(StatusCode::FORBIDDEN);
+    let none = Reply::ok(json!({ "totalCount": 0, "results": [] }));
+    //    Among the assets, the devices then stop being active, and their listing counts only while
+    //    the latest read was whole.
+    for (reply, stored, active, whole) in [
+        (refused(), Some((false, 3)), 3, false),
+        (none, None, 0, true),
+        (refused(), None, 0, false),
+    ] {
+        fake.set("/api/systems?limit=100&skip=0&sort=_id", reply);
+        let (status, ran) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{ran}");
+        let roster: Option<(bool, i32)> = sqlx::query_as(
+            "SELECT complete, jsonb_array_length(roster->'devices') FROM device_rosters
+             WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+        )
+        .bind(&workspace)
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        assert_eq!(roster, stored, "{ran}");
+        assert_eq!(ran["listsComputers"], stored.is_some(), "{ran}");
+        let assets: (i64, bool) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM assets WHERE workspace_id = $1 AND kind = 'device'
+                       AND provider = 'jumpcloud' AND state = 'active'), complete
+             FROM asset_syncs
+             WHERE workspace_id = $1 AND kind = 'device' AND provider = 'jumpcloud'",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(assets, (active, whole), "{ran}");
+    }
+
+    // 3. Reset API key (HTTP 401): verify returns 409 jumpcloud_api_key_refused + Revoked health,
     //    and a run records key_refused with every scope null (NOT missing permission).
     fake.reset_key();
     let (status, verify_err) =

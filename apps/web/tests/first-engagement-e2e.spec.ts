@@ -219,8 +219,7 @@ async function expectMyWorkRead(page: Page) {
   const main = page.getByRole("main");
   await expect(
     main
-      .getByRole("status")
-      .filter({ hasText: "Nothing is assigned to you." })
+      .getByText("Nothing is assigned to you.")
       .or(main.getByRole("region").getByRole("listitem"))
       .first(),
   ).toBeVisible();

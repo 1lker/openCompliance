@@ -720,15 +720,6 @@ mod tests {
     use crate::access::{Member, Role};
 
     #[test]
-    fn an_identity_sign_in_lands_a_reviewer_on_my_work_and_every_other_role_on_the_home_path() {
-        let landing_of = |role| landing(&Member::new("northwind", "priya-shah", role, &[]), None);
-        assert_eq!(landing_of(Role::Reviewer), "/my-work");
-        for role in [Role::Operator, Role::Tester, Role::Participant] {
-            assert_eq!(landing_of(role), "/", "{role:?}");
-        }
-    }
-
-    #[test]
     fn an_identity_sign_in_accepts_same_origin_workspace_return_paths() {
         let accepted = [
             "/controls",

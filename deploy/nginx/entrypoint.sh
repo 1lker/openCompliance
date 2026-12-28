@@ -69,5 +69,60 @@ if [ -n "${OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS:-}" ]; then
 fi
 mkdir -p /tmp/trust-center
 
+# Where the app's certificate comes from: the two files compose.https.yaml mounts, or, with
+# OPEN_COMPLIANCE_ACME_DIRECTORY (compose.auto-https.yaml), a service such as Let's Encrypt that nginx
+# asks for one and renews it with.
+modules_file=/tmp/open-compliance-modules.conf
+issuer_file=/tmp/open-compliance-issuer.conf
+certificate_file=/tmp/open-compliance-certificate.conf
+: > "$modules_file"
+: > "$issuer_file"
+if [ -z "${OPEN_COMPLIANCE_ACME_DIRECTORY:-}" ]; then
+    cat > "$certificate_file" <<'CONF'
+ssl_certificate /run/secrets/open_compliance_tls_certificate;
+ssl_certificate_key /run/secrets/open_compliance_tls_key;
+CONF
+else
+    if ! printf '%s' "$OPEN_COMPLIANCE_ACME_DIRECTORY" | LC_ALL=C grep -Eqx 'https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?'; then
+        printf '%s\n' 'Invalid OPEN_COMPLIANCE_ACME_DIRECTORY. Use the https:// address of an ACME directory.' >&2
+        exit 1
+    fi
+    certificate_host=$(printf '%s' "${OPEN_COMPLIANCE_HTTPS_AUTHORITY%%:*}" | LC_ALL=C tr 'A-Z' 'a-z')
+    case "${certificate_host##*.}" in
+        "$certificate_host" | *[!a-z0-9-]* | [0-9]*)
+            printf '%s\n' 'An automatic certificate needs a full host name, such as compliance.example.com.' >&2
+            exit 1
+            ;;
+    esac
+    # Each issuer has a folder of its own, so a trial certificate is never served in place of a real one.
+    issuer_host=${OPEN_COMPLIANCE_ACME_DIRECTORY#https://}
+    issuer_host=${issuer_host%%[:/]*}
+    printf '%s\n' 'load_module /usr/lib/nginx/modules/ngx_http_acme_module.so;' > "$modules_file"
+    cat > "$issuer_file" <<CONF
+resolver 127.0.0.11 valid=10s ipv6=off;
+acme_issuer open_compliance {
+    uri $OPEN_COMPLIANCE_ACME_DIRECTORY;
+    state_path /var/lib/open-compliance-certificates/$issuer_host;
+    accept_terms_of_service;
+}
+server {
+    listen 8080 default_server;
+    server_name _;
+    return 404;
+}
+server {
+    listen 8080;
+    server_name $certificate_host;
+    return 301 https://${OPEN_COMPLIANCE_HTTPS_AUTHORITY%:443}\$request_uri;
+}
+CONF
+    cat > "$certificate_file" <<CONF
+acme_certificate open_compliance $certificate_host key=ecdsa:256;
+ssl_certificate \$acme_certificate;
+ssl_certificate_key \$acme_certificate_key;
+ssl_certificate_cache max=2;
+CONF
+fi
+
 export OPEN_COMPLIANCE_HTTPS_AUTHORITY="${OPEN_COMPLIANCE_HTTPS_AUTHORITY%:443}"
 exec /docker-entrypoint.sh "$@"

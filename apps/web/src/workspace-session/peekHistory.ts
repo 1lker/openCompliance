@@ -142,6 +142,23 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
 }
 
 /**
+ * The list a peek opened from, as the peek's own address names it. Opening a requirement from a framework's list of what
+ * is missing drops `missing`, and `period` too, because a requirement is judged today; on ISO 27001 it also drops the
+ * `section` that choosing a period had added. Any other list, or a control opened over that same list, comes back as
+ * it is.
+ */
+export function listSearchAsPeekNamesIt(canonicalListSearch: string, canonicalPeekSearch: string): string {
+  const list = new URLSearchParams(canonicalListSearch);
+  const peek = new URLSearchParams(canonicalPeekSearch);
+  if (parseView(canonicalListSearch) !== "frameworks" || !list.has("missing") || list.has("requirement")) return canonicalListSearch;
+  if (!peek.has("requirement") || peek.has("missing")) return canonicalListSearch;
+  list.delete("missing");
+  if (!peek.has("period")) list.delete("period");
+  if (!peek.has("section") && list.get("section") === "requirements") list.delete("section");
+  return canonicalViewSearch(`?${list.toString()}`);
+}
+
+/**
  * Produces a deterministic comparison key for a list search string: strips default-equivalent
  * query parameters (`show=active` on `program-scope`, `page=1` on paginated registers,
  * `status=all` on `trust-center`, `status=active` on `processing-activities`,
@@ -164,8 +181,8 @@ export function normalizedSearchKey(search: string): string {
   if (view === "iso27001-isms") deleteDefaultParam(params, "section", "overview");
   if (view === "frameworks") {
     deleteDefaultParam(params, "tab", "requirements");
-    if (params.get("pack") === ISO27001_PACK_ID && !hasFrameworkRequirementTreeParam(params)) {
-      deleteDefaultParam(params, "section", "overview");
+    if (params.get("pack") === ISO27001_PACK_ID) {
+      deleteDefaultParam(params, "section", hasFrameworkRequirementTreeParam(params) ? "requirements" : "overview");
     }
   }
   if (view === "vendors") deleteDefaultParam(params, "list", "all");

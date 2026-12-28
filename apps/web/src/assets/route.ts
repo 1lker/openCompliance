@@ -1,5 +1,6 @@
 import { assetRecordHref, viewPaths, workspaceHref } from "../routes/paths";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { isOneOf } from "../shared/decoders";
 import {
   ASSET_ATTENTIONS,
   ASSET_KINDS,
@@ -20,7 +21,8 @@ export type AssetsRoute = AssetListQuery & {
   openRecord: boolean;
 };
 
-export type AssetTab = "history" | "details";
+export const ASSET_TABS = ["history", "risks", "details"] as const;
+export type AssetTab = (typeof ASSET_TABS)[number];
 export type AssetRecordRoute = { tab: AssetTab; from: string | null };
 
 function oneOf<const T extends readonly string[]>(raw: string | null, allowed: T): T[number] | null {
@@ -108,8 +110,9 @@ export function assetHref(id: string, from: AssetsRoute | null, tab: AssetTab = 
 
 export function parseAssetRecordRoute(search: string): AssetRecordRoute {
   const params = new URLSearchParams(search);
+  const tab = params.get("tab");
   return {
-    tab: params.get("tab") === "details" ? "details" : "history",
+    tab: isOneOf(ASSET_TABS, tab) ? tab : "history",
     from: params.get("from")?.trim() || null,
   };
 }

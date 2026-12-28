@@ -5,9 +5,10 @@ import { DateText } from "../ui/DateText";
 import { InlineFacts, TightStack } from "../ui/layout";
 import { DecisionDone, DecisionFlags, DecisionLines, DecisionRow, DecisionValue, type DecisionSelection } from "../ui/layout/DecisionRows";
 import { Mark } from "../ui/marks/Mark";
+import { Identifier } from "../ui/Identifier";
 import { personFact } from "../ui/Person";
 import { accountRisk, lastActivityLabel, type SystemGaps } from "./accountRisk";
-import { memberRole, systemName } from "./accountText";
+import { memberRole, systemName, unnamedMembers } from "./accountText";
 import { EarlierDecisions } from "./EarlierDecisions";
 import { serviceResponsible } from "./serviceAccounts";
 import { systemLabel } from "./systems";
@@ -58,10 +59,17 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
   const mfa = unknown("mfa") ?? (account.mfa != null && t(account.mfa ? "enabledMfa" : "noMfa"));
   // A decided account of an open review keeps the facts its decision rested on in sight.
   const decidedOn = isOpenReview && !isUndecided && <DecisionLines lines={[mfa, unknown("activity") ?? lastUse]} />;
+  const left = (
+    <>
+      <DecisionFlags reasons={risk.departure ? [risk.departure] : []} />
+      <DecisionLines lines={[account.departure?.hrActive && t("personHrActive")]} />
+    </>
+  );
   const missing = gaps
     ? risk.missing.filter(({ key }) => key !== "reach" && (!system || !gaps.get(system)?.has(key)))
     : risk.missing;
-  const name = <bdi>{account.displayName ?? (isMembers ? t("unnamed") : account.account)}</bdi>;
+  const group = unnamedMembers(account);
+  const name = <bdi>{group?.kind ?? account.displayName ?? (isMembers ? t("unnamed") : account.account)}</bdi>;
   const heldText = held ? (
     <DecisionValue detail={role && groups ? <bdi>{groups}</bdi> : null}>
       <bdi>{isDone ? t("wasRole", { role: held }) : held}</bdi>
@@ -72,6 +80,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
       id={rowId}
       person={account.serviceAccount ? undefined : account.displayName ?? undefined}
       isService={Boolean(account.serviceAccount)}
+      isGroup={Boolean(group)}
       isBusy={isBusy}
       selection={selection}
       title={onOpen && openHref ? (
@@ -84,6 +93,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
         account.serviceAccount && t("serviceAccount"),
         account.serviceAccount && t("serviceResponsible", { person: serviceResponsible(account.serviceAccount) }),
         !isMembers && account.displayName && account.account !== account.displayName && <bdi>{account.account}</bdi>,
+        group && (group.isId ? <Identifier value={group.name} label={t("groupId")} /> : <bdi>{group.name}</bdi>),
         account.email && account.email !== account.account && <bdi>{account.email}</bdi>,
       ]} />}
       holds={(
@@ -100,24 +110,28 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
           <DecisionDone reference={reference && <bdi>{reference}</bdi>}>
             {account.state === "removed" ? t("removed") : t("changed")} <DateText value={(account.removedOn ?? account.changedOn)!} />
           </DecisionDone>
+          {left}
           {decidedOn}
         </>
       ) : isPending ? (
         <>
           <DecisionFlags reasons={[t(account.state === "changed" ? "changeRequested" : "removalOpen")]} />
           <DecisionLines lines={[decided]} />
+          {left}
           {decidedOn}
         </>
       ) : isOpenReview && account.state === "kept" ? (
         <>
           <DecisionValue>{t("kept")}</DecisionValue>
-          <DecisionLines lines={[decided, system && !account.isMember && t("needsConfirmation")]} />
+          <DecisionFlags reasons={risk.departure ? [risk.departure] : []} />
+          <DecisionLines lines={[account.departure?.hrActive && t("personHrActive"), decided, system && !account.isMember && t("needsConfirmation")]} />
           {decidedOn}
         </>
       ) : isWaiting ? (
-        // Always the same two facts in the same order, so a list of accounts is scanned and not read.
+        // Who left comes first, then always the same two facts in the same order, so a list of accounts is scanned and not read.
         <>
-          <DecisionFlags reasons={risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []} />
+          <DecisionFlags reasons={[...(risk.departure ? [risk.departure] : []), ...(risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : [])]} />
+          <DecisionLines lines={[account.departure?.hrActive && t("personHrActive")]} />
           {account.mfa === false ? <DecisionFlags reasons={[t("noMfa")]} /> : <DecisionLines lines={[mfa]} />}
           {risk.isIdle ? <DecisionFlags reasons={risk.flags.slice(-1)} /> : <DecisionLines lines={[unknown("activity") ?? lastUse]} />}
           <DecisionLines lines={[account.decidedBy && t("secondDecision", { person: personFact(account.decidedBy) }), unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own"), account.own && ownDecider]} />
@@ -126,6 +140,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
         <>
           <DecisionFlags reasons={[...(risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []), ...risk.flags]} />
           <DecisionLines lines={[
+            account.departure?.hrActive && t("personHrActive"),
             ...missing.map(({ text }) => text),
             !risk.isIdle && lastUse,
           ]} />

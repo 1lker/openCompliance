@@ -11,10 +11,14 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, header},
 };
-use open_compliance_core::scratch_database::ScratchDatabase;
+use open_compliance_core::{
+    malware_scan::{self, Scanner},
+    scratch_database::ScratchDatabase,
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::ServiceExt;
 
 use super::*;
@@ -1051,7 +1055,7 @@ fn a_document_replay_must_match_title_classification_owner_version_and_file() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn comment_then_script_upload_is_refused_as_plain_text_and_csv() {
+async fn an_upload_that_hides_a_script_or_malware_is_refused_and_never_stored() {
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
@@ -1104,5 +1108,85 @@ async fn comment_then_script_upload_is_refused_as_plain_text_and_csv() {
             "verify_import_file must also refuse {request}"
         );
     }
+
+    // With a malware scanner, only a file it found nothing in is stored.
+    let scanner = fake_scanner().await;
+    let send = async |request: &str, bytes: &[u8], scanner: Scanner| {
+        let path = with_file_name(
+            new_document(&workspace, request, "Notes", &digest(bytes)),
+            "notes.txt",
+        );
+        let sent = upload(&app, &path, &operator, "text/plain", bytes.to_vec());
+        malware_scan::with_scanner_for_tests(scanner, sent).await
+    };
+    for (request, bytes, status, reason) in [
+        ("found", "VIRUS", 422, "file_malware_found"),
+        ("password", "LOCKED", 422, "file_not_scannable"),
+        ("too-long", "LONG", 422, "file_not_scannable"),
+        ("error", "BROKEN", 503, "malware_scanner_unavailable"),
+        ("silent", "SILENT", 503, "malware_scanner_unavailable"),
+    ] {
+        let (answered, body) = send(request, bytes.as_bytes(), scanner.clone()).await;
+        assert_eq!(
+            (answered.as_u16(), body["error"].as_str()),
+            (status, Some(reason))
+        );
+    }
+    let nobody = Scanner::Unix(root.path().join("no-scanner"));
+    let (status, body) = send("away", b"clean", nobody).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["error"], "malware_scanner_unavailable");
     assert_eq!(object_count(root.path()), 0);
+
+    // Activity says who sent what, and only of the file something was found in.
+    let recorded: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT member_id, program_record FROM access_events WHERE workspace_id = $1 AND kind = $2",
+    )
+    .bind(&workspace)
+    .bind(malware_scan::REFUSED_EVENT)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let entry = json!({
+        "id": "refused_file", "displayName": "notes.txt", "previousName": null,
+        "currentName": "Test.Virus",
+    });
+    assert_eq!(recorded, [("operator".to_owned(), entry)]);
+
+    let (status, _) = send("clean", b"clean", scanner).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(object_count(root.path()), 1);
+}
+
+/// Answers like `clamd`, by the word the file holds; `SILENT` gets no answer.
+async fn fake_scanner() -> Scanner {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        while let Ok((mut connection, _)) = listener.accept().await {
+            let mut command = [0; 10];
+            connection.read_exact(&mut command).await.unwrap();
+            assert_eq!(&command, b"zINSTREAM\0");
+            let mut file = Vec::new();
+            loop {
+                let length = connection.read_u32().await.unwrap();
+                if length == 0 {
+                    break;
+                }
+                let mut part = vec![0; length as usize];
+                connection.read_exact(&mut part).await.unwrap();
+                file.extend(part);
+            }
+            let answer: &[u8] = match file.as_slice() {
+                b"VIRUS" => b"stream: Test.Virus FOUND\0",
+                b"LOCKED" => b"stream: Heuristics.Encrypted.PDF FOUND\0",
+                b"LONG" => b"INSTREAM size limit exceeded. ERROR\0",
+                b"BROKEN" => b"stream: Can't allocate memory ERROR\0",
+                b"SILENT" => b"",
+                _ => b"stream: OK\0",
+            };
+            connection.write_all(answer).await.unwrap();
+        }
+    });
+    Scanner::Tcp(address)
 }

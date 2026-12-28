@@ -1,6 +1,6 @@
 //! Shared AWS IAM Identity Center (`sso-admin` and `identitystore`) collection and pure
 //! evaluation for the three Identity Center access-governance rules:
-//! - `aws-identity-center-privileged-access-approved@1`
+//! - `aws-identity-center-privileged-access-approved@3`
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
 
@@ -11,8 +11,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Fact, Gap, RegionVerdict, Sentence, Weight, all_pages, by, fact, iam, none_listed,
-    regional,
+    Evaluation, Fact, Gap, RegionVerdict, Sentence, Weight, all_pages, by, fact,
+    iam::{self, AdminRights, Authorizations, HeldPolicy},
+    none_listed, regional,
 };
 use crate::{
     aws_connector::{
@@ -62,6 +63,35 @@ const UNPROVEN_ACCESS: &str = "No IAM Identity Center instance is visible in the
 const PRIVILEGED_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const LEAVERS_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
+
+/// What the AWS managed policies say that allow everything, all but a few things or all of IAM. The
+/// account's own list leaves out a managed policy that nobody in the account has.
+/// https://docs.aws.amazon.com/aws-managed-policy/latest/reference/policy-list.html
+const KNOWN_POLICIES: [(&str, &str); 5] = [
+    (
+        ":iam::aws:policy/PowerUserAccess",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","NotAction":["iam:*","organizations:*","account:*"],"Resource":"*"}}"#,
+    ),
+    (
+        ":iam::aws:policy/AIDevOpsAgentActionsPolicy",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","NotAction":["account:*","cognito-identity:*","iam:*","identitystore:*","organizations:*","ram:*","rolesanywhere:*","sso:*","sts:*"],"Resource":"*"}}"#,
+    ),
+    (
+        ":iam::aws:policy/IAMFullAccess",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"iam:*","Resource":"*"}}"#,
+    ),
+    (
+        ":iam::aws:policy/AWSMcpServiceActionsFullAccess",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"*","Resource":"*","Condition":{"Bool":{"aws:IsMcpServiceAction":"true"}}}}"#,
+    ),
+    (
+        ":iam::aws:policy/AWSCODAPermissionsBoundary",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","NotAction":["iam:CreateRole","iam:CreateUser","iam:DeleteRolePermissionsBoundary","iam:PutRolePermissionsBoundary","sts:AssumeRoot"],"Resource":"*"}}"#,
+    ),
+];
+/// Stands for any other managed policy that the account's list leaves out: it may open IAM, which
+/// matters only beside a policy that allows all but a few things.
+const MAY_OPEN_IAM: &str = r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"iam:*","Resource":"*","Condition":{"Null":{"unread":"true"}}}}"#;
 
 /// Snapshot of AWS IAM Identity Center reads across every selected Region, collected once per run
 /// and evaluated purely by all three Identity Center rules.
@@ -128,6 +158,8 @@ pub(crate) struct PermissionSetRead {
     pub(crate) inline_policy: Result<Option<String>, CallError>,
     pub(crate) customer_managed_refs:
         Result<Vec<IdentityCenterCustomerManagedPolicyRef>, CallError>,
+    /// What the managed policies and the inline policy give together.
+    pub(crate) rights: AdminRights,
     /// Populated for full-admin permission sets and permission sets referencing customer-managed
     /// policies.
     pub(crate) provisioned_accounts: Option<Result<Vec<String>, CallError>>,
@@ -276,6 +308,7 @@ fn instance_primary_region<'a>(
 pub(crate) async fn read<S: Source>(
     source: &S,
     regions: &[String],
+    authorizations: Option<&Authorizations>,
     deadline: Instant,
 ) -> IdentityCenterReads {
     let mut sorted_regions: Vec<String> = regions.to_vec();
@@ -480,24 +513,21 @@ pub(crate) async fn read<S: Source>(
                                     )
                                     .await;
 
-                                    let is_full_admin =
-                                        managed_policies.as_ref().is_ok_and(|policies| {
-                                            policies.iter().any(|policy| {
-                                                policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS)
-                                            })
-                                        }) || inline_policy
-                                            .as_ref()
-                                            .ok()
-                                            .and_then(Option::as_deref)
-                                            .and_then(iam::full_admin_statements)
-                                            .is_some_and(|stmts| !stmts.is_empty());
+                                    let rights = admin_rights(
+                                        managed_policies.as_deref().unwrap_or_default(),
+                                        inline_policy.as_ref().ok().and_then(Option::as_deref),
+                                        authorizations,
+                                    );
+                                    // Also one that cannot be judged.
+                                    let may_be_admin =
+                                        !rights.through.is_empty() || !rights.unread.is_empty();
                                     let has_cm_refs = customer_managed_refs
                                         .as_ref()
                                         .is_ok_and(|refs| !refs.is_empty());
 
                                     let mut provisioned_accounts = None;
                                     let mut assignments = BTreeMap::new();
-                                    if is_full_admin || has_cm_refs {
+                                    if may_be_admin || has_cm_refs {
                                         let prov = by(
                                             deadline,
                                             all_pages(|token| {
@@ -527,7 +557,7 @@ pub(crate) async fn read<S: Source>(
                                                     }),
                                                 )
                                                 .await;
-                                                if is_full_admin
+                                                if may_be_admin
                                                     && let Ok(items) = &listed_assignments
                                                 {
                                                     for assignment in items {
@@ -555,6 +585,7 @@ pub(crate) async fn read<S: Source>(
                                         managed_policies,
                                         inline_policy,
                                         customer_managed_refs,
+                                        rights,
                                         provisioned_accounts,
                                         assignments,
                                     });
@@ -749,15 +780,36 @@ pub(crate) fn settle_members<'a>(
 }
 
 // ---------------------------------------------------------------------------
-// Rule 1: aws-identity-center-privileged-access-approved@1
+// Rule 1: aws-identity-center-privileged-access-approved@3
 // ---------------------------------------------------------------------------
 
-enum InlineAdminState {
-    None,
-    NonAdmin,
-    FullAdmin,
-    Malformed,
-    Error,
+/// Weighs the policies of one permission set together. What an AWS managed policy says is read from
+/// the account's own list of policies, as far as it holds the policy.
+fn admin_rights(
+    managed: &[IdentityCenterManagedPolicy],
+    inline: Option<&str>,
+    authorizations: Option<&Authorizations>,
+) -> AdminRights {
+    let managed = managed.iter().map(|policy| {
+        let listed = authorizations.and_then(|read| read.policy_document(&policy.arn));
+        let known = || {
+            let mut known = KNOWN_POLICIES.iter();
+            known.find(|(arn, _)| policy.arn.ends_with(arn))
+        };
+        HeldPolicy {
+            name: iam::policy_name(&policy.arn, None),
+            administrator: policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS),
+            document: listed
+                .or_else(|| known().map(|(_, document)| *document))
+                .or(Some(MAY_OPEN_IAM)),
+        }
+    });
+    let inline = inline.map(|document| HeldPolicy {
+        name: "inline policy".to_owned(),
+        administrator: false,
+        document: Some(document),
+    });
+    AdminRights::of(&managed.chain(inline).collect::<Vec<_>>())
 }
 
 type GroupMembershipLookup<'a> =
@@ -775,6 +827,12 @@ struct AdminHolder {
     label: String,
     digests: Vec<String>,
     assignments: BTreeSet<String>,
+}
+
+impl AdminHolder {
+    fn is_approved(&self, approved: &BTreeSet<String>) -> bool {
+        self.digests.iter().any(|digest| approved.contains(digest))
+    }
 }
 
 fn absence_evaluation(settings: &Settings, absence: IdentityCenterAbsence) -> Evaluation {
@@ -804,7 +862,7 @@ fn absence_evaluation(settings: &Settings, absence: IdentityCenterAbsence) -> Ev
     .with_judging(settings.clone(), absence.receipt())
 }
 
-/// Evaluates `aws-identity-center-privileged-access-approved@1` purely from collected reads and
+/// Evaluates `aws-identity-center-privileged-access-approved@3` purely from collected reads and
 /// workspace settings.
 pub(crate) fn privileged_access_approved(
     reads: &IdentityCenterReads,
@@ -873,6 +931,16 @@ pub(crate) fn privileged_access_approved(
             }
         }
     }
+
+    let approved_setting: Option<BTreeSet<String>> = settings
+        .names(APPROVED_ADMIN_PRINCIPALS.key)
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|entry| normalize_principal_token(entry))
+                .map(|norm| principal_token_digest(&norm))
+                .collect()
+        });
 
     let mut has_active_instance = false;
     let mut has_permission_sets_instance = false;
@@ -995,34 +1063,30 @@ pub(crate) fn privileged_access_approved(
                     region_gaps.push(Gap::call_for(LIST_CM_REFS_CALL, &ps_label, *error));
                 }
 
-                let is_managed_admin = ps.managed_policies.as_ref().is_ok_and(|policies| {
-                    policies
-                        .iter()
-                        .any(|policy| policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS))
-                });
-                let inline_state = match &ps.inline_policy {
-                    Err(_) => InlineAdminState::Error,
-                    Ok(None) => InlineAdminState::None,
-                    Ok(Some(doc)) => match iam::full_admin_statements(doc) {
-                        None => InlineAdminState::Malformed,
-                        Some(stmts) if stmts.is_empty() => InlineAdminState::NonAdmin,
-                        Some(_) => InlineAdminState::FullAdmin,
-                    },
-                };
-                let is_full_admin =
-                    is_managed_admin || matches!(inline_state, InlineAdminState::FullAdmin);
+                let is_full_admin = !ps.rights.through.is_empty();
                 let has_cm_refs = ps
                     .customer_managed_refs
                     .as_ref()
                     .is_ok_and(|refs| !refs.is_empty());
 
-                if is_full_admin {
-                    admin_ps_count += 1;
+                let unjudged = !is_full_admin && !ps.rights.unread.is_empty();
+                // Who holds a permission set that cannot be judged, and whether that is known.
+                let mut unjudged_holders = BTreeMap::new();
+                let mut unjudged_unproven = false;
+
+                if is_full_admin || unjudged {
+                    if is_full_admin {
+                        admin_ps_count += 1;
+                        region_info.push(format!(
+                            "Permission set {ps_label} gives administrator access through {}.",
+                            ps.rights.through.join(", ")
+                        ));
+                    }
                     match &ps.provisioned_accounts {
                         None => {
                             unproven = true;
                             region_unproven.push(format!(
-                                "Provisioned accounts for administrator permission set {ps_label} were not collected."
+                                "Provisioned accounts for permission set {ps_label} were not collected."
                             ));
                         }
                         Some(Err(error)) => {
@@ -1054,6 +1118,16 @@ pub(crate) fn privileged_access_approved(
                                         ));
                                     }
                                     Some(Ok(assignments)) => {
+                                        let mut unresolved = Vec::new();
+                                        let (holders, unproven, sentences) = if unjudged {
+                                            (
+                                                &mut unjudged_holders,
+                                                &mut unjudged_unproven,
+                                                &mut unresolved,
+                                            )
+                                        } else {
+                                            (&mut holders, &mut unproven, &mut region_unproven)
+                                        };
                                         for assignment in assignments {
                                             record_admin_assignment(
                                                 assignment,
@@ -1064,9 +1138,9 @@ pub(crate) fn privileged_access_approved(
                                                 &user_store_failed,
                                                 &groups_by_store,
                                                 &memberships_by_store_group,
-                                                &mut holders,
-                                                &mut unproven,
-                                                &mut region_unproven,
+                                                holders,
+                                                unproven,
+                                                sentences,
                                             );
                                         }
                                     }
@@ -1074,90 +1148,124 @@ pub(crate) fn privileged_access_approved(
                             }
                         }
                     }
-                } else {
-                    if matches!(inline_state, InlineAdminState::Malformed) {
+                }
+                if unjudged {
+                    let approved = |holder: &AdminHolder| {
+                        approved_setting
+                            .as_ref()
+                            .is_some_and(|approved| holder.is_approved(approved))
+                    };
+                    let unapproved = unjudged_holders
+                        .values()
+                        .filter(|holder| !approved(holder))
+                        .count();
+                    let policy = format!(
+                        "Whether permission set {ps_label} gives administrator access cannot be judged from {}",
+                        ps.rights.unread.join(" and ")
+                    );
+                    if unapproved > 0 {
                         unproven = true;
                         region_unproven.push(format!(
-                            "Permission set {ps_label} has an unreadable inline IAM policy document."
+                            "{policy}, and {} no approved administrator.",
+                            if unapproved == 1 {
+                                "1 person who holds it is".to_owned()
+                            } else {
+                                format!("{unapproved} people who hold it are")
+                            }
                         ));
                     }
-                    if has_cm_refs {
-                        let cm_names: Vec<String> = ps
-                            .customer_managed_refs
-                            .as_ref()
-                            .map(|refs| {
-                                refs.iter()
-                                    .map(|r| {
-                                        if r.path == "/" || r.path.is_empty() {
-                                            r.name.clone()
-                                        } else {
-                                            format!("{}{}", r.path, r.name)
-                                        }
-                                    })
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        match &ps.provisioned_accounts {
-                            None => {
-                                unproven = true;
-                                region_unproven.push(format!(
+                    if unjudged_unproven {
+                        unproven = true;
+                        region_unproven.push(format!(
+                            "{policy}, and not everyone who holds it could be resolved."
+                        ));
+                    } else if unapproved == 0 && !read_incomplete {
+                        region_info.push(format!(
+                            "{policy}, but {}.",
+                            if unjudged_holders.is_empty() {
+                                "nobody was found who holds it"
+                            } else {
+                                "only approved administrators hold it"
+                            }
+                        ));
+                    }
+                }
+                if !is_full_admin && has_cm_refs {
+                    let cm_names: Vec<String> = ps
+                        .customer_managed_refs
+                        .as_ref()
+                        .map(|refs| {
+                            refs.iter()
+                                .map(|r| {
+                                    if r.path == "/" || r.path.is_empty() {
+                                        r.name.clone()
+                                    } else {
+                                        format!("{}{}", r.path, r.name)
+                                    }
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    match &ps.provisioned_accounts {
+                        None => {
+                            unproven = true;
+                            region_unproven.push(format!(
                                     "Permission set {ps_label} references customer-managed IAM policies ({}) whose account assignments were not read.",
                                     cm_names.join(", ")
                                 ));
-                            }
-                            Some(Err(error)) => {
-                                read_incomplete = true;
-                                region_gaps.push(Gap::call_for(
-                                    LIST_PROVISIONED_ACCOUNTS_CALL,
-                                    &ps_label,
-                                    *error,
-                                ));
-                            }
-                            Some(Ok(account_ids)) => {
-                                let mut assigned_accounts = 0usize;
-                                let mut assignment_gap = false;
-                                for account_id in account_ids {
-                                    match ps.assignments.get(account_id) {
-                                        None => {
-                                            read_incomplete = true;
-                                            assignment_gap = true;
-                                            region_gaps.push(Gap::unreadable_for(
+                        }
+                        Some(Err(error)) => {
+                            read_incomplete = true;
+                            region_gaps.push(Gap::call_for(
+                                LIST_PROVISIONED_ACCOUNTS_CALL,
+                                &ps_label,
+                                *error,
+                            ));
+                        }
+                        Some(Ok(account_ids)) => {
+                            let mut assigned_accounts = 0usize;
+                            let mut assignment_gap = false;
+                            for account_id in account_ids {
+                                match ps.assignments.get(account_id) {
+                                    None => {
+                                        read_incomplete = true;
+                                        assignment_gap = true;
+                                        region_gaps.push(Gap::unreadable_for(
                                                 LIST_ACCOUNT_ASSIGNMENTS_CALL,
                                                 format!(
                                                     "{LIST_ACCOUNT_ASSIGNMENTS_CALL} for {ps_label} in account {account_id} was missing."
                                                 ),
                                             ));
-                                        }
-                                        Some(Err(error)) => {
-                                            read_incomplete = true;
-                                            assignment_gap = true;
-                                            region_gaps.push(Gap::call_for(
-                                                LIST_ACCOUNT_ASSIGNMENTS_CALL,
-                                                &format!("{ps_label} in account {account_id}"),
-                                                *error,
-                                            ));
-                                        }
-                                        Some(Ok(assignments)) => {
-                                            if !assignments.is_empty() {
-                                                assigned_accounts += 1;
-                                            }
+                                    }
+                                    Some(Err(error)) => {
+                                        read_incomplete = true;
+                                        assignment_gap = true;
+                                        region_gaps.push(Gap::call_for(
+                                            LIST_ACCOUNT_ASSIGNMENTS_CALL,
+                                            &format!("{ps_label} in account {account_id}"),
+                                            *error,
+                                        ));
+                                    }
+                                    Some(Ok(assignments)) => {
+                                        if !assignments.is_empty() {
+                                            assigned_accounts += 1;
                                         }
                                     }
                                 }
-                                if assigned_accounts > 0 {
-                                    unproven = true;
-                                    region_unproven.push(format!(
+                            }
+                            if assigned_accounts > 0 {
+                                unproven = true;
+                                region_unproven.push(format!(
                                         "Permission set {ps_label} is assigned in {assigned_accounts} account{} and references customer-managed IAM polic{} ({}) that cannot be inspected across member accounts.",
                                         if assigned_accounts == 1 { "" } else { "s" },
                                         if cm_names.len() == 1 { "y" } else { "ies" },
                                         cm_names.join(", ")
                                     ));
-                                } else if !assignment_gap {
-                                    region_info.push(format!(
+                            } else if !assignment_gap {
+                                region_info.push(format!(
                                         "Permission set {ps_label} references customer-managed policies ({}) but has no account assignments.",
                                         cm_names.join(", ")
                                     ));
-                                }
                             }
                         }
                     }
@@ -1188,7 +1296,6 @@ pub(crate) fn privileged_access_approved(
 
     let mut evaluation = regional("AWS IAM Identity Center", PRIVILEGED_SOURCE, verdicts);
 
-    let approved_setting = settings.names(APPROVED_ADMIN_PRINCIPALS.key);
     let mut principal_sentences: Vec<Sentence> = Vec::new();
     let admin_principals: Vec<Vec<String>>;
     let has_unapproved: bool;
@@ -1219,20 +1326,11 @@ pub(crate) fn privileged_access_approved(
                 PRIVILEGED_SOURCE,
             ));
         }
-        Some(approved_entries) => {
-            let approved_digests: BTreeSet<String> = approved_entries
-                .iter()
-                .filter_map(|entry| normalize_principal_token(entry))
-                .map(|norm| principal_token_digest(&norm))
-                .collect();
+        Some(approved_digests) => {
             let mut unapproved_holders: Vec<&AdminHolder> = Vec::new();
             let mut approved_holders: Vec<&AdminHolder> = Vec::new();
             for holder in holders.values() {
-                if holder
-                    .digests
-                    .iter()
-                    .any(|digest| approved_digests.contains(digest))
-                {
+                if holder.is_approved(approved_digests) {
                     approved_holders.push(holder);
                 } else {
                     unapproved_holders.push(holder);

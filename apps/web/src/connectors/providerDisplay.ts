@@ -126,6 +126,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     get setup() { return connectorSetup("email-domains", connectorText("connectors.openEmailDomains"), "email-domain-setup"); },
   },
+  websites: {
+    get label() { return connectorText("connectors.websites"); },
+    get resources() { return connectorText("connectors.websites"); },
+    category: "security",
+    get setup() { return connectorSetup("websites", connectorText("connectors.openWebsites"), "website-setup"); },
+  },
   azure: {
     get label() { return connectorText("connectors.azure"); },
     get resources() { return connectorText("connectors.subscriptions"); },
@@ -346,6 +352,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "people",
     get setup() { return connectorSetup("personio", connectorText("connectors.openPersonio"), "personio-setup"); },
   },
+  hibob: {
+    get label() { return connectorText("connectors.hibob"); },
+    get resources() { return connectorText("connectors.company"); },
+    category: "people",
+    get setup() { return connectorSetup("hibob", connectorText("connectors.openHibob"), "hibob-setup"); },
+  },
   auth0: {
     get label() { return connectorText("connectors.auth0"); },
     get resources() { return connectorText("connectors.tenant"); },
@@ -441,6 +453,13 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     get resources() { return connectorText("connectors.teamMembersAndTwoFactor"); },
     category: "identity",
     get setup() { return connectorSetup("zendesk", connectorText("connectors.openZendesk"), "zendesk-setup"); },
+  },
+  // The lists a workspace sends itself, which only custom tests read. They are kept on Tests, not among the connectors.
+  custom_lists: {
+    get label() { return connectorText("connectors.customLists"); },
+    get resources() { return connectorText("connectors.customLists"); },
+    category: "people",
+    get setup() { return { view: null, href: null, label: connectorText("connectors.customLists"), guideAnchor: null }; },
   },
   people_joins: {
     get label() { return connectorText("connectors.peopleJoins"); },

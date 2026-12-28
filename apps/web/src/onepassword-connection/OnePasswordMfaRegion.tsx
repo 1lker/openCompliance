@@ -149,9 +149,7 @@ function unattributedDisableText(mfa: OnepasswordMfaAssessment): string | null {
 function notEvaluatedText(connection: OnepasswordConnection): string {
   const run = connection.latestRun;
   if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.onepassword.noRunYetReconnect1PasswordToInspect120")
-      : connectorText("providers.onepassword.noRunYetChooseRunNowToInspect");
+    return connectorText("providers.common.notRunYet");
   }
   if (run.failure !== null || connection.health === "revoked") {
     return connectorText("providers.onepassword.theLatestRunCouldNotAuthenticateWith1Password");

@@ -27,6 +27,14 @@
     "high": ["owner", "admin"],
     "usual": ["collaborator"]
   },
+  "google_cloud": {
+    "high": ["roles/owner", "roles/editor", "roles/admin", "roles/writer", "roles/resourcemanager.organizationAdmin", "roles/resourcemanager.folderAdmin", "roles/resourcemanager.folderIamAdmin", "roles/resourcemanager.projectIamAdmin", "roles/iam.securityAdmin"],
+    "usual": ["roles/viewer", "roles/reader", "roles/browser"]
+  },
+  "azure": {
+    "high": ["Owner", "Contributor", "Reservations Administrator", "Role Based Access Control Administrator", "User Access Administrator"],
+    "usual": ["Reader"]
+  },
   "entra": {
     "high": ["Agent ID Administrator", "AI Administrator", "AI Reader", "Application Administrator", "Application Developer", "Attribute Provisioning Administrator", "Attribute Provisioning Reader", "Authentication Administrator", "Authentication Extensibility Administrator", "Authentication Extensibility Password Administrator", "B2C IEF Keyset Administrator", "Cloud Application Administrator", "Cloud Device Administrator", "Conditional Access Administrator", "Directory Writers", "Domain Name Administrator", "Entra SOC Identity Responder", "External Identity Provider Administrator", "Global Administrator", "Global Reader", "Helpdesk Administrator", "Hybrid Identity Administrator", "Identity Governance Administrator", "Intune Administrator", "Lifecycle Workflows Administrator", "Partner Tier1 Support", "Partner Tier2 Support", "Password Administrator", "Privileged Authentication Administrator", "Privileged Role Administrator", "Security Administrator", "Security Operator", "Security Reader", "Tenant Governance Administrator", "User Administrator"],
     "usual": ["Member", "Guest"]

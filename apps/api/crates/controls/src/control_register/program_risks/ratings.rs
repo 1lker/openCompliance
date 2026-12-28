@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::{PAGE_SIZE, invalid, positive_id};
+use super::{PAGE_SIZE, SUGGESTED_SQL, invalid, positive_id};
 use crate::{ApiError, AppError, AppState, access, access::Member, errors};
 
 #[derive(Deserialize)]
@@ -72,25 +72,29 @@ pub async fn list(
     }
     let cutoff = query.as_of.succ_opt().ok_or_else(invalid)?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let mut ratings = sqlx::query_as::<_, HistoricalRating>(
-        "SELECT r.id::text AS id, s.title, s.revision,
-                s.likelihood_score, s.impact_score, s.residual_likelihood_score, s.residual_impact_score,
+    let mut ratings = sqlx::query_as::<_, HistoricalRating>(sqlx::AssertSqlSafe(format!(
+        "SELECT risk.id::text AS id, snapshot.title, snapshot.revision,
+                CASE WHEN NOT suggested.held THEN snapshot.likelihood_score END AS likelihood_score,
+                CASE WHEN NOT suggested.held THEN snapshot.impact_score END AS impact_score,
+                CASE WHEN NOT suggested.held THEN snapshot.residual_likelihood_score END AS residual_likelihood_score,
+                CASE WHEN NOT suggested.held THEN snapshot.residual_impact_score END AS residual_impact_score,
                 COALESCE((
                     SELECT kind = 'closed' FROM program_risk_lifecycle_events
-                    WHERE workspace_id=r.workspace_id AND risk_id=r.id
+                    WHERE workspace_id=risk.workspace_id AND risk_id=risk.id
                       AND recorded_at < ($2::date::timestamp AT TIME ZONE 'UTC')
                     ORDER BY id DESC LIMIT 1
                 ), false) AS closed
-         FROM program_risks r
+         FROM program_risks risk
          JOIN LATERAL (
              SELECT * FROM program_risk_snapshots
-             WHERE workspace_id=r.workspace_id AND risk_id=r.id
+             WHERE workspace_id=risk.workspace_id AND risk_id=risk.id
                AND revised_at < ($2::date::timestamp AT TIME ZONE 'UTC')
              ORDER BY revision DESC LIMIT 1
-         ) s ON true
-         WHERE r.workspace_id=$1 AND ($3::bigint IS NULL OR r.id < $3)
-         ORDER BY r.id DESC LIMIT $4",
-    )
+         ) snapshot ON true
+         CROSS JOIN LATERAL (SELECT {SUGGESTED_SQL} AS held) suggested
+         WHERE risk.workspace_id=$1 AND ($3::bigint IS NULL OR risk.id < $3)
+         ORDER BY risk.id DESC LIMIT $4"
+    )))
     .bind(&member.workspace_id)
     .bind(cutoff)
     .bind(before)

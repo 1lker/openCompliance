@@ -356,7 +356,7 @@ export default function PolicyRosterDrawer({
       </PeekBlock>
 
       {roster && status === "ready" && (
-        <PeekBlock title={t("policies.recipientsCount", { value: formatInlineCount(roster.rows.length) })} actions={exportActions}>
+        <PeekBlock title={t("policies.recipientsCount")} count={roster.rows.length} actions={exportActions}>
           {roster.rows.length === 0 ? (
             <EmptyState
               variant="first-use"

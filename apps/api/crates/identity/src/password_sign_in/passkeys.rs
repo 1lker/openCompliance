@@ -17,7 +17,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, LocalMethod, Member, ended::AccessEndedRefusal},
+    access::{self, AccessPolicy, LocalMethod, Member, ended::AccessEndedRefusal},
     errors, server_secret,
     signin_throttle::{self, PeerAddr, SignInThrottle},
 };
@@ -29,12 +29,13 @@ use webauthn_rs::prelude::{
     RegisterPublicKeyCredential, Url, Uuid, Webauthn, WebauthnBuilder,
 };
 
-use super::{Attempt, offered, refused, unavailable, wrong_proof};
+use super::{Attempt, offered, offered_under, refused, unavailable, wrong_proof};
 
 /// How long a device has to answer once a passkey is asked for.
 const ANSWER_SECONDS: u32 = 5 * 60;
-/// How long after signing in a member who already has a password or a passkey may add a passkey.
-pub(super) const ADD_MINUTES: i32 = 10;
+/// How long after signing in a member who already has a password or a passkey may add another way
+/// in, or remove a passkey.
+pub(super) const RECENT_MINUTES: i32 = 10;
 /// Passkeys one member may have.
 const MEMBER_PASSKEYS: i64 = 10;
 /// Passkey sign-ins that may be waiting for their device at once, on the whole server. Anybody
@@ -49,8 +50,8 @@ const NAME_MAX_CHARS: usize = 80;
 
 /// The site passkeys are made for, when a browser would make one for it: an `https` address
 /// with a host name, or `localhost`. A browser refuses a passkey for a bare IP address.
-fn relying_party(state: &AppState) -> Option<Webauthn> {
-    let origin = Url::parse(state.access.origin()).ok()?;
+fn relying_party(origin: &str) -> Option<Webauthn> {
+    let origin = Url::parse(origin).ok()?;
     let host = origin.domain()?.to_owned();
     if origin.scheme() != "https" && host != "localhost" {
         return None;
@@ -65,12 +66,14 @@ fn relying_party(state: &AppState) -> Option<Webauthn> {
 
 /// Whether this server signs members in by passkey: where it signs in by password, and at an
 /// address a browser makes passkeys for.
-pub(super) fn passkeys_offered(state: &AppState) -> bool {
-    offered(state) && relying_party(state).is_some()
+pub(crate) fn passkeys_offered(policy: &AccessPolicy) -> bool {
+    offered_under(policy) && relying_party(policy.origin()).is_some()
 }
 
 fn site(state: &AppState) -> Option<Webauthn> {
-    offered(state).then(|| relying_party(state)).flatten()
+    offered(state)
+        .then(|| relying_party(state.access.origin()))
+        .flatten()
 }
 
 /// One of the member's passkeys, as their account page lists it.
@@ -136,11 +139,51 @@ pub(super) async fn may_add(
         return Err(errors::conflict(ErrorCode::PasskeyLimitReached));
     }
     if (has_password || passkeys > 0)
-        && !access::signed_in_within(connection, state, headers, ADD_MINUTES).await?
+        && !access::signed_in_within(connection, state, headers, RECENT_MINUTES).await?
     {
         return Err(errors::conflict(ErrorCode::SignInAgainRequired));
     }
     Ok(())
+}
+
+/// Whether the member may remove a passkey now: only right after signing in, as for adding one,
+/// because the next way in would count as the member's first once the last passkey is gone. A
+/// member who signs in another way here can add none, so nothing is asked of them.
+async fn may_remove(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+) -> Result<(), AppError> {
+    let saml_only: Option<bool> = sqlx::query_scalar(concat!(
+        "SELECT ",
+        saml_only!(),
+        " FROM workspace_member_profiles p WHERE p.workspace_id = $1 AND p.member_id = $2"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if offered(state)
+        && saml_only != Some(true)
+        && !access::signed_in_within(connection, state, headers, RECENT_MINUTES).await?
+    {
+        return Err(errors::conflict(ErrorCode::SignInAgainRequired));
+    }
+    Ok(())
+}
+
+/// Whether the member has a passkey.
+pub(super) async fn any(connection: &mut PgConnection, member: &Member) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member_passkeys WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 /// What the member's device needs to make a passkey: the options of
@@ -366,6 +409,7 @@ pub struct PasskeyRemoval {
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
         (status = 404, description = "The member has no such passkey", body = ApiError),
+        (status = 409, description = "`sign_in_again_required`: a passkey is removed within ten minutes of signing in", body = ApiError),
         (status = 500, description = "The passkey could not be removed", body = ApiError)
     )
 )]
@@ -389,6 +433,8 @@ pub async fn remove(
     if removed == 0 {
         return Err(errors::not_found());
     }
+    // A refusal drops the transaction, and the passkey stays.
+    may_remove(&mut tx, &state, &headers, &member).await?;
     access::end_other_sessions(
         &mut tx,
         &state,

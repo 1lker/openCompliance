@@ -175,10 +175,10 @@ export function VendorPeek({
                   ),
                 },
                 // What the vendor receives sets its tier's floor, so a reviewer reads it beside the tier.
-                { label: t("dataShared"), value: <Text>{dataSharedLabels[vendor.dataShared]}</Text> },
+                { label: t("dataShared"), value: <Text color={vendor.dataShared ? undefined : "secondary"}>{vendor.dataShared ? dataSharedLabels[vendor.dataShared] : t("notRecorded")}</Text> },
                 // What the add form asked for stays readable here: the role, where the data is processed and who the contract is with.
-                { label: t("processingRole"), value: <Text>{processingRoleLabels[vendor.processingRole]}</Text> },
-                { label: t("country"), value: <Text dir="auto">{vendor.country}</Text> },
+                { label: t("processingRole"), value: <Text color={vendor.processingRole ? undefined : "secondary"}>{vendor.processingRole ? processingRoleLabels[vendor.processingRole] : t("notRecorded")}</Text> },
+                { label: t("country"), value: <Text dir="auto" color={vendor.country ? undefined : "secondary"}>{vendor.country ?? t("notRecorded")}</Text> },
                 {
                   label: t("legalEntity"),
                   value: (

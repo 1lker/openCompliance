@@ -73,8 +73,22 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 302] {
+fn writers() -> [Writer; 335] {
     [
+        Writer {
+            name: "list a website",
+            method: Method::POST,
+            path: "/api/websites",
+            body: |_, _| json!({"name":"www.example.com"}),
+            event: Some("website_added"),
+        },
+        Writer {
+            name: "schedule the website tests",
+            method: Method::PUT,
+            path: "/api/websites/schedule",
+            body: |_, _| json!({"intervalHours":24}),
+            event: Some("website_schedule_changed"),
+        },
         Writer {
             name: "remove the ticket connection",
             method: Method::DELETE,
@@ -240,6 +254,36 @@ fn writers() -> [Writer; 302] {
             event: None,
         },
         Writer {
+            name: "import past questionnaire answers",
+            method: Method::POST,
+            path: "/api/questionnaire-answers/import",
+            body: |workspace, member| {
+                json!({"questionnaire":{"workspaceId":workspace,"memberId":member,"fileName":"past.csv",
+                       "file":"UXVlc3Rpb24sQW5zd2VyCkJhY2t1cHM/LFllcwo=",
+                       "sheets":[{"name":"","headerRow":1,"questionColumn":0,"answerColumn":1}]},
+                       "requestId":"lock","givenTo":"Northwind","answeredOn":"2024-03-12",
+                       "previewDigest":"","accepted":[1]})
+            },
+            event: None,
+        },
+        Writer {
+            name: "correct an import of questionnaire answers",
+            method: Method::PUT,
+            path: "/api/questionnaire-answers/imports/1",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"revision":1,
+                       "givenTo":"Northwind","answeredOn":"2024-03-12"})
+            },
+            event: None,
+        },
+        Writer {
+            name: "undo an import of questionnaire answers",
+            method: Method::POST,
+            path: "/api/questionnaire-answers/imports/1/undo",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: None,
+        },
+        Writer {
             name: "decline a visitor questionnaire",
             method: Method::POST,
             path: "/api/security-questionnaires/1/visitor-action",
@@ -258,6 +302,20 @@ fn writers() -> [Writer; 302] {
             method: Method::POST,
             path: "/api/vendors/1/public-signals/changes/seen",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"ids":["1"]}),
+            event: None,
+        },
+        Writer {
+            name: "record a change as not carried out",
+            method: Method::POST,
+            path: "/api/changes/1/not-carried-out",
+            body: |_, _| json!({"requestId": "not-carried-out-lock", "reason": "Never done"}),
+            event: None,
+        },
+        Writer {
+            name: "record several changes as not carried out",
+            method: Method::POST,
+            path: "/api/changes/not-carried-out",
+            body: |_, _| json!({"requestId": "several-not-carried-out-lock", "reason": "Never done", "changeIds": ["1"]}),
             event: None,
         },
         Writer {
@@ -285,6 +343,48 @@ fn writers() -> [Writer; 302] {
             name: "replace vendor stakeholders",
             method: Method::PUT,
             path: "/api/vendors/1/stakeholders",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT contracts",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-contracts",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT provider",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-provider",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT subcontractors",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-subcontractors",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's entity",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/entity",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"requestId":"dora-lock","expectedRevision":0,"entity":{}}),
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's functions",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/functions",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's group",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/group",
             body: vendor_section_body,
             event: None,
         },
@@ -443,6 +543,19 @@ fn writers() -> [Writer; 302] {
             event: Some("framework_edition_moved"),
         },
         Writer {
+            name: "decide suggested controls",
+            method: Method::POST,
+            path: "/api/framework-packs/shipped/iso-iec-27001/2022/control-suggestions",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "decide-suggestion",
+                    "accept": true,
+                    "suggestions": [{"requirementIdentifier": "A.5.18", "controlId": "1"}]
+                })
+            },
+            event: Some("framework_requirement_mapped"),
+        },
+        Writer {
             name: "drafting settings",
             method: Method::PUT,
             path: "/api/ai-drafting/settings",
@@ -520,6 +633,13 @@ fn writers() -> [Writer; 302] {
             event: Some("people_departure_undone"),
         },
         Writer {
+            name: "record a person's return",
+            method: Method::POST,
+            path: "/api/program/people/1/departure/return",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "returnedOn": "2026-01-02"}),
+            event: Some("people_return_recorded"),
+        },
+        Writer {
             name: "choose the source of people",
             method: Method::PUT,
             path: "/api/program/people-source",
@@ -560,11 +680,32 @@ fn writers() -> [Writer; 302] {
             event: Some("people_list_confirmation_withdrawn"),
         },
         Writer {
+            name: "ask people about their own computers",
+            method: Method::PUT,
+            path: "/api/program/device-statements/asking",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "asking": true}),
+            event: Some("device_statements_requested"),
+        },
+        Writer {
             name: "decide whether a test applies",
             method: Method::PUT,
             path: "/api/test-catalog/slack.owner-admin-count/applicability",
             body: |_, _| json!({"applies": false, "reason": "Slack is not in use."}),
             event: Some("test_not_applicable"),
+        },
+        Writer {
+            name: "decide whether a requirement applies",
+            method: Method::PUT,
+            path: "/api/framework-packs/shipped/aicpa-soc2-privacy/2017/requirements/P1.1/applicability",
+            body: |_, _| json!({"applies": false, "reason": "No personal data is collected."}),
+            event: Some("framework_requirement_not_applicable"),
+        },
+        Writer {
+            name: "choose the level of a framework",
+            method: Method::PUT,
+            path: "/api/framework-packs/shipped/cmmc/2.0-32cfr170/level",
+            body: |_, _| json!({"level": "L2"}),
+            event: Some("framework_level_chosen"),
         },
         Writer {
             name: "record a remediation fix",
@@ -626,7 +767,8 @@ fn writers() -> [Writer; 302] {
                     "repositoryId": FIXTURE_REPOSITORY_ID.to_string(),
                     "pullRequest": 11,
                     "approverLogin": "reviewer",
-                    "reason": "Emergency production fix"
+                    "reason": "Emergency production fix",
+                    "approvalUrl": "https://github.com/example/app/pull/11#issuecomment-7"
                 })
             },
             event: Some("github_retrospective_approved"),
@@ -673,6 +815,20 @@ fn writers() -> [Writer; 302] {
             method: Method::POST,
             path: "/api/checks/missing/export",
             body: |workspace, _| json!({"workspaceId": workspace}),
+            event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "export a control's evidence",
+            method: Method::POST,
+            path: "/api/controls/1/evidence-archive",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "export a framework's evidence",
+            method: Method::POST,
+            path: "/api/framework-packs/custom/missing/1/evidence-archive",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: Some("evidence_exported"),
         },
         Writer {
@@ -838,6 +994,50 @@ fn writers() -> [Writer; 302] {
                 })
             },
             event: Some("policy_owner_changed"),
+        },
+        Writer {
+            name: "propose a policy exception",
+            method: Method::POST,
+            path: "/api/program/policies/1/exceptions",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-exception-lock-1",
+                    "subject": "Build servers",
+                    "reason": "They are replaced next quarter.",
+                    "expiresOn": "2999-12-31",
+                })
+            },
+            event: Some("policy_exception_proposed"),
+        },
+        Writer {
+            name: "decide a policy exception",
+            method: Method::POST,
+            path: "/api/program/policies/1/exceptions/1/decision",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-exception-decision-lock-1",
+                    "decision": "approved",
+                    "reason": "Agreed until the replacement.",
+                })
+            },
+            event: Some("policy_exception_approved"),
+        },
+        Writer {
+            name: "end a policy exception",
+            method: Method::POST,
+            path: "/api/program/policies/1/exceptions/1/end",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-exception-end-lock-1",
+                })
+            },
+            event: Some("policy_exception_ended"),
         },
         Writer {
             name: "restore an unlinked policy control",
@@ -1039,6 +1239,20 @@ fn writers() -> [Writer; 302] {
             path: "/api/connectors/aws/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("aws_schedule_configured"),
+        },
+        Writer {
+            name: "let Dependabot's alerts into the register",
+            method: Method::POST,
+            path: "/api/connectors/github/dependabot-feed",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "enabled": true}),
+            event: Some("vulnerability_feed_turned_on"),
+        },
+        Writer {
+            name: "let Amazon Inspector's findings into the register",
+            method: Method::POST,
+            path: "/api/connectors/aws/inspector-feed",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "enabled": true}),
+            event: Some("vulnerability_feed_turned_on"),
         },
         Writer {
             name: "verify the AWS connection",
@@ -1407,6 +1621,20 @@ fn writers() -> [Writer; 302] {
             path: "/api/connectors/bamboohr/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("bamboohr_schedule_configured"),
+        },
+        Writer {
+            name: "run the HiBob check",
+            method: Method::POST,
+            path: "/api/connectors/hibob/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("hibob_collected"),
+        },
+        Writer {
+            name: "configure the HiBob schedule",
+            method: Method::POST,
+            path: "/api/connectors/hibob/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("hibob_schedule_configured"),
         },
         Writer {
             name: "run the Deel check",
@@ -1902,6 +2130,27 @@ fn writers() -> [Writer; 302] {
                     "requestId": "unlink-1",
                 })
             },
+            event: None,
+        },
+        Writer {
+            name: "link assets to a risk",
+            method: Method::POST,
+            path: "/api/program/risks/1/assets",
+            body: |_, _| json!({"assetIds": ["1"]}),
+            event: None,
+        },
+        Writer {
+            name: "unlink an asset from a risk",
+            method: Method::DELETE,
+            path: "/api/program/risks/1/assets/1",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "link risks to an asset",
+            method: Method::POST,
+            path: "/api/assets/1/risks",
+            body: |_, _| json!({"riskIds": ["1"]}),
             event: None,
         },
         Writer {
@@ -2694,6 +2943,19 @@ fn writers() -> [Writer; 302] {
             event: Some("dsr_updated"),
         },
         Writer {
+            name: "remove an account an erasure kept",
+            method: Method::POST,
+            path: "/api/data-subject-requests/1/erasure/kept-accounts/remove",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "accountIds": ["listed:1"],
+                })
+            },
+            event: Some("dsr_erasure_executed"),
+        },
+        Writer {
             name: "assign owners to work queue items in bulk",
             method: Method::POST,
             path: "/api/my-work/bulk/assign-owner",
@@ -2784,6 +3046,27 @@ fn writers() -> [Writer; 302] {
                 })
             },
             event: Some("trust_center_document_updated"),
+        },
+        Writer {
+            name: "publish a policy on the Trust Center",
+            method: Method::PUT,
+            path: "/api/trust-center/policies/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "revision": 1,
+                    "automaticUpdates": false,
+                })
+            },
+            event: Some("trust_center_policy_published"),
+        },
+        Writer {
+            name: "withdraw a policy from the Trust Center",
+            method: Method::POST,
+            path: "/api/trust-center/policies/1/withdraw",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("trust_center_policy_withdrawn"),
         },
         Writer {
             name: "check the Trust Center custom domain",

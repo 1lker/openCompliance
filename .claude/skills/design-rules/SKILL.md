@@ -52,6 +52,7 @@ Open only the ones you need, in `docs/design/reference/`. The first section of m
 - A grey fill on something that is on: it takes the accent (`--oc-current-bg` with `--oc-current-ink`, `--oc-selected-bg`).
 - A chip or `Badge` made by hand: a state comes from its family in `src/ui/status`, and existing chips stay.
 - A button whose target is unclear: a result's buttons stand inside that result, and act on the record it names.
+- The same count, name or status twice in one view: tab and line below, heading and first row, panel and tab.
 - Two filled buttons, or a destructive button outside `ConfirmDialog`.
 - A framework shown in parts, a score for the workspace, a percentage without its count, verdict wording.
 - A phone layout that is the desktop columns stacked, not ordered by importance. Two related buttons share one row where both fit.

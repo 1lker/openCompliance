@@ -11,7 +11,10 @@ mod tests;
 
 use axum::{
     Json,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, StatusCode},
     response::Response,
 };
@@ -27,6 +30,7 @@ use crate::{
     validation::positive_id,
 };
 pub use catalogue::HipaaSraCatalogue;
+use open_compliance_core::register_csv_export::CsvDownloadQuery;
 
 /// Keeps a field that was left out apart from one sent as `null`.
 fn nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -573,7 +577,8 @@ pub async fn start_version(
     operation_id = "exportHipaaSraAssessmentVersion",
     params(
         ("id" = String, Path, description = "Assessment ID"),
-        ("version" = String, Path, description = "Version number")
+        ("version" = String, Path, description = "Version number"),
+        CsvDownloadQuery
     ),
     responses(
         (status = 200, description = "Every safeguard, then every threat, of that version as CSV", body = String, content_type = "text/csv"),
@@ -588,11 +593,13 @@ pub async fn export(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path((id, version)): Path<(String, String)>,
+    query: Result<Query<CsvDownloadQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = assessment_id(&id)?;
     let version = version_number(&version)?;
-    let (name, bytes) = store::export(&mut tx, &member, id, version).await?;
+    let Query(query) = query.map_err(|_| crate::errors::invalid())?;
+    let (name, bytes) = store::export(&mut tx, &member, id, version, query.separator).await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(open_compliance_core::attachment::response(
         "text/csv; charset=utf-8",

@@ -4,7 +4,7 @@ import { testTitle } from "../i18n/testTitles";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
+import { SelfReportedSubject, sourceNoun } from "../evidence/CheckSourceFacts";
 import { observationDetail } from "../evidence/observationDetail";
 import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -162,8 +162,10 @@ export default function PinnedEvidenceReceiptReader({
                   source={state.receipt.evidence.selfReported}
                 />
               ) : (
-                <MetadataListItem label={t("repository")}>
-                  <Identifier value={state.receipt.evidence.repository} label={t("repositoryIdentifier")} isWhole />
+                <MetadataListItem label={sourceNoun(state.receipt.evidence.source).label}>
+                  {sourceNoun(state.receipt.evidence.source).identifier
+                    ? <Identifier value={state.receipt.evidence.repository} label={t("repositoryIdentifier")} isWhole />
+                    : <Text as="span"><bdi>{state.receipt.evidence.source?.targetName ?? state.receipt.evidence.repository}</bdi></Text>}
                 </MetadataListItem>
               )}
             </Facts>

@@ -12,6 +12,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
+import { StatementOutcome } from "../applicability-statements/StatementOutcome";
+import type { StatementStanding } from "../applicability-statements/transport";
 import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
@@ -69,6 +71,7 @@ import {
   type Iso27001SoaSummary,
 } from "./transport";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 type EntryFilter = "all" | "applicable" | "excluded" | "needs_justification" | "suggested_exclusion";
 
@@ -87,6 +90,18 @@ const ENTRY_FILTER_OPTIONS = [
   { value: "needs_justification", get label() { return translate("needsJustification"); } },
   { value: "suggested_exclusion", get label() { return translate("suggestedExclusion"); } },
 ];
+
+/** Where the Annex A controls of a version stand. The server counts a status only for a control that applies. */
+function soaStanding(version: Iso27001SoaHeader): StatementStanding {
+  const { applicableCount, excludedCount, implementedCount, inProgressCount, notImplementedCount } = version;
+  return {
+    excluded: excludedCount,
+    implemented: implementedCount,
+    inProgress: inProgressCount,
+    notImplemented: notImplementedCount,
+    notRecorded: applicableCount - implementedCount - inProgressCount - notImplementedCount,
+  };
+}
 
 function NewDraftDialog({
   access,
@@ -444,7 +459,7 @@ export default function SoaSection({
         return;
       }
       if (!incompletePdf.offer(failure, () => void handleExport(ver, format, true))) {
-        toast.failed(t("couldNotExportTheStatementOfApplicability"));
+        toast.failed(downloadFailureText(failure, t("couldNotExportTheStatementOfApplicability")));
       }
     } finally {
       if (exportControllerRef.current === controller) {
@@ -757,8 +772,9 @@ export default function SoaSection({
           {t("noISO27001StatementOfApplicabilityYet")}</EmptyState>
       ) : (
         <>
+          {currentVersion && <StatementOutcome standing={soaStanding(currentVersion)} />}
           <Region
-            title={t("activeVersion")}
+            title={t("versionColumn")}
             description={t("everyVersionRecordsAll93ISOIEC")}
             actions={
               (canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted) || (canManageSoa && currentVersion?.status === "approved") ? (
@@ -838,7 +854,8 @@ export default function SoaSection({
 
           <Region
             isDescriptionShown
-            title={t("annexAControls93")}
+            title={t("annexAControls")}
+            meta={detail ? formatCount(detail.entries.length) : undefined}
             description={
               currentVersion?.status === "draft"
                 ? canManageSoa ? t("selectAnyRowToRecordApplicabilityJustification") : undefined
@@ -847,7 +864,7 @@ export default function SoaSection({
           >
             <FilterBar overflowLabels={overflowLabels}
               label={t("filterAnnexAControls")}
-              count={detail ? t("ofControls", { length: formatCount(filteredEntries.length), length2: formatCount(detail.entries.length) }) : undefined}
+              count={detail && filteredEntries.length !== detail.entries.length ? t("ofControls", { length: formatCount(filteredEntries.length), length2: formatCount(detail.entries.length) }) : undefined}
             >
               <TextInput
                 label={t("searchAnnexAControls")}
@@ -929,7 +946,6 @@ export default function SoaSection({
           {versions.length > 1 && (
             <Region
               title={t("versionHistory")}
-              description={t("earlierApprovedVersionsRemainReadableWithTheir")}
             >
               <RegisterTable<Iso27001SoaHeader>
                 kind="records"

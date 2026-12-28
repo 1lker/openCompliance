@@ -805,6 +805,7 @@ fn classify_run_failure(inputs: &RunInputs) -> Option<RunFailure> {
         SourceError::ScopeDenied => RunFailure::ScopeDenied,
         SourceError::RateLimited => RunFailure::RateLimited,
         SourceError::NotFound
+        | SourceError::BranchNotFound
         | SourceError::PaginationGap
         | SourceError::Unavailable
         | SourceError::InvalidResponse

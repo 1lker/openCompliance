@@ -35,6 +35,7 @@ pub const ONCALLS_FIRST_PAGE: &str = "/oncalls?limit=100&offset=0&total=true&tim
 pub const USERS_FIRST_PAGE: &str = "/users?limit=100&offset=0&total=true";
 pub const INCIDENTS_FIRST_PAGE: &str =
     "/incidents?limit=100&offset=0&total=true&time_zone=UTC&include%5B%5D=priorities";
+pub const PRIORITIES_FIRST_PAGE: &str = "/priorities?limit=100&offset=0&total=true";
 pub const REVIEWS_FIRST_PAGE: &str = "/incidents/reviews?limit=100";
 pub const ACTION_ITEMS_FIRST_PAGE: &str = "/incidents/reviews/action_items?limit=100";
 pub const AUDIT_RECORDS_FIRST_PAGE: &str = "/audit/records?limit=100";

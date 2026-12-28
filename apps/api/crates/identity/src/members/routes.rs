@@ -24,7 +24,7 @@ use crate::{
     access::{self, AccessPolicy, Member},
     assignment_members, errors, limits,
     members::example_roster as roster,
-    valid_id, validation,
+    password_sign_in, valid_id, validation,
 };
 
 #[derive(Deserialize)]
@@ -76,6 +76,12 @@ fn mark_roster(policy: &AccessPolicy, workspace: &str, mut member: MemberRow) ->
     member.example_roster = roster::is_roster_member(policy, workspace, &member.member_id);
     if member.example_roster && member.standing == MemberStanding::NeedsAction {
         member.standing = MemberStanding::Active;
+    }
+    if !password_sign_in::offered_under(policy) {
+        member.has_password = false;
+    }
+    if !password_sign_in::passkeys::passkeys_offered(policy) {
+        member.has_passkey = false;
     }
     member
 }
@@ -350,7 +356,7 @@ pub async fn reissue_code(
     params(("memberId" = String, Path, description = "Member in the operator workspace")),
     request_body = ChangeRole,
     responses(
-        (status = 200, description = "Role changed; the member's sessions ended and grants of the previous role ended. Repeating a request ID with the same request returns the member.", body = MemberChange),
+        (status = 200, description = "Role changed; the member's sessions and grants of the previous role ended, and so did unused sign-in links whose maker may no longer make them. Repeating a request ID with the same request returns the member.", body = MemberChange),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),

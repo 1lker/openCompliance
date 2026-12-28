@@ -313,7 +313,8 @@ impl RunInputs {
 
     /// Highest-priority non-admin provider failure recorded anywhere in this run.
     ///
-    /// Documented non-admin permission limits (`WorkspaceAdminRequired`) are excluded from run
+    /// A production branch that does not exist (`BranchNotFound`) is a setting to correct, and
+    /// documented non-admin permission limits (`WorkspaceAdminRequired`) are excluded from run
     /// failure and health degradation so healthy non-admin setups keep `complete = true` and
     /// `HealthState::Verified` while individual admin-gated checks record exact coverage gaps.
     pub(crate) fn prioritized_failure(&self) -> Option<SourceError> {
@@ -333,7 +334,7 @@ impl RunInputs {
             | SourceError::ResponseTooLarge => {
                 saw_unavailable = true;
             }
-            SourceError::WorkspaceAdminRequired => {}
+            SourceError::WorkspaceAdminRequired | SourceError::BranchNotFound => {}
         });
         if saw_auth {
             Some(SourceError::Authentication)
@@ -663,7 +664,13 @@ impl RunReceipt {
         if replayed.receipt.outcomes != self.outcomes {
             return Err(ReplayError::OutcomeMismatch);
         }
-        if replayed.receipt.pull_request_receipts != self.pull_request_receipts {
+        let replayed_receipts = &replayed.receipt.pull_request_receipts;
+        if replayed_receipts.len() != self.pull_request_receipts.len()
+            || !replayed_receipts
+                .iter()
+                .zip(&self.pull_request_receipts)
+                .all(|(replayed, stored)| replayed.matches_stored(stored))
+        {
             return Err(ReplayError::PullRequestReceiptMismatch);
         }
         if replayed.receipt.not_covered != self.not_covered {

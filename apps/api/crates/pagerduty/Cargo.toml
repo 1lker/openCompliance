@@ -25,4 +25,5 @@ open-compliance-connectors.workspace = true
 tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
+open-compliance-connectors = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

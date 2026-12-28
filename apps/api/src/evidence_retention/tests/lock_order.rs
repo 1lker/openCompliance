@@ -231,6 +231,7 @@ async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
                 reason: Some("Cycle b GitLab canonical order check"),
                 request_id: Some("b75c-45b-gl-ret"),
                 request_digest: Some(&[4u8; 32]),
+                due_soon: None,
             },
         )
         .await
@@ -814,6 +815,7 @@ async fn b75d_356_61_github_remediation_checks_before_remediation_tasks_no_deadl
         },
         NonZeroU64::new(20).unwrap(),
         crate::github_transport::Capture {
+            server: None,
             repository_id: NonZeroU64::new(51),
             snapshot: failed_snapshot,
             review_failure: None,
@@ -854,6 +856,7 @@ async fn b75d_356_61_github_remediation_checks_before_remediation_tasks_no_deadl
         },
         NonZeroU64::new(21).unwrap(),
         crate::github_transport::Capture {
+            server: None,
             repository_id: NonZeroU64::new(51),
             snapshot: passed_snapshot,
             review_failure: None,

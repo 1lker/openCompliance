@@ -15,7 +15,7 @@ Creating a token needs Deel's Customer Due Diligence check to be complete and th
 
 ## Combining multiple HR sources
 
-A workspace may connect **one or more HR connectors** (`Rippling`, `BambooHR`, and `Deel`) at the same time — for example employees in BambooHR and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check:
+A workspace may connect **one or more HR connectors** (`Rippling`, `BambooHR`, `Deel`, and `Personio`) at the same time — for example employees in BambooHR and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check:
 
 - People with disjoint work emails are included with their HR source provenance; every check's evidence names which HR system(s) a person came from.
 - When the same work email appears in two connected HR systems, a person is treated as a leaver only when **no** connected HR system shows them active (active overrides leaver across systems).

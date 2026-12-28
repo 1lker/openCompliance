@@ -19,14 +19,19 @@ grep -qx db <<<"$running" || fail 'Start the bundled database first: docker comp
 ! grep -qx app <<<"$running" || fail 'Stop the app first: docker compose stop app'
 
 # sql ROLE DATABASE, with the statements on standard input: all of them, or none.
-sql() { compose exec -T db psql -X -qAt --no-password -v ON_ERROR_STOP=1 --single-transaction -U "$1" -d "$2" -f -; }
+sql() { compose exec -T -e PGOPTIONS=--client-min-messages=warning db psql -X -qAt --no-password -v ON_ERROR_STOP=1 --single-transaction -U "$1" -d "$2" -f -; }
 
 superuser() { sql portable postgres <<<"SELECT rolsuper FROM pg_roles WHERE rolname = 'portable'"; }
 
 if [ "$(superuser)" = t ]; then
-    if [ -n "$(sql portable postgres <<<"SELECT 1 FROM pg_roles WHERE rolname = 'postgres'")" ]; then
+    postgres=$(sql portable postgres <<<"SELECT oid = 10 AND rolsuper FROM pg_roles WHERE rolname = 'postgres'")
+    [ "$postgres" != f ] ||
         fail 'This server already has a role named postgres, so its roles were changed by hand. Nothing was changed.'
-    fi
+fi
+# Changed before and given its rights back since (docs/self-hosting.md): only those go.
+if [ "${postgres:-}" = t ]; then
+    sql postgres postgres <<<'ALTER ROLE portable NOSUPERUSER'
+elif [ "$(superuser)" = t ]; then
     # A rename clears an MD5 password, so only a SCRAM one, PostgreSQL 14's default and later, can be kept.
     if [ "$(sql portable postgres <<<"SELECT rolpassword LIKE 'SCRAM-SHA-256$%' FROM pg_authid WHERE rolname = 'portable'")" != t ]; then
         fail "The password of portable is stored in an old form that can't be kept. Set the same password again (\\password in psql -U portable), then run this again. Nothing was changed."

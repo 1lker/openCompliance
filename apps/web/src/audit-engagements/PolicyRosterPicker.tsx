@@ -180,6 +180,7 @@ export default function PolicyRosterPicker({
   const [rosterError, setRosterError] = useState("");
   const [rosterRetry, setRosterRetry] = useState(0);
 
+  const rosterFields = useRef<HTMLDivElement | null>(null);
   const policiesRequest = useRef<AbortController | null>(null);
   const timelineRequest = useRef<AbortController | null>(null);
   const rosterRequest = useRef<AbortController | null>(null);
@@ -599,6 +600,9 @@ export default function PolicyRosterPicker({
                     const picked = isVersionSelected(selectedPolicy.id, version.revision);
                     const canFreeze = !disabled && !atLimit && !held && !picked;
                     const activeForRoster = activeRosterVersion?.revision === version.revision;
+                    const isOfVersion = (roster: { policyId: string; revision: number }) =>
+                      roster.policyId === selectedPolicy.id && roster.revision === version.revision;
+                    const hasRoster = selectedRosters.some(isOfVersion) || heldRosters.some(isOfVersion);
                     return (
                       <InlineRow key={version.revision} justify="between" vAlign="start">
                         <TightStack>
@@ -629,10 +633,12 @@ export default function PolicyRosterPicker({
                             }}
                           />
                           <Button
-                            label={activeForRoster ? auditT("rosterSelected") : auditT("chooseForRoster")}
+                            label={activeForRoster && hasRoster ? auditT("rosterSelected") : auditT("chooseForRoster")}
                             variant="ghost"
-                            isDisabled={disabled || activeForRoster}
+                            isDisabled={disabled || (activeForRoster && hasRoster)}
                             onClick={() => {
+                              rosterFields.current?.querySelector("input")?.focus();
+                              if (activeForRoster) return;
                               setRosterRevision(version.revision);
                               setRosterAsOf(defaultRosterDate({
                                 asOfDate,
@@ -650,7 +656,7 @@ export default function PolicyRosterPicker({
                 </DividerRows>
 
                 {activeRosterVersion && (
-                  <ContentStack>
+                  <ContentStack containerRef={rosterFields}>
                     <DateField
                       label={auditT("acknowledgementRosterAsOfDateVersionRevision", { revision: inlineCount(activeRosterVersion.revision) })}
                       labelTooltip={auditT("utcShowsWhoHadAcknowledgedThisVersionByThe")}

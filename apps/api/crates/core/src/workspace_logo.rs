@@ -45,6 +45,11 @@ const LIGHT_LOGO_FROM: u64 = 200;
 /// ground of its own (every JPEG, and a PNG without transparency) is opaque all the way round.
 const OPAQUE_EDGE_FROM: u8 = 250;
 
+/// Logos decoded for an email at once: decoding the largest accepted picture takes some 65 MB.
+const EMAIL_LOGO_TURNS: usize = 1;
+
+static EMAIL_LOGOS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(EMAIL_LOGO_TURNS);
+
 /// A finished picture made from a logo; `None` for a logo that cannot be decoded.
 type Rendered = Option<Arc<[u8]>>;
 
@@ -240,12 +245,20 @@ impl StoredLogo {
         })
     }
 
-    /// [`StoredLogo::decode`] away from the request threads.
+    /// [`StoredLogo::decode`] for an email, away from the request threads and one at a time. It may
+    /// wait, so call it with no database connection held. A PDF decodes its logo under the turn of
+    /// its file instead (`crate::file_turns`).
     pub async fn print(self) -> Option<PrintLogo> {
-        tokio::task::spawn_blocking(move || self.decode())
-            .await
-            .ok()
-            .flatten()
+        // The semaphore is never closed. The turn goes with the work, which a reader who leaves does
+        // not end.
+        let turn = EMAIL_LOGOS.acquire().await.ok()?;
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            self.decode()
+        })
+        .await
+        .ok()
+        .flatten()
     }
 }
 

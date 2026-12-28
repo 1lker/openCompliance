@@ -183,7 +183,6 @@ export default function FindSubscriptionsDrawer({ access, onClose, onAdded }: {
         onToggleAll={(rows, checked) => { toggleMany(rows, checked); changed(); }}
         search={search}
         onSearch={setSearch}
-        liveSearch
         searchLabel={t("providers.azure.find.search")}
         loading={false}
         hasMore={false}

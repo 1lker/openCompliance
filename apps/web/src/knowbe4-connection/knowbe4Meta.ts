@@ -112,12 +112,10 @@ export function isAnonymizedOrUnidentifiableResponse(connection: Knowbe4Connecti
   return Boolean(run && run.failure === null && run.assessment.anonymizedConsole);
 }
 
-export function notEvaluatedReason(connection: Knowbe4Connection, runLabel: string): string {
+export function notEvaluatedReason(connection: Knowbe4Connection): string {
   const run = connection.latestRun;
   if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.knowbe4.noRunYetReconnectKnowBe4ToCompareActive")
-      : connectorText("providers.knowbe4.noRunYetChooseToReadUsersCampaigns", { v0: runLabel });
+    return connectorText("providers.common.notRunYet");
   }
   if (run.failure !== null) {
     return connectorText("providers.knowbe4.theLatestRunCouldNotReadTheKnowBe4");

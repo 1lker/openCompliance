@@ -115,10 +115,8 @@ export const personioScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.personioSetup"); },
-    get connectedDescription() { return translate("connections.personioAccess"); },
     get refusedAdvice() { return translate("connections.personioRefused"); },
   },
-  get consequence() { return translate("connections.personioRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

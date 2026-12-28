@@ -275,12 +275,11 @@ impl FakeDatadog {
     }
 
     /// Scripts responses for `GET {path_and_query}`, repeating the last page.
+    /// Answers `path` with `pages` from now on, one a call, the last one for good.
     pub fn set(&self, path: &str, pages: Vec<Page>) {
-        self.inner
-            .lock()
-            .unwrap()
-            .pages
-            .insert(path.to_owned(), pages);
+        let mut inner = self.inner.lock().unwrap();
+        inner.hits.remove(path);
+        inner.pages.insert(path.to_owned(), pages);
     }
 
     /// Configures a compliant Datadog organization: two indexes with 90-day retention, one

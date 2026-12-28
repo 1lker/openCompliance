@@ -3,6 +3,7 @@
 use super::*;
 use crate::capabilities::Capability;
 use errors::database_unavailable as db;
+use open_compliance_core::invalid_field::{InvalidFieldError, invalid_field, refused_body};
 
 pub(super) async fn register(
     conn: &mut PgConnection,
@@ -66,6 +67,7 @@ pub(super) async fn register(
         .custom_rules
         .iter()
         .map(|rule| format!("rule:{rule}"))
+        .chain(input.custom_lists.iter().map(|id| format!("list:{id}")))
         .chain(input.controls.iter().map(|id| format!("control:{id}")))
         .chain(
             input
@@ -119,7 +121,7 @@ pub struct ServiceCredential {
 #[utoipa::path(post,path="/api/v1/service-account/tokens",operation_id="rotateServiceToken",
     request_body=RotateServiceToken,
     responses((status=200,description="Old token revoked. Store this replacement immediately.",body=ServiceCredential),
-    (status=400,description="Invalid expiry or request ID",body=ApiError),
+    (status=400,description="Invalid expiry, or a field that `field` and `problem` name",body=InvalidFieldError),
     (status=401,description="Invalid or expired credential",body=ApiError),
     (status=403,description="Requires rotate_token",body=ApiError),
     (status=422,description="Expiry exceeds deployment limit",body=ApiError),
@@ -149,7 +151,7 @@ pub async fn rotate(
     let Json(RotateServiceToken {
         expires_on,
         request_id,
-    }) = payload.map_err(|_| errors::invalid())?;
+    }) = payload.map_err(refused_body)?;
     let ExpiryAt { at, choice } = expiry_choice(&mut tx, &token.workspace_id, settings(extension))
         .await
         .map_err(db)?;
@@ -167,7 +169,7 @@ pub async fn rotate(
                 && [8, 13, 18, 23].iter().all(|&n| id.as_bytes()[n] == b'-')
                 && api_tokens::is_drawn_part(&id.replace('-', ""), 32);
             if !uuid && !api_tokens::is_drawn_part(&id, 32) {
-                return Err(errors::invalid());
+                return Err(invalid_field("requestId"));
             }
             let (minted, salt) = api_tokens::mint_recoverable(&headers, &id, expires_on)?;
             (minted, Some(salt))
@@ -210,6 +212,7 @@ pub enum ServiceGrantKind {
     Control,
     Request,
     Rule,
+    List,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -249,6 +252,10 @@ pub async fn revoke_grant(
         ServiceGrantKind::Rule => (
             "rule",
             "DELETE FROM api_token_custom_rules WHERE workspace_id=$1 AND token_id=$2 AND rule_id=$3",
+        ),
+        ServiceGrantKind::List => (
+            "list",
+            "DELETE FROM api_token_custom_lists WHERE workspace_id=$1 AND token_id=$2 AND list_id::text=$3",
         ),
         ServiceGrantKind::Control => (
             "control",

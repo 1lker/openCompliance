@@ -73,7 +73,6 @@ export const zendeskScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.zendeskAccess"); },
     get refusedAdvice() { return translate("connections.zendeskRefused"); },
   },
-  get consequence() { return translate("connections.zendeskRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

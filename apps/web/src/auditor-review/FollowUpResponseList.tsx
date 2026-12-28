@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Fragment } from "react";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
-import { DividerRows, IndentedRow, TightStack, TimelineEntry } from "../ui/layout";
+import { IndentedRow, TightStack, Timeline, TimelineEntry } from "../ui/layout";
 import { ReferenceText } from "../ui/ReferenceText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -14,16 +14,15 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
   if (responses.length === 0) return null;
   return (
     <IndentedRow>
-      <DividerRows kind="log" aria-label={t("responsesToThisFollowUp")}>
+      <Timeline aria-label={t("responsesToThisFollowUp")}>
         {responses.map((response) => {
           return (
             <TimelineEntry
               key={response.id}
+              icon="oc:markChat"
               title={t("operatorResponse")}
-              meta={[
-                <Fragment key="by">{people(response.author)}</Fragment>,
-                <CheckTimestamp key="at" value={response.recordedAt} />,
-              ]}
+              at={<CheckTimestamp value={response.recordedAt} />}
+              by={[<Fragment key="by">{people(response.author)}</Fragment>]}
             >
               <TightStack>
                 <WrittenText as="p">{response.note}</WrittenText>
@@ -37,7 +36,7 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
             </TimelineEntry>
           );
         })}
-      </DividerRows>
+      </Timeline>
     </IndentedRow>
   );
 }

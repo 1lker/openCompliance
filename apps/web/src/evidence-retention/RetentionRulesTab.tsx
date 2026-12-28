@@ -3,7 +3,7 @@ import { formatNumber } from "../i18n";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ContentStack, InlineFacts, ListRow, Rows } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, ListRow, Rows } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { canConfigureEvidenceClass } from "./classScope";
 import {
@@ -68,6 +68,8 @@ export function RetentionRulesTab({
                         <Trans ns="workspace-admin" i18nKey={rule.updatedBy ? "retention.rules.updatedBy" : "retention.rules.updated"}
                           components={{
                             date: <DateText value={rule.updatedAt} withTime />,
+                            by: <InlineRow as="span" wrap="nowrap" vAlign="center">{null}</InlineRow>,
+                            word: <Text type="supporting" color="secondary" textWrap="nowrap">{null}</Text>,
                             person: rule.updatedBy ? <UpdatedBy person={rule.updatedBy} access={access} /> : <></>,
                           }}
                         />

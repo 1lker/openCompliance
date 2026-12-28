@@ -11,7 +11,7 @@ export default guide({
   eyebrow: "DORA",
   h1: "DORA compliance, explained plainly",
   lead: "The Digital Operational Resilience Act applies to banks, insurers, investment firms, payment and crypto-asset providers across the EU, and reaches the ICT providers they depend on. Here is what it asks for.",
-  updated: "2026-12-14",
+  updated: "2026-12-25",
   facts: [
     ["Law", "Regulation (EU) 2022/2554, with delegated and implementing technical standards"],
     ["Applies from", "17 January 2025"],
@@ -47,8 +47,9 @@ export default guide({
     intro: `<p>Open Compliance ships DORA as a framework pack: the Regulation and the operational delegated and implementing regulations published by December 2026.</p>`,
     points: [
       "Map DORA's ICT risk management articles to the controls you already run for ISO 27001 or NIST CSF.",
-      "Record ICT incidents with their classification and reporting timeline.",
+      "Record ICT incidents and see the deadlines of the initial, intermediate and final report counted from the times you enter.",
       "Keep ICT third-party providers in the vendor register with contracts, criticality and reviews.",
+      "Keep a business impact analysis: what happens when a process stops, how work continues and how soon it must be back.",
       "Track vulnerabilities and resilience tests and their follow-up actions.",
       "Run it self-hosted, which keeps sensitive resilience data inside your own environment.",
     ],

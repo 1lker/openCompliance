@@ -142,6 +142,11 @@ export type ExceptionResponse = {
   proposalWaitsFor: string | null;
   /** The resources this run failed on, which a proposal may accept one by one. */
   failingResources: FailingResource[];
+  /**
+   * Whether what `exception` accepts covers everything this run failed on: false also when the run did not read
+   * everything, because named resources never accept incomplete evidence. Null without an exception.
+   */
+  namesEveryFailure: boolean | null;
   partlyAccepted: PartlyAccepted | null;
   /** The first complete passing run after this failed one; an exception decided here covers no failure after it. */
   laterPass: LaterPass | null;
@@ -440,7 +445,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   }
   const {
     access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], earlierNextBefore, latestExpiresAt, maximumMonths,
-    coveredBy, proposalWaitsFor, failingResources = [], partlyAccepted, laterPass, retestAvailable,
+    coveredBy, proposalWaitsFor, failingResources = [], namesEveryFailure = null, partlyAccepted, laterPass, retestAvailable,
   } = record(value);
   let actual: WorkspaceAccess;
   try {
@@ -468,6 +473,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
     coveredBy: decodeCoveringException(coveredBy),
     proposalWaitsFor: typeof proposalWaitsFor === "string" ? proposalWaitsFor : null,
     failingResources: decodeResources(failingResources),
+    namesEveryFailure: typeof namesEveryFailure === "boolean" ? namesEveryFailure : null,
     partlyAccepted: decodePartlyAccepted(partlyAccepted),
     laterPass: decodeLaterPass(laterPass),
     retestAvailable: retestAvailable === true,

@@ -23,7 +23,7 @@ pub mod workspace_period_settings;
 
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, limits,
-    oidc_provider, oidc_store, people, route_guard, valid_id, validation,
+    malware_scan, oidc_provider, oidc_store, people, route_guard, valid_id, validation,
 };
 
 pub mod platform;

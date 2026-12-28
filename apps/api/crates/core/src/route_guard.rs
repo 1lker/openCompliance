@@ -12,7 +12,7 @@ pub mod record_writes;
 #[derive(Clone)]
 pub struct StaticPublicDocument;
 
-use std::path::Path;
+use std::{future::Future, path::Path, pin::Pin, sync::Arc};
 
 use axum::{
     Extension, Router,
@@ -379,6 +379,15 @@ pub const READ_TESTS: Admits = Admits {
 pub const ADMINISTER_AND_OWN_CONTROLS: Admits = Admits {
     internal: Internal::HoldingAll(&[
         (Capability::WorkspaceAdministration, Reach::Workspace),
+        (Capability::Contribution, Reach::OwnControls),
+    ]),
+    external: &[],
+};
+/// Program management whose contribution reads every control: taking a framework's evidence away as
+/// files. Program management alone opens the framework, but not the files and results on its controls.
+pub const MANAGE_PROGRAM_AND_OWN_CONTROLS: Admits = Admits {
+    internal: Internal::HoldingAll(&[
+        (Capability::ProgramManagement, Reach::Workspace),
         (Capability::Contribution, Reach::OwnControls),
     ]),
     external: &[],
@@ -777,6 +786,34 @@ pub struct Endpoint {
     refusal_answer: RefusalAnswer,
 }
 
+type AnswerFuture = Pin<Box<dyn Future<Output = Response> + Send>>;
+
+/// A handler whose own type is forgotten. axum wraps a handler in several service types, and with
+/// about 900 handlers the compiler spent a third of the largest feature crate's build time proving
+/// the same bounds for every wrapper of every handler. With one type it does so once.
+#[derive(Clone)]
+struct AnyHandler(Arc<dyn Fn(Request, AppState) -> AnswerFuture + Send + Sync>);
+
+impl AnyHandler {
+    fn new<H, T>(handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        Self(Arc::new(move |request, state| {
+            Box::pin(handler.clone().call(request, state))
+        }))
+    }
+}
+
+impl Handler<(), AppState> for AnyHandler {
+    type Future = AnswerFuture;
+
+    fn call(self, request: Request, state: AppState) -> Self::Future {
+        (self.0)(request, state)
+    }
+}
+
 /// Puts the guard in front of `router`. Not generic, so the guard's closure is one type for every
 /// handler and the compiler generates the layer's code once instead of once per handler.
 fn behind_guard(
@@ -814,7 +851,7 @@ where
     let handler_name = std::any::type_name::<H>();
     Endpoint {
         router: behind_guard(
-            routing::on(filter, handler),
+            routing::on(filter, AnyHandler::new(handler)),
             requirement,
             require_active_collection,
         ),
@@ -1074,6 +1111,7 @@ impl ApiRoutes {
                     security_headers.apply(response)
                 }
             }))
+            .layer(middleware::from_fn(crate::unread_body::middleware))
             .layer(middleware::from_fn(crate::request_id::middleware))
     }
 
@@ -1137,6 +1175,7 @@ impl ApiRoutes {
                 let security_headers = security_headers.clone();
                 async move { security_headers.apply(next.run(request).await) }
             }))
+            .layer(middleware::from_fn(crate::unread_body::middleware))
             .layer(middleware::from_fn(crate::request_id::middleware))
     }
 

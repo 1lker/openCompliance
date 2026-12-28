@@ -131,6 +131,12 @@ pub(super) const COLUMNS: &[Column] = &[
         &["workspace_id", "'whsec'", "id::text"],
     ),
     column(
+        "workspace_slack_messages",
+        "sealed_token",
+        NotificationSlackToken,
+        &["workspace_id", "'slack-messages'"],
+    ),
+    column(
         "ai_drafting_settings",
         "sealed_key",
         ConnectorSetting,

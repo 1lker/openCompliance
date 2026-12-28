@@ -1,6 +1,7 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -61,6 +62,9 @@ import { TextLink } from "../ui/layout/TextLink";
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
+
+/** The scope that lists the computers JumpCloud manages. */
+const SYSTEMS_SCOPE = "systems.readonly";
 
 const REGION_LABELS: Record<JumpcloudRegion, string> = {
   get us() { return connectorText("providers.common.us"); },
@@ -201,7 +205,10 @@ function PageNotice({
         status="warning"
         role="status"
         title={t("providers.jumpcloud.jumpcloudDenied", { v0: missing.join(", ") })}
-        description={t("providers.jumpcloud.theseAreJumpCloudOpenAPIScopesCheckedByThe")}
+        description={[
+          t("providers.jumpcloud.theseAreJumpCloudOpenAPIScopesCheckedByThe"),
+          missing.includes(SYSTEMS_SCOPE) && connection.listsComputers && t("providers.jumpcloud.ifJumpCloudNoLongerManagesComputers"),
+        ].filter(Boolean).join(" ")}
       />
     );
   }
@@ -251,8 +258,8 @@ function PageNotice({
         title={t("providers.common.notSet2", { v0: names.join(", ") })}
         description={(
           <>
-            {t("providers.jumpcloud.managedComputersStayUndecidedAndTheDiskEncryption")}{" "}
-            <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>{t("providers.jumpcloud.diskEncryptionSettings2")}</TextLink>.
+            {t("providers.jumpcloud.managedComputersStayUndecided")}{" "}
+            <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>{t("providers.jumpcloud.diskEncryptionSettings2")}</TextLink>
           </>
         )}
       />
@@ -333,7 +340,10 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   });
   const { mutate: performDisconnect, isPending: disconnecting } = useMutation({
     mutationFn: () => disconnectJumpcloud(),
-    onSuccess: setConnection,
+    onSuccess: (connection) => {
+      setConnection(connection);
+      readAgainAfterKeyDeleted(queryClient, access, "jumpcloud");
+    },
   });
   const { mutate: performReconnect, isPending: reconnecting } = useMutation({
     mutationFn: () => setConnected(access, "jumpcloud", true),
@@ -482,7 +492,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         provider="jumpcloud"
         setup={{
           access,
-          consequence: t("providers.jumpcloud.jumpcloudTestsCannotRunUntilAnAdministratorConfigures"),
           permissions: connection.scopes.length > 0 && (
             <Region
               title={t("providers.common.access")}
@@ -630,7 +639,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.jumpcloud.scheduledRunsReadJumpCloudAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -688,10 +696,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       )}
 
       {administrators !== null && (
-        <Region
-          title={t("providers.common.administrators")}
-          description={t("providers.jumpcloud.providerAdministratorsReadFromJumpCloudForTheAdministrator")}
-        >
+        <Region title={t("providers.common.administrators")}>
           {administrators.length > 0 ? (
             <JumpcloudAdministratorsTable administrators={administrators} />
           ) : (
@@ -732,7 +737,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.jumpcloud.jumpcloudOpenAPIReadOnlyScopesCheckedByThe2")}
+        description={t("providers.jumpcloud.jumpcloudOpenAPIReadOnlyScopesCheckedByThe")}
       >
         <Facts placement="page">
           {details ? (

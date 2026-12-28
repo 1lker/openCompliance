@@ -31,6 +31,7 @@ import {
   type Policy,
   type PolicyRevision,
 } from "./transport";
+import { TrustCenterEffect } from "./trustCenterEffect";
 import { TEXT_MAX } from "../shared/limits";
 
 function errorStatus(message: string | undefined) {
@@ -553,6 +554,7 @@ export function ChangeEffectiveDateDialog({
           {t("policies.scheduledDate", { date: formatInlineDate(revision.publication.effectiveFrom) })}
         </Text>
       )}
+      <TrustCenterEffect policy={policy} />
     </FormDialog>
   );
 }

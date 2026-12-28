@@ -33,10 +33,15 @@
   },
   "timeline": {
     "showFull": "Show full revision",
+    "showFullNumbered": "Show full revision {{number}}",
     "changedFields": "Changed fields",
     "was": "Was",
     "now": "Now",
     "changedTo": "changed to"
+  },
+  "download": {
+    "serverBusy": "The server is busy. Try the download again in a minute.",
+    "inProgress": "Another download is being prepared. Try again when it is ready."
   },
   "dialog": {
     "back": "Back",
@@ -74,6 +79,9 @@
     "noChecksHint": "Recorded check results will appear here."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Open"
+    },
     "record": {
       "in_review": "In review",
       "in_force": "In force",
@@ -119,6 +127,13 @@
     "trust_center_document": {
       "published": "Published",
       "withdrawn": "Withdrawn"
+    },
+    "trust_center_policy": {
+      "not_public": "Not published",
+      "public": "Published",
+      "waiting_for_revision": "Update waiting",
+      "not_in_force": "No longer in force",
+      "page_hidden": "Published, page hidden"
     },
     "trust_center_domain": {
       "unverified": "Not verified",
@@ -462,7 +477,7 @@
       "late": "Late",
       "open": "Open",
       "overdue": "Overdue",
-      "nothing_to_check": "Nothing to check"
+      "nothing_to_check": "Nothing tracked"
     },
     "new_hire": {
       "in_progress": "In progress",
@@ -485,7 +500,7 @@
       "late": "Removed late",
       "open": "Open",
       "overdue": "Overdue",
-      "nothing_to_check": "Nothing to check"
+      "nothing_to_check": "Nothing tracked"
     },
     "training": {
       "complete": "Complete",
@@ -525,7 +540,7 @@
     "sheetPicker": "Sheet",
     "sheetOf": "Sheet {{name}}, 1 of {{total}}",
     "noText": "No text",
-    "textOnlyWord": "Text only. Headers, footers, footnotes, comments, layout and images are in the downloaded file.",
+    "textOnlyWord": "Text only. Headers, footers, notes, comments, layout and images: download.",
     "textOnlySlides": "Text only. Speaker notes, layout and images are in the downloaded file.",
     "startOnly": "Only the start of this file is shown. Download it to read the rest.",
     "tooLarge": "This file is too large to preview here. Download it to open it.",
@@ -544,6 +559,11 @@
       "docx": "Word document",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "The malware scan found something in this file, so it was not saved.",
+    "notScannable": "The malware scan can't look into this whole file, for example because it has a password. It was not saved.",
+    "unavailable": "The malware scan isn't answering, so the file was not saved. Try again later."
   },
   "pdfCharacters": {
     "title": "Some characters are missing from this PDF",

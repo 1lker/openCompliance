@@ -1257,6 +1257,7 @@ pub(crate) async fn record_retrospective_approval(
         approver_resolved_id: approver_resolved_id.map(str::to_owned),
         approved_at,
         reason: reason.to_owned(),
+        recorded_by_name: None,
     })
 }
 
@@ -1306,6 +1307,7 @@ pub async fn retrospective_approvals(
                         approver_resolved_id,
                         approved_at,
                         reason,
+                        recorded_by_name: None,
                     },
                 )
             },

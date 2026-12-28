@@ -67,11 +67,7 @@ function followUpsText(
 
 function notEvaluatedReason(connection: PagerdutyConnection): string {
   const run = connection.latestRun;
-  if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.pagerduty.noRunYetReconnectPagerDutyToReadIncidents")
-      : connectorText("providers.pagerduty.noRunYetChooseRunNowToRead4");
-  }
+  if (!run) return connectorText("providers.common.notRunYet");
   if (run.failure !== null) {
     switch (run.failure) {
       case "rate_limited":

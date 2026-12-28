@@ -228,11 +228,9 @@ export default function IntuneConnection({ access }: {
         provider="intune"
         setup={{
           access,
-          consequence: t("providers.intune.diskEncryptionAntiMalwareCompliancePolicyAndMicrosoft"),
           permissions: (
             <IntuneAccessRegion
               permissions={connection.permissions}
-              description={t("providers.intune.theAppRegistrationReadsMicrosoftGraphWithThese")}
             />
           ),
         }}
@@ -322,7 +320,6 @@ export default function IntuneConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.common.scheduledRunsReadTheTenantAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -357,13 +354,11 @@ export default function IntuneConnection({ access }: {
       <IntuneDevicesRegion
         parameters={connection.parameters}
         run={connection.latestRun}
-        runLabel={runLabel}
-        disconnected={disconnected}
       />
 
       <IntuneAccessRegion
         permissions={connection.permissions}
-        description={t("providers.intune.theAppRegistrationReadsMicrosoftGraphWithThese2")}
+        description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions2")}
         clientId={connection.clientId}
         credentialSource={connection.credentialSource}
       />

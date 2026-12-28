@@ -487,6 +487,35 @@ impl fmt::Debug for Netlify {
     }
 }
 
+/// What tells one row of a listing from another: its ID, or the key of an environment variable.
+#[derive(Deserialize)]
+struct RowId {
+    #[serde(default)]
+    id: Option<serde_json::Value>,
+    #[serde(default)]
+    key: Option<serde_json::Value>,
+}
+
+/// The rows of one page, each with its ID.
+fn rows<T: DeserializeOwned>(bytes: &[u8]) -> Result<Vec<(Option<String>, T)>, SourceError> {
+    let items: Vec<T> = serde_json::from_slice(bytes).map_err(|_| SourceError::InvalidResponse)?;
+    let ids: Vec<RowId> =
+        serde_json::from_slice(bytes).map_err(|_| SourceError::InvalidResponse)?;
+    Ok(ids
+        .into_iter()
+        .map(|row| row.id.or(row.key).map(|id| id.to_string()))
+        .zip(items)
+        .collect())
+}
+
+/// How a failure after the first page of a listing reads.
+fn later_page_error(error: SourceError) -> SourceError {
+    match error {
+        SourceError::RateLimited | SourceError::ResponseTooLarge => error,
+        _ => SourceError::PaginationGap,
+    }
+}
+
 struct Fetched {
     bytes: Vec<u8>,
     headers: header::HeaderMap,
@@ -641,18 +670,23 @@ impl Netlify {
         };
         let mut seen = BTreeSet::from([url.to_string()]);
         let mut items = Vec::new();
-        let mut pages = 0usize;
-        loop {
-            let first = pages == 0;
+        let mut row_ids = BTreeSet::new();
+        let mut read: Vec<Url> = Vec::new();
+        let error = loop {
+            let first = read.is_empty();
             let error = match self.fetch(url.clone(), token, deadline, false).await {
-                Ok(fetched) => match serde_json::from_slice::<Vec<T>>(&fetched.bytes) {
-                    Ok(page_items) => {
-                        pages += 1;
-                        items.extend(page_items);
+                Ok(fetched) => match rows::<T>(&fetched.bytes) {
+                    Ok(rows) => {
+                        read.push(url.clone());
+                        for (id, item) in rows {
+                            if id.is_none_or(|id| row_ids.insert(id)) {
+                                items.push(item);
+                            }
+                        }
                         let Some(next_raw) = next_link(&fetched.headers) else {
-                            return Listing { items, error: None };
+                            break None;
                         };
-                        if pages >= MAX_PAGES {
+                        if read.len() >= MAX_PAGES {
                             SourceError::PaginationGap
                         } else {
                             match url.join(&next_raw) {
@@ -667,19 +701,42 @@ impl Netlify {
                             }
                         }
                     }
-                    Err(_) if first => SourceError::InvalidResponse,
+                    Err(error) if first => error,
                     Err(_) => SourceError::PaginationGap,
                 },
                 Err(error) if first => error,
-                Err(SourceError::RateLimited) => SourceError::RateLimited,
-                Err(SourceError::ResponseTooLarge) => SourceError::ResponseTooLarge,
-                Err(_) => SourceError::PaginationGap,
+                Err(error) => later_page_error(error),
             };
-            return Listing {
-                items,
-                error: Some(error),
-            };
+            break Some(error);
+        };
+        if error.is_some() {
+            return Listing { items, error };
         }
+        // Netlify states no total. A row deleted while the pages were read moved one not read yet
+        // onto an earlier page, so those are read once more: a row that is new there was missed.
+        read.pop();
+        let mut error = None;
+        for url in read {
+            let again = match self.fetch(url, token, deadline, false).await {
+                Ok(fetched) => rows::<T>(&fetched.bytes),
+                Err(error) => Err(later_page_error(error)),
+            };
+            match again {
+                Ok(rows) => {
+                    for (id, item) in rows {
+                        if id.is_some_and(|id| row_ids.insert(id)) {
+                            items.push(item);
+                            error = Some(SourceError::PaginationGap);
+                        }
+                    }
+                }
+                Err(failed) => {
+                    error = Some(failed);
+                    break;
+                }
+            }
+        }
+        Listing { items, error }
     }
 
     /// `GET /api/v1/user` (`getCurrentUser` in `https://open-api.netlify.com/swagger.json`).

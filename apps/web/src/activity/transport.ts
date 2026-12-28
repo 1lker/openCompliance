@@ -39,7 +39,7 @@ import {
   type ActivityRecordType,
 } from "./filters";
 import { vendorReadEventLabels } from "./vendorEventLabels";
-import { parseFilename } from "../shared/download";
+import { csvSeparator, parseFilename } from "../shared/download";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 export type RecordKind = components["schemas"]["ActivityCommentKind"];
@@ -169,6 +169,7 @@ export type ActivityEvent = Omit<
   | "recordComment"
   | "customRoleName"
   | "nameChange"
+  | "areasChange"
   | "taskTitle"
   | "controlReviewOutcome"
   | "linkedEvidence"
@@ -191,6 +192,8 @@ export type ActivityEvent = Omit<
   customRoleName: string | null;
   /** A member's or the workspace's name before and after it was changed. */
   nameChange: components["schemas"]["ActivityNameChange"] | null;
+  /** The optional areas a change switched off and on. */
+  areasChange: components["schemas"]["ActivityAreasChange"] | null;
   /** The title now of the task `syncRecord` names. */
   taskTitle: string | null;
   /** What the review of a control found. */
@@ -424,11 +427,20 @@ export const policyEventLabelResolvers = new Map([
   ["policy_distribution_round_created", () => translate("events.policy_distribution_round_created")],
   ["policy_acknowledgement_reassigned", () => translate("events.policy_acknowledgement_reassigned")],
   ["policy_acknowledgement_reminded", () => translate("events.policy_acknowledgement_reminded")],
+  ["people_acknowledgement_link_issued", () => translate("events.people_acknowledgement_link_issued")],
   ["policy_directory_exclusion_recorded", () => translate("events.policy_directory_exclusion_recorded")],
   ["policy_control_linked", () => translate("events.policy_control_linked")],
   ["policy_control_unlinked", () => translate("events.policy_control_unlinked")],
   ["policy_control_link_restored", () => translate("events.policy_control_link_restored")],
   ["policy_owner_changed", () => translate("events.policy_owner_changed")],
+  ["policy_exception_proposed", () => translate("events.policy_exception_proposed")],
+  ["policy_exception_approved", () => translate("events.policy_exception_approved")],
+  ["policy_exception_rejected", () => translate("events.policy_exception_rejected")],
+  ["policy_exception_withdrawn", () => translate("events.policy_exception_withdrawn")],
+  ["policy_exception_ended", () => translate("events.policy_exception_ended")],
+  ["trust_center_policy_published", () => translate("events.trust_center_policy_published")],
+  ["trust_center_policy_updated", () => translate("events.trust_center_policy_updated")],
+  ["trust_center_policy_withdrawn", () => translate("events.trust_center_policy_withdrawn")],
 ]);
 
 /** Signature request events, which name no policy: the request keeps the document it is about. */
@@ -511,8 +523,13 @@ const policyControlEventKinds: ReadonlySet<string> = new Set([
   "policy_control_link_restored",
 ]);
 
+/** An export of one check, an access review, or the evidence of a framework or a control. */
+const EVIDENCE_EXPORTED = "evidence_exported";
+
 function decodeControlTarget(kind: string, { controlId, controlRevision }: Record<string, unknown>): Pick<ActivityEvent, "controlId" | "controlRevision"> {
-  if (!controlEventLabels.has(kind) && !policyControlEventKinds.has(kind)) {
+  // An export names the control only when it took one control's evidence.
+  const isOtherExport = kind === EVIDENCE_EXPORTED && controlId == null && controlRevision == null;
+  if (isOtherExport || (!controlEventLabels.has(kind) && !policyControlEventKinds.has(kind) && kind !== EVIDENCE_EXPORTED)) {
     if ((controlId === undefined && controlRevision === undefined) || (controlId === null && controlRevision === null)) {
       return { controlId: null, controlRevision: null };
     }
@@ -737,10 +754,17 @@ function isPersonDetail(value: unknown): value is components["schemas"]["PersonD
   return value === "displayName" || value === "email" || value === "department";
 }
 
+/** The record of an event about the days in which a leaver's access has to end: a setting, so it has no number. */
+export const ACCESS_DEADLINE = "removal_days";
+
+/** Stands where a program record has its number: the event names a file the malware scan refused, and what it found. */
+export const REFUSED_FILE = "refused_file";
+
 function decodeProgramRecord(value: unknown): components["schemas"]["ProgramRecord"] | null {
   if (value === undefined || value === null) return null;
   if (
-    !isRecord(value) || !isPositiveId(value.id) || !(value.displayName === null || isNonBlankString(value.displayName))
+    !isRecord(value) || !(isPositiveId(value.id) || value.id === ACCESS_DEADLINE || value.id === REFUSED_FILE)
+    || !(value.displayName === null || isNonBlankString(value.displayName))
     || !(value.previousName === null || isNonBlankString(value.previousName))
     || !(value.currentName === null || isNonBlankString(value.currentName))
   ) throw new Error("Invalid activity program record");
@@ -895,6 +919,13 @@ function decodeNameChange(value: unknown): ActivityEvent["nameChange"] {
   return { previousName: optionalText(value.previousName), currentName: value.currentName };
 }
 
+function decodeAreasChange(value: unknown): ActivityEvent["areasChange"] {
+  if (!isRecord(value)) return null;
+  const { hidden, shown } = value;
+  const isList = (areas: unknown): areas is string[] => Array.isArray(areas) && areas.every((area) => typeof area === "string");
+  return isList(hidden) && isList(shown) ? { hidden, shown } : null;
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   if (value.detailsUnreadable === true) throw new Error("Activity details the server could not read");
@@ -990,6 +1021,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeMembership(value),
     customRoleName: optionalText(value.customRoleName),
     nameChange: decodeNameChange(value.nameChange),
+    areasChange: decodeAreasChange(value.areasChange),
     taskTitle: optionalText(value.taskTitle),
     controlReviewOutcome: reviewOutcomes.find((outcome) => outcome === value.controlReviewOutcome) ?? null,
     member: decodePerson(value.member, memberId),
@@ -1454,6 +1486,7 @@ export async function exportActivity(
 ): Promise<DownloadedActivityExport> {
   const params = activityApiQueryParams(filters, null);
   params.set("format", format);
+  if (format === "csv") params.set("separator", csvSeparator());
   const response = await fetch(`/api/workspace/activity/export?${params.toString()}`, {
     method: "GET",
     cache: "no-store",

@@ -7,6 +7,8 @@ The connector uses GET requests to the OpenAI API Platform Admin API. It reads t
 3. As a workspace administrator, open **Connectors** > **OpenAI** > **Connect OpenAI**, enter the organization ID and admin key, and save. For a server-managed connection, use the settings below instead.
 4. In **Tests**, set **Leaver grace days**, **Maximum key age** in days and **Maximum owners** on the corresponding tests. Run the workspace HR connector to get a complete people roster, then run OpenAI. An unset limit cannot produce a pass.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own organization with its own admin key, and no other workspace can see or use them.
+
 The leaver check matches work email without regard to case against current users and pending invitations. Access is overdue on the first UTC day after the end date plus the grace period. Only current owners count toward the owner limit.
 
 The [project key listing](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/projects/subresources/api_keys/methods/list) includes user and service account owners, creation time and last use. The connector asks for active keys even when the owner lost project access. OpenAI may omit keys whose owner or redacted value it no longer retains. The check covers returned keys only. An explicitly null owner fails, while missing or malformed metadata prevents a pass. OpenAI can take time to reflect revocations.

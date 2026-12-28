@@ -369,7 +369,7 @@ function ChangeStateDialog({
         label={t("status")}
         labelTooltip={
           reopening
-            ? t("reopeningReturnsAClosedIncidentToOpen")
+            ? undefined
             : t("useCloseIncidentToRecordRootCause")
         }
         options={reopening ? reopenStateOptions : stateOptions}
@@ -398,11 +398,7 @@ function ChangeStateDialog({
       />
       <TextArea
         label={t("reason")}
-        labelTooltip={
-          reopening
-            ? t("requiredWhenReopeningAClosedIncidentRecorded")
-            : t("recordedInTheTimeline")
-        }
+        labelTooltip={t("recordedInTheTimeline")}
         value={reason}
         onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}
         onBlur={() => { if (reopening || reason.trim()) setProblem(validateReason()); }}

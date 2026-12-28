@@ -50,6 +50,7 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
       ({ kind: "request", id, title: prompt, context: controlTitle })) },
     { label: t("controls"), targets: token.controls.map(({ id, title }) => ({ kind: "control", id, title })) },
     { label: t("customRules"), targets: token.customRules.map(({ id, title }) => ({ kind: "rule", id, title })) },
+    { label: t("ownLists"), targets: token.customLists.map(({ id, name }) => ({ kind: "list", id, title: name })) },
   ];
   const targetCount = allGroups.reduce((sum, group) => sum + group.targets.length, 0);
   const needle = query.trim().toLowerCase();

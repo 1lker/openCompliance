@@ -147,7 +147,7 @@ export function FindingsTable({
     ...(showCategory ? [{
       key: "category",
       header: t("migrations.category"),
-      width: pixel(152),
+      width: pixel(176),
       renderCell: (item: FindingRow) => <LifecycleText kind="migration_finding" state={item.category} />,
     }] : []),
     ...(showSourceIdColumn ? [{

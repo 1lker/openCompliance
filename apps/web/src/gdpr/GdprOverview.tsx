@@ -6,11 +6,14 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { LastLoaded, RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
-import { readinessFigureFacts } from "../framework-packs/Readiness";
+import { useEvidenceExport } from "../evidence-archive/useEvidenceExport";
+import { packListName } from "../framework-packs/frameworkFamilies";
+import { FrameworkOutcome } from "../framework-packs/FrameworkOutcome";
+import type { PackSummary } from "../framework-packs/transport";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { Facts, Notice, Page, PageFailure, StatTile, TileGrid } from "../ui/layout";
+import { ContentStack, Facts, Notice, Page, PageFailure, StatTile, TileGrid } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { meets } from "../workspace-session/capabilities";
@@ -43,29 +46,10 @@ function quantity(count: number) {
   return { count, total: formatInlineCount(count) };
 }
 
-function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse; requirementsHref: string }) {
+function OverviewTiles({ data, notMetHref }: { data: GdprReadinessResponse; notMetHref: string }) {
   const { t } = useTranslation("privacy");
   const { readiness, processing, requests, breaches, processors } = data;
   const figure = readiness?.figure;
-
-  const requirementsTile: ReactNode = figure && figure.percent !== null ? (
-    <StatTile
-      label={<TileLabel>{t("gdpr.requirements")}</TileLabel>}
-      progress={{ label: t("gdpr.requirementsMet"), value: figure.met, max: Math.max(figure.applicable, 1), isLabelHidden: true }}
-      facts={readinessFigureFacts(figure)}
-      href={requirementsHref}
-      linkLabel={t("gdpr.requirementsLink", {
-        met: formatInlineCount(figure.met), total: formatInlineCount(figure.applicable),
-      })}
-    />
-  ) : (
-    <StatTile
-      label={<TileLabel>{t("gdpr.requirements")}</TileLabel>}
-      value={<Text color="secondary">{t("gdpr.noRequirement")}</Text>}
-      href={requirementsHref}
-      linkLabel={t("gdpr.requirements")}
-    />
-  );
 
   const activitiesHref = workspaceHref("processing-activities");
   const reviewLate = processing.overdueReview + processing.neverReviewed;
@@ -163,7 +147,8 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
   );
 
   const vendorsHref = workspaceHref("vendors");
-  const processorsTile = processors.personalDataVendors === 0 && processors.activitiesWithTransfers === 0 ? (
+  const dataNotRecorded = processors.dataNotRecorded > 0 ? t("gdpr.dataNotRecorded", quantity(processors.dataNotRecorded)) : undefined;
+  const processorsTile = processors.personalDataVendors === 0 && processors.dataNotRecorded === 0 && processors.activitiesWithTransfers === 0 ? (
     <StatTile
       label={<TileLabel>{t("gdpr.processors")}</TileLabel>}
       value={<NothingRecorded />}
@@ -174,24 +159,29 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
     <StatTile
       label={<TileLabel>{t("gdpr.processors")}</TileLabel>}
       value={<Count>{t("gdpr.vendors", quantity(processors.personalDataVendors))}</Count>}
+      unit={dataNotRecorded}
       facts={[
         <Fact key="agreement">{t("gdpr.withoutAgreement", quantity(processors.withoutAgreement))}</Fact>,
         <Fact key="safeguard">{t("gdpr.withoutSafeguard", quantity(processors.transfersWithoutSafeguard))}</Fact>,
       ]}
       href={vendorsHref}
-      linkLabel={t("gdpr.processorsLink", quantity(processors.withoutAgreement))}
+      linkLabel={[t("gdpr.processorsLink", quantity(processors.withoutAgreement)), dataNotRecorded].filter(Boolean).join(", ")}
     />
   );
 
   return (
-    <TileGrid maxColumns={3} aria-label={t("gdpr.summary")}>
-      {requirementsTile}
-      {recordsTile}
-      {retentionTile}
-      {data.controllerObligationsApply && requestsTile}
-      {breachesTile}
-      {processorsTile}
-    </TileGrid>
+    <ContentStack>
+      {figure && <FrameworkOutcome figure={figure} notMetHref={notMetHref} />}
+      <TileGrid maxColumns={2} aria-label={t("gdpr.recordsAndRetention")}>
+        {recordsTile}
+        {retentionTile}
+      </TileGrid>
+      <TileGrid maxColumns={3} aria-label={t("gdpr.summary")}>
+        {data.controllerObligationsApply && requestsTile}
+        {breachesTile}
+        {processorsTile}
+      </TileGrid>
+    </ContentStack>
   );
 }
 
@@ -237,11 +227,17 @@ function RoleFacts({ profile, reviews }: { profile: GdprProfile | null; reviews:
 export default function GdprOverview({
   access,
   framework,
-  requirementsHref,
+  pack,
+  notMetHref,
+  notice,
 }: {
   access: WorkspaceAccess;
   framework: GdprFramework;
-  requirementsHref: string;
+  /** The framework as its page names it, for the evidence export. */
+  pack: PackSummary;
+  notMetHref: string;
+  /** What the framework's page has to say above the overview, while it has no notice of its own. */
+  notice?: ReactNode;
 }) {
   const { t } = useTranslation("privacy");
   const query = useQuery(gdprReadinessQuery(access, framework));
@@ -249,6 +245,7 @@ export default function GdprOverview({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [editing, setEditing] = useState(false);
+  const evidenceExport = useEvidenceExport(access, { kind: "framework", pack, name: packListName(pack) });
   const canEdit = access.workspaceId !== "demo" && meets(access, "program_management:workspace");
   const save = useMutation({
     mutationFn: (input: GdprProfileInput) => updateGdprProfile(access, input),
@@ -270,29 +267,37 @@ export default function GdprOverview({
   return (
     <Page
       type="register"
-      secondaryActions={canEdit && data ? (
-        <Button
-          label={data.profile ? t("gdpr.edit") : t("gdpr.record")}
-          variant="secondary"
-          onClick={() => {
-            save.reset();
-            setEditing(true);
-          }}
-        />
-      ) : undefined}
-      facts={data ? <RoleFacts profile={data.profile} reviews={data.reviews} /> : undefined}
-      overlays={(
-        <OverlayPresence value={editing && data ? data : null}>
-          {(opened) => (
-            <GdprRoleDrawer
-              profile={opened.profile}
-              busy={save.isPending}
-              error={saveError}
-              onSave={(input) => save.mutate(input)}
-              onClose={() => setEditing(false)}
+      secondaryActions={(
+        <>
+          {evidenceExport.button}
+          {canEdit && data && (
+            <Button
+              label={data.profile ? t("gdpr.edit") : t("gdpr.record")}
+              variant="secondary"
+              onClick={() => {
+                save.reset();
+                setEditing(true);
+              }}
             />
           )}
-        </OverlayPresence>
+        </>
+      )}
+      facts={data ? <RoleFacts profile={data.profile} reviews={data.reviews} /> : undefined}
+      overlays={(
+        <>
+          {evidenceExport.dialog}
+          <OverlayPresence value={editing && data ? data : null}>
+            {(opened) => (
+              <GdprRoleDrawer
+                profile={opened.profile}
+                busy={save.isPending}
+                error={saveError}
+                onSave={(input) => save.mutate(input)}
+                onClose={() => setEditing(false)}
+              />
+            )}
+          </OverlayPresence>
+        </>
       )}
       notice={data && query.isError ? (
         <PageFailure
@@ -307,11 +312,11 @@ export default function GdprOverview({
           title={t("gdpr.processorOnly")}
           description={t("gdpr.processorHelp")}
         />
-      ) : undefined}
+      ) : notice}
     >
       {data ? (
         <>
-          <OverviewTiles data={data} requirementsHref={requirementsHref} />
+          <OverviewTiles data={data} notMetHref={notMetHref} />
           {/* A register page drops its header description, and this line is the one the overview must keep. */}
           <Text type="supporting" color="secondary">{t("gdpr.overview")}</Text>
         </>

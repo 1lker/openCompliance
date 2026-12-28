@@ -28,7 +28,6 @@ export const openaiScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.openaiSetup"); },
     get refusedAdvice() { return translate("connections.openaiRefused"); },
   },
-  get consequence() { return translate("connections.openaiRequired"); },
   runResult: (run, ruleId) => {
     const result = run.assessments.find((item) => item.ruleId === ruleId);
     return result ? { ...result, summary: null } : null;

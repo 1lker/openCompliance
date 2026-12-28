@@ -237,23 +237,11 @@ fn computer_platform_name(platform: Platform) -> Option<&'static str> {
     }
 }
 
-const PLACEHOLDER_SERIALS: [&str; 8] = [
-    "0",
-    "none",
-    "default string",
-    "system serial number",
-    "to be filled by o.e.m.",
-    "not specified",
-    "not applicable",
-    "unknown",
-];
-
 /// A hardware serial number that identifies one machine, or `None` for blanks and
 /// firmware placeholders shared by many machines.
 pub(crate) fn real_serial(raw: Option<&str>) -> Option<String> {
-    let trimmed = raw.map(str::trim).filter(|value| !value.is_empty())?;
-    let lower = trimmed.to_ascii_lowercase();
-    (!PLACEHOLDER_SERIALS.contains(&lower.as_str())).then(|| trimmed.to_ascii_uppercase())
+    raw.and_then(device_roster::real_serial)
+        .map(str::to_ascii_uppercase)
 }
 
 /// One host captured from `GET /api/v1/fleet/hosts`.

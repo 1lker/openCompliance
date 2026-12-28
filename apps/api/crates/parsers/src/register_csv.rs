@@ -6,6 +6,7 @@ use std::iter::Peekable;
 use std::str::Chars;
 
 use chrono::{Datelike, NaiveDate};
+use open_compliance_core::csv_export::unguarded;
 
 /// The most records one file may hold. Each new row is written in one transaction, so a file is
 /// kept to what a person can still review; a longer list is split.
@@ -110,6 +111,19 @@ pub fn normalize(raw: &str) -> String {
 /// The one thing wrong with the file as a whole; what is wrong with a row is for the register to
 /// say.
 pub fn read(content: &str, columns: &'static [Column]) -> Result<Table, FileProblem> {
+    read_up_to(content, columns, MAX_ROWS)
+}
+
+/// Reads `content` as [`read`] does, with up to `max_rows` records.
+///
+/// # Errors
+///
+/// As [`read`].
+pub fn read_up_to(
+    content: &str,
+    columns: &'static [Column],
+    max_rows: usize,
+) -> Result<Table, FileProblem> {
     let content = content.trim_start_matches('\u{feff}');
     let mut records = Scanner::new(content, delimiter(content));
     let (_, header) = records.next().transpose()?.ok_or(FileProblem::Empty)?;
@@ -145,7 +159,7 @@ pub fn read(content: &str, columns: &'static [Column]) -> Result<Table, FileProb
     let mut rows = Vec::new();
     for record in records {
         let (line, record) = record?;
-        if rows.len() == MAX_ROWS {
+        if rows.len() == max_rows {
             return Err(FileProblem::TooManyRows);
         }
         let mut cells: Vec<Option<String>> = columns.iter().map(|_| None).collect();
@@ -155,7 +169,7 @@ pub fn read(content: &str, columns: &'static [Column]) -> Result<Table, FileProb
                 continue;
             }
             match places.get(place) {
-                Some(Some(column)) => cells[*column] = Some(value),
+                Some(Some(column)) => cells[*column] = Some(unguarded(&value).into_owned()),
                 Some(None) => {}
                 None => has_extra_cells = true,
             }

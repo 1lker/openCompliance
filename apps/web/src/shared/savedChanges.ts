@@ -60,11 +60,20 @@ export function mergeSavedChanges<T extends object>(
   return { draft: merged, changes };
 }
 
-/** Heading and list marks at the start of a line, escapes and spacing: an editor may write these in another way. */
-const LINE_FORMATTING = /^\s*(?:#{1,6}|[-*+]|\d+[.)])\s+|\\|\s+/g;
+/**
+ * One heading or bullet mark at the start of a line, and spacing: an editor may write these in another way, such as the
+ * numbered section title "1. Purpose" as the heading "# 1. Purpose". A number stays, because it can be a date or an amount.
+ */
+const LINE_FORMATTING = /^\s*(?:#{1,6}|[-*+])\s+|\s+/g;
+
+/** A bare address that the editor wrote back as a link to itself: "[https://a.b](https://a.b)". */
+const LINK_TO_ITSELF = /\[([^\]]+)\]\(\1\)/g;
+
+/** A sign the editor escaped, such as "\_"; a backslash before a letter ("C:\temp") is text. */
+const ESCAPED_SIGN = /\\([!-/:-@[-`{-~])/g;
 
 function lineWords(line: string): string {
-  return line.replace(LINE_FORMATTING, " ").trim();
+  return line.replace(ESCAPED_SIGN, "$1").replace(LINK_TO_ITSELF, "$1").replace(LINE_FORMATTING, " ").trim();
 }
 
 /** The lines of `text` that `other` has not, or has fewer times. */

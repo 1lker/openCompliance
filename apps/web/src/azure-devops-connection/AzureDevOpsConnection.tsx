@@ -339,7 +339,7 @@ export default function AzureDevOpsConnection({ access }: {
     return (
       <ConnectorScreen
         provider="azure_devops"
-        setup={{ access, consequence: t("providers.azureDevops.azureDevOpsChecksCannotRunUntilAnAdministrator") }}
+        setup={{ access }}
       />
     );
   }
@@ -510,7 +510,6 @@ export default function AzureDevOpsConnection({ access }: {
           intervalHours={intervalHours}
           busy={scheduleMutation.isPending}
           error={scheduleError}
-          subtitle={t("providers.azureDevops.scheduledRunsReadTheAzureDevOpsOrganisationAt")}
           onSave={(hours) => handleScheduleChange(hours, true, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -530,7 +529,7 @@ export default function AzureDevOpsConnection({ access }: {
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.azureDevops.disconnectAzureDevOps")}
-          description={t("providers.azureDevops.theSealedCredentialIsWipedAndScheduledRuns")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnectMutation.isPending}

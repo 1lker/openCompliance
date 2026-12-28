@@ -344,7 +344,7 @@ pub async fn download_document_redaction(
     }
 
     let store = evidence_documents::storage(&state)?;
-    let bytes = evidence_documents::read_stored_or_tombstoned(
+    let file = evidence_documents::stored_pieces_or_tombstoned(
         &mut *tx,
         store,
         evidence_documents::StoredBlobRow::DocumentRedaction {
@@ -361,7 +361,7 @@ pub async fn download_document_redaction(
     Ok(redacted_attachment(
         &row.redacted_content_type,
         &row.redacted_file_name,
-        bytes,
+        file,
         &row.original_digest,
         &row.redacted_digest,
     ))

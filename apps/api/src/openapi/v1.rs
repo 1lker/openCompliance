@@ -31,7 +31,7 @@ pub(crate) async fn document() -> Response {
     }
 }
 
-pub(crate) fn json() -> io::Result<String> {
+pub fn json() -> io::Result<String> {
     let mut contract = super::contract()?;
     contract
         .paths

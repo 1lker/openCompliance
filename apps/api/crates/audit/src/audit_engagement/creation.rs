@@ -7,8 +7,9 @@ use sha2::{Digest, Sha256};
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, CreateAuditEngagement, MAX_SELECTIONS,
-    applicability_statement, assurance, controls, document_versions, engagement_in_scope, event,
-    export_restrictions, github_window_sample, governance_records, iso27001_soa, manual_evidence,
+    applicability_statement, assurance, carry_over, controls, document_versions,
+    engagement_in_scope, event, export_restrictions, github_window_sample, governance_records,
+    iso27001_soa, manual_evidence,
     period::{self, PeriodRecord},
     policies, policy_rosters, prelock_checks_for_share, prowler, risk_snapshots, risks,
     selection_unavailable, team, validate,
@@ -29,8 +30,8 @@ use crate::{
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
-        (status = 404, description = "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts", body = period::CreateConflict),
+        (status = 404, description = "The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts", body = period::CreateConflict),
         (status = 500, description = "Engagement could not be recorded, or selected evidence could not be read", body = ApiError)
     )
 )]
@@ -121,7 +122,11 @@ pub async fn create(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &created, true).await?;
-    if let Some(reviewer) = &input.reviewer_member_id {
+    for reviewer in input
+        .reviewer_member_id
+        .iter()
+        .chain(&input.other_reviewer_member_ids)
+    {
         team::require_reviewer_member(&mut tx, &member.workspace_id, reviewer).await?;
     }
     assurance::store(&mut tx, &engagement, input.assurance_type, &attributes).await?;
@@ -459,6 +464,12 @@ pub async fn create(
     .await?;
     if let Some(reviewer) = &input.reviewer_member_id {
         team::add_reviewer(&mut tx, &member, &engagement, reviewer, true).await?;
+    }
+    for reviewer in &input.other_reviewer_member_ids {
+        team::add_reviewer(&mut tx, &member, &engagement, reviewer, false).await?;
+    }
+    if let Some(carried) = &input.carried_requests {
+        carry_over::ask_again(&mut tx, &member, &engagement, carried).await?;
     }
     let engagement = engagement_in_scope(&mut tx, &member, &engagement.id, false).await?;
     super::phases::refresh(&mut tx, &engagement).await?;

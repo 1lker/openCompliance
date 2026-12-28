@@ -1,3 +1,4 @@
+import { Text } from "@astryxdesign/core/Text";
 import { Trans } from "react-i18next";
 import { DateText } from "../ui/DateText";
 import { TimelineEntry } from "../ui/layout";
@@ -19,14 +20,13 @@ function ConfirmationEnd({ confirmation: { withdrawnAt, withdrawnBy, endsAt } }:
 export function ConfirmationEntry({ confirmation, title }: { confirmation: ListConfirmation; title: string }) {
   return (
     <TimelineEntry
+      icon="oc:evidenceCurrent"
       title={title}
-      meta={[
-        personName(confirmation.confirmedBy),
-        <DateText key="at" value={confirmation.confirmedAt} />,
-        <ConfirmationEnd key="end" confirmation={confirmation} />,
-      ]}
+      at={<DateText value={confirmation.confirmedAt} />}
+      by={[personName(confirmation.confirmedBy)]}
     >
       <WrittenText as="p">{confirmation.reason}</WrittenText>
+      <Text as="p" color="secondary"><ConfirmationEnd confirmation={confirmation} /></Text>
     </TimelineEntry>
   );
 }

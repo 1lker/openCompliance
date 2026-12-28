@@ -4,6 +4,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { createContext, useContext, useId, type ReactNode } from "react";
 import { useIsNarrow } from "./breakpoints";
+import { EmptyStateHeadingLevel } from "./headingLevel";
 import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
@@ -107,9 +108,8 @@ export function Region({
   ) : (
     <Text
       as={headingTag}
-      type={level === 2 ? "label" : "supporting"}
-      weight="medium"
-      color={level === 2 ? undefined : "secondary"}
+      type="label"
+      weight={level === 2 ? "medium" : "semibold"}
       display="block"
       id={id}
       tabIndex={tabIndex}
@@ -133,8 +133,10 @@ export function Region({
       {metaLabel && <span>{metaLabel} </span>}{meta}
     </Text>
   ) : null;
+  // A bare count stays at the end of the title's last line, also when the title wraps.
+  const isCount = typeof meta === "number" || (typeof meta === "string" && /^\d+$/.test(meta));
   const titleGroup = metaNode || tip ? (
-    <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
+    <HStack gap={2} vAlign="center" wrap={isCount ? "nowrap" : "wrap"} className="oc-region-title-group" data-count={isCount || undefined}>
       {tip ? <div className="oc-region-title-line">{markedHeading}{tip}</div> : markedHeading}
       {metaNode}
     </HStack>
@@ -189,7 +191,7 @@ export function Region({
       {(bodyDescription || hasBody) && (
         <VStack gap={4}>
           {bodyDescription && <div className="oc-region-body-description">{bodyDescription}</div>}
-          {children}
+          <EmptyStateHeadingLevel.Provider value={level === 2 ? 3 : 4}>{children}</EmptyStateHeadingLevel.Provider>
         </VStack>
       )}
     </VStack>

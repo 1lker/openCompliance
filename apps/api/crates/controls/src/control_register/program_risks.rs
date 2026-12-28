@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{InField, invalid_field, refused_body};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -32,7 +33,9 @@ use crate::{
 };
 
 pub mod acceptances;
+pub mod asset_links;
 pub mod closure;
+pub mod export;
 pub mod import;
 pub mod method;
 pub mod ratings;
@@ -43,17 +46,42 @@ pub mod snapshots;
 pub mod treatment_controls;
 pub mod treatment_items;
 
-// Version 1 adoptions were drafts until reassessed. Keep that history and the
-// outstanding drafts intact when later catalogues start active.
-macro_rules! legacy_adoptions {
+// Adoptions whose risks carry the draft mark until reassessed: those of library version 1 and those the first
+// setup makes. Every other adoption starts active.
+macro_rules! draft_adoptions {
     () => {
         "FROM starter_risk_adoption_entries adopted
          JOIN starter_risk_adoptions batch
            ON (batch.workspace_id, batch.id) = (adopted.workspace_id, adopted.adoption_id)
          WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)
-           AND batch.library_version = 1"
+           AND (batch.library_version = 1 OR batch.as_drafts)"
     };
 }
+
+// Whether `risk` had not been reassessed by `snapshot.revision`.
+macro_rules! not_reassessed_sql {
+    () => {
+        " AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision)"
+    };
+}
+
+// Only the first setup's drafts: those of library version 1 have always been read as rated, also in finished
+// audits, and an update must not change that.
+macro_rules! suggested_sql {
+    () => {
+        concat!(
+            "EXISTS (SELECT 1 ",
+            draft_adoptions!(),
+            " AND batch.as_drafts",
+            not_reassessed_sql!(),
+            ")"
+        )
+    };
+}
+
+/// SQL: whether the ratings and treatment of `risk` at `snapshot.revision` are the library's suggestions, which
+/// nobody has confirmed. A reader that reports them as an assessment leaves them out.
+pub const SUGGESTED_SQL: &str = suggested_sql!();
 
 macro_rules! risk_fields_head {
     () => {
@@ -63,11 +91,12 @@ macro_rules! risk_fields_head {
     snapshot.likelihood_score, snapshot.impact_score, snapshot.residual_likelihood_score,
     snapshot.residual_impact_score, snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
-    EXISTS (
-        SELECT 1 ",
-            legacy_adoptions!(),
-            " AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision)
-    ) AS draft, ",
+    EXISTS (SELECT 1 ",
+            draft_adoptions!(),
+            not_reassessed_sql!(),
+            ") AS draft, ",
+            suggested_sql!(),
+            " AS suggested, ",
             person_sql!("risk.workspace_id", "snapshot.owner_member_id"),
             " AS owner, ",
             person_sql!("risk.workspace_id", "risk.created_by_member_id"),
@@ -326,38 +355,51 @@ impl CreateProgramRisk {
         if self.member_id != member.member_id {
             return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
-        if !valid_id(&self.request_id)
-            || !valid_id(&self.owner_member_id)
-            || self.scope_entry_ids.len() > PAGE_SIZE
-            || self.annex_a_codes.len() > super::iso27001_soa::annex_a_controls().len()
-        {
+        if !valid_id(&self.request_id) {
             return Err(invalid());
         }
-        self.title = text(&self.title, limits::TITLE_MAX)?;
+        if !valid_id(&self.owner_member_id) {
+            return Err(invalid_field("ownerMemberId"));
+        }
+        if self.scope_entry_ids.len() > PAGE_SIZE {
+            return Err(invalid_field("scopeEntryIds"));
+        }
+        if self.annex_a_codes.len() > super::iso27001_soa::annex_a_controls().len() {
+            return Err(invalid_field("annexACodes"));
+        }
+        self.title = text(&self.title, limits::TITLE_MAX).in_field("title")?;
         if self.scenarios.len() > 10 {
-            return Err(invalid());
+            return Err(invalid_field("scenarios"));
         }
         for scenario in &mut self.scenarios {
-            scenario.threat = text(&scenario.threat, limits::TITLE_MAX)?;
-            scenario.vulnerability = text(&scenario.vulnerability, limits::TITLE_MAX)?;
-            scenario.asset = text(&scenario.asset, limits::TITLE_MAX)?;
+            scenario.threat =
+                text(&scenario.threat, limits::TITLE_MAX).in_field("scenarios.threat")?;
+            scenario.vulnerability = text(&scenario.vulnerability, limits::TITLE_MAX)
+                .in_field("scenarios.vulnerability")?;
+            scenario.asset =
+                text(&scenario.asset, limits::TITLE_MAX).in_field("scenarios.asset")?;
         }
-        self.risk_statement = text(&self.risk_statement, limits::TEXT_MAX)?;
-        settle_rating(&mut self.likelihood, &mut self.likelihood_score)?;
-        settle_rating(&mut self.impact, &mut self.impact_score)?;
+        self.risk_statement =
+            text(&self.risk_statement, limits::TEXT_MAX).in_field("riskStatement")?;
+        settle_rating(&mut self.likelihood, &mut self.likelihood_score)
+            .in_field("likelihoodScore")?;
+        settle_rating(&mut self.impact, &mut self.impact_score).in_field("impactScore")?;
         settle_rating(
             &mut self.residual_likelihood,
             &mut self.residual_likelihood_score,
-        )?;
-        settle_rating(&mut self.residual_impact, &mut self.residual_impact_score)?;
+        )
+        .in_field("residualLikelihoodScore")?;
+        settle_rating(&mut self.residual_impact, &mut self.residual_impact_score)
+            .in_field("residualImpactScore")?;
         if let Some(treatment) = &mut self.treatment {
-            treatment.rationale = text(&treatment.rationale, limits::TEXT_MAX)?;
+            treatment.rationale =
+                text(&treatment.rationale, limits::TEXT_MAX).in_field("treatment.rationale")?;
         }
         let mut codes: Vec<String> = Vec::with_capacity(self.annex_a_codes.len());
         for raw in &self.annex_a_codes {
             let trimmed = raw.trim();
             if !super::iso27001_soa::is_valid_annex_a_code(trimmed) {
-                return Err(invalid());
+                return Err(invalid_field("annexACodes"));
             }
             codes.push(trimmed.to_owned());
         }
@@ -368,7 +410,8 @@ impl CreateProgramRisk {
             .scope_entry_ids
             .iter()
             .map(|id| positive_id(id))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()
+            .in_field("scopeEntryIds")?;
         ids.sort_unstable();
         ids.dedup();
         Ok(ids)
@@ -434,11 +477,14 @@ struct ProgramRisk {
     revision: i32,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
-    /// Adopted from version 1 of the starter risk library and not reassessed by this revision: its likelihood,
+    /// Adopted from the starter risk library as a draft and not reassessed by this revision: its likelihood,
     /// impact and treatment are the library's suggestions until the team reassesses it. A revision
     /// that only changes the owner does not end the draft.
     #[schema(required = false)]
     draft: bool,
+    /// A draft the first setup added: its likelihood, impact and treatment count as not assessed and not set.
+    #[schema(required = false)]
+    suggested: bool,
     /// The owner by display name.
     #[sqlx(json)]
     owner: PersonRef,
@@ -612,10 +658,10 @@ pub enum RiskSort {
     TitleAsc,
     /// Risk title Z to A (case-insensitive), then newest ID first.
     TitleDesc,
-    /// Highest inherent rating first (unassessed last), then the higher score product, then newest
+    /// Highest inherent rating first (unassessed and suggested last), then the higher score product, then newest
     /// ID first.
     RatingDesc,
-    /// Lowest inherent rating first (unassessed last), then the lower score product, then newest ID
+    /// Lowest inherent rating first (unassessed and suggested last), then the lower score product, then newest ID
     /// first.
     RatingAsc,
 }
@@ -627,7 +673,9 @@ impl RiskSort {
             Self::TitleAsc => "lower(snapshot.title) ASC, snapshot.title ASC, risk.id DESC",
             Self::TitleDesc => "lower(snapshot.title) DESC, snapshot.title DESC, risk.id DESC",
             Self::RatingDesc => {
-                "GREATEST(\
+                concat!(
+                    suggested_sql!(),
+                    " ASC, GREATEST(\
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END, \
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) DESC, \
                 (CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END \
@@ -636,9 +684,13 @@ impl RiskSort {
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
                 risk.id DESC"
+                )
             }
             Self::RatingAsc => {
-                "(snapshot.likelihood IS NULL AND snapshot.impact IS NULL) ASC, \
+                concat!(
+                    "(",
+                    suggested_sql!(),
+                    " OR (snapshot.likelihood IS NULL AND snapshot.impact IS NULL)) ASC, \
                 GREATEST(\
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END, \
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) ASC, \
@@ -648,6 +700,7 @@ impl RiskSort {
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
                 risk.id DESC"
+                )
             }
         }
     }
@@ -707,28 +760,32 @@ fn facets_sql(
          AND (${owner}::text IS NULL OR snapshot.owner_member_id = ${owner})
          AND (
              ${treatment}::text IS NULL
-             OR (${treatment} = 'not_set' AND snapshot.treatment_strategy IS NULL)
-             OR (${treatment} <> 'not_set' AND snapshot.treatment_strategy::text = ${treatment})
+             OR (${treatment} = 'not_set' AND (snapshot.treatment_strategy IS NULL OR {SUGGESTED_SQL}))
+             OR (${treatment} <> 'not_set' AND snapshot.treatment_strategy::text = ${treatment}
+                 AND NOT {SUGGESTED_SQL})
          )
          AND (
              ${rating}::text IS NULL
-             OR (${rating} = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
-             OR (${rating} = 'medium'
-                 AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
-                 AND COALESCE(snapshot.likelihood::text, '') <> 'high'
-                 AND COALESCE(snapshot.impact::text, '') <> 'high')
-             OR (${rating} = 'low'
-                 AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
-                 AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
-                 AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
-             OR (${rating} = 'not_assessed' AND snapshot.likelihood IS NULL AND snapshot.impact IS NULL)
+             OR (${rating} = 'not_assessed'
+                 AND ({SUGGESTED_SQL} OR (snapshot.likelihood IS NULL AND snapshot.impact IS NULL)))
+             OR (NOT {SUGGESTED_SQL} AND (
+                 (${rating} = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
+                 OR (${rating} = 'medium'
+                     AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
+                     AND COALESCE(snapshot.likelihood::text, '') <> 'high'
+                     AND COALESCE(snapshot.impact::text, '') <> 'high')
+                 OR (${rating} = 'low'
+                     AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
+                     AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
+                     AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
+             ))
          )"
     )
 }
 
 /// The register's status filter bound to `$status`; a missing value matches every risk.
 fn status_sql(status: u8) -> String {
-    let legacy = legacy_adoptions!();
+    let adopted_as_draft = draft_adoptions!();
     let own_review_on = reviews::OWN_REVIEW_ON_SQL;
     format!(
         "(
@@ -742,7 +799,7 @@ fn status_sql(status: u8) -> String {
              OR (${status} = 'needs_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept'
                  AND (acc_state.state IS NULL OR acc_state.state IN ('superseded', 'withdrawn', 'rejected', 'lapsed')))
              OR (${status} = 'draft' AND risk.closed_at IS NULL AND EXISTS (
-                 SELECT 1 {legacy}
+                 SELECT 1 {adopted_as_draft}
                    AND adopted.reassessed_revision IS NULL))
          )"
     )
@@ -787,9 +844,9 @@ pub struct RiskListQuery {
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)"),
         ("q" = Option<String>, Query, description = "Case-insensitive text search across risk title and risk statement"),
         ("owner" = Option<String>, Query, description = "Only risks whose current revision names this owner"),
-        ("treatment" = inline(Option<RiskTreatmentFilter>), Query, description = "Only risks with this treatment strategy; not_set for risks without a strategy"),
+        ("treatment" = inline(Option<RiskTreatmentFilter>), Query, description = "Only risks with this treatment strategy; not_set for risks without a strategy or with one that is only suggested"),
         ("status" = inline(Option<RiskStatusFilter>), Query, description = "Only risks in this lifecycle or acceptance status"),
-        ("rating" = inline(Option<RiskRatingFilter>), Query, description = "Only risks with this peak inherent rating"),
+        ("rating" = inline(Option<RiskRatingFilter>), Query, description = "Only risks with this peak inherent rating. A suggested rating counts as not_assessed"),
         ("sort" = inline(Option<RiskSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc"),
         ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
         ("pageSize" = Option<usize>, Query, minimum = 1, maximum = 300, description = "Risks in one page; 30 when omitted")
@@ -809,16 +866,29 @@ pub async fn list(
     query: Result<Query<RiskListQuery>, QueryRejection>,
 ) -> Result<Json<ProgramRiskPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
-    let scope = member.risk_read_scope()?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
+    if !(1..=LARGEST_PAGE).contains(&page_size) {
+        return Err(invalid());
+    }
+    let page = read_page(&state, &mut tx, member, &query, page_size).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(page))
+}
+
+/// The list under `query`, `page_size` risks at a time, as `member` may read it.
+async fn read_page(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: Member,
+    query: &RiskListQuery,
+    page_size: usize,
+) -> Result<ProgramRiskPage, AppError> {
+    let scope = member.risk_read_scope()?;
     let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = query.page.as_deref().map(positive_id).transpose()?;
     if before.is_some() && (page.is_some() || sort != RiskSort::Newest) {
-        return Err(invalid());
-    }
-    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
-    if !(1..=LARGEST_PAGE).contains(&page_size) {
         return Err(invalid());
     }
     let offset = match page {
@@ -879,7 +949,7 @@ pub async fn list(
     .bind(query.status.map(RiskStatusFilter::as_str))
     .bind(query.rating.map(RiskRatingFilter::as_str))
     .bind(offset)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
     let has_more = risks.len() > page_size;
@@ -918,7 +988,7 @@ pub async fn list(
     .bind(&member.workspace_id)
     .bind(owner_scope)
     .bind(include_acceptances)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?
     .into_iter()
@@ -948,19 +1018,18 @@ pub async fn list(
     .bind(query.treatment.map(RiskTreatmentFilter::as_str))
     .bind(query.rating.map(RiskRatingFilter::as_str))
     .bind(open_status)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
-    settle_exceptions(&state, &mut tx, &member.workspace_id, &mut risks).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(ProgramRiskPage {
+    settle_exceptions(state, tx, &member.workspace_id, &mut risks).await?;
+    Ok(ProgramRiskPage {
         access: member,
         risks,
         next_before,
         has_more,
         owners,
         counts: RiskListCounts { open, closed },
-    }))
+    })
 }
 
 #[utoipa::path(
@@ -1048,7 +1117,7 @@ pub async fn create(
     payload: Result<Json<CreateProgramRisk>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ProgramRiskResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(refused_body)?;
     let scope_ids = input.normalize(&member)?;
     let existing = by_request(&mut tx, &member, &input.request_id).await?;
     let (status, mut risk) = if let Some(existing) = existing {

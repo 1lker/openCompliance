@@ -31,7 +31,7 @@ use crate::{
     config::DueSoonWindow,
     control_register::PAGE_SIZE,
     errors::{self, conflict, invalid, not_found},
-    evidence_documents::{NamesDocuments, names_as_seen_by},
+    evidence_documents::{NamesDocuments, names_as_seen_by, require_nameable},
     limits::{TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef, person_json},
     remediation_tasks::store::{FindingRemediation, finding_remediation_json},
@@ -558,10 +558,13 @@ async fn by_revision(
     .ok_or_else(|| conflict(ErrorCode::RequestIdReused))
 }
 
+/// Checks and holds the documents a member links. Those in `linked` are on the record already, so
+/// the member need not be able to open them.
 pub(super) async fn lock_versions_ordered(
     connection: &mut PgConnection,
     member: &Member,
     documents: &[Option<&DocumentVersionRef>],
+    linked: &[i64],
 ) -> Result<Vec<Option<(i64, i32)>>, AppError> {
     let parsed: Vec<Option<(i64, i32)>> = documents
         .iter()
@@ -581,6 +584,9 @@ pub(super) async fn lock_versions_ordered(
     .await
     .map_err(errors::database_unavailable)?;
     for (id, version) in unique {
+        if !linked.contains(&id) {
+            require_nameable(&mut *connection, member, id).await?;
+        }
         let tombstoned = sqlx::query_scalar::<_, bool>(
             "SELECT tombstoned_at IS NOT NULL FROM evidence_document_versions
              WHERE (workspace_id,document_id,version)=($1,$2,$3) FOR SHARE",
@@ -712,6 +718,9 @@ pub async fn record(
             let tier = draft
                 .tier
                 .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
+            let data_shared = draft
+                .data_shared
+                .ok_or_else(|| conflict(ErrorCode::VendorDetailsRequired))?;
             let today = today(&mut tx).await?;
             if input.reviewed_on > today {
                 return Err(errors::invalid_code(ErrorCode::ReviewDateInFuture));
@@ -739,7 +748,7 @@ pub async fn record(
                             super::questionnaire_draft::normalize_stored_answers_for_vendor(
                                 super::questions::shipped()?,
                                 tier,
-                                draft.data_shared,
+                                data_shared,
                                 draft.tier_answers.as_ref(),
                                 raw,
                             )?;
@@ -768,6 +777,7 @@ pub async fn record(
                         .as_ref()
                         .and_then(|certificate| certificate.document.as_ref()),
                 ],
+                &[],
             )
             .await?;
             let report = locked_docs[0].map_or((None, None), |(id, ver)| (Some(id), Some(ver)));

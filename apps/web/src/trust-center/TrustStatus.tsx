@@ -4,7 +4,7 @@ import { lifecycleEntry, type LifecycleState } from "../ui/status/LifecycleText"
 import { StatusMark } from "../ui/status/StatusMark";
 import { TrustFrameworkMark, type TrustFrameworkStatus } from "../ui/status/TrustFrameworkStatusText";
 
-type TrustKind = "trust_center_document" | "trust_center_domain" | "trust_center_access" | "vendor";
+type TrustKind = "trust_center_document" | "trust_center_policy" | "trust_center_domain" | "trust_center_access" | "vendor";
 
 export function TrustStatus<K extends TrustKind>({ kind, state, detail }: {
   kind: K;

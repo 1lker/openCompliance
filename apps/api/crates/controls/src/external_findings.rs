@@ -31,6 +31,7 @@ use crate::{
 };
 
 pub mod report_files;
+pub mod retest;
 pub mod templates;
 
 use report_files::ReportFile;
@@ -192,6 +193,17 @@ pub enum ReportOutcome {
     Resolved,
     StillOpen,
     Inconclusive,
+}
+
+impl ReportOutcome {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::FindingConfirmed => "finding_confirmed",
+            Self::Resolved => "resolved",
+            Self::StillOpen => "still_open",
+            Self::Inconclusive => "inconclusive",
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -371,6 +383,8 @@ pub struct FindingDetails {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     recurrences: Vec<FindingRecurrence>,
     next_before_revision: Option<i32>,
+    /// Whether the finding waits for its tester's retest: it is not resolved and its verified fix stands.
+    waits_for_retest: bool,
     /// Limits for attaching the original report file; null when private document storage is
     /// not configured, so only the custodian reference can be recorded.
     #[schema(required = true)]
@@ -731,7 +745,12 @@ pub async fn read(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    event(&mut tx, &member, "external_finding_read", Some(&id)).await?;
+    let waits_for_retest = retest::waits_for_retest(&mut tx, &member.workspace_id, &id)
+        .await
+        .map_err(database_unavailable)?;
+    record_read(&mut tx, &member, &id)
+        .await
+        .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut finding]);
     people::as_seen_by(member.role, &mut reports);
@@ -741,6 +760,7 @@ pub async fn read(
         recurrences,
         reports,
         next_before_revision,
+        waits_for_retest,
         report_file_limits,
     }))
 }
@@ -963,7 +983,7 @@ pub async fn record_report(
         return Err(invalid());
     }
     // Serialize retries and appends to the same finding before inspecting its report history.
-    scoped_finding(&mut tx, &member, &id, true).await?;
+    let finding = scoped_finding(&mut tx, &member, &id, true).await?;
     let replay = sqlx::query_as::<_, Report>(sqlx::AssertSqlSafe(format!(
         "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM external_finding_reports r
          WHERE r.workspace_id = $1 AND r.finding_id = $2 AND r.recorded_by_member_id = $3
@@ -1041,6 +1061,7 @@ pub async fn record_report(
     .await
     .map_err(database_input)?
     .ok_or_else(|| invalid_code(ErrorCode::ReportFileUnavailable))?;
+    tell_reported(&mut tx, &member, &finding, revision, input.outcome).await?;
     event(&mut tx, &member, "external_report_recorded", Some(&id)).await?;
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut report]);
@@ -1142,6 +1163,90 @@ async fn tell_tester(
     .map_err(database_unavailable)
 }
 
+/// Tells the member who gave the finding to its tester, and the one who answers for its fix, what the
+/// tester's report came to. When neither manages the program any more, everyone who does is told.
+async fn tell_reported(
+    connection: &mut PgConnection,
+    member: &Member,
+    finding: &Finding,
+    revision: i32,
+    outcome: ReportOutcome,
+) -> Result<(), AppError> {
+    let told: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT member.member_id FROM workspace_members member
+         WHERE member.workspace_id = $1 AND {}
+           AND member.member_id IN ($5, COALESCE(
+             (SELECT edited_by_member_id FROM external_finding_edits
+              WHERE (workspace_id, finding_id) = ($1, $2) AND tester_before <> tester_after
+                AND tester_after = $3
+              ORDER BY edited_at DESC LIMIT 1),
+             $4))",
+        MANAGE_PROGRAM.member_sql("member")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&finding.id)
+    .bind(&finding.tester_member_id)
+    .bind(&finding.created_by_member_id)
+    .bind(&finding.remediation_owner_member_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    notices::finding_reported(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "external_finding",
+            id: &finding.id,
+            title: &finding.title,
+            link: &format!("/audits/findings?finding={}", finding.id),
+        },
+        revision,
+        outcome.as_str(),
+        told,
+    )
+    .await
+    .map_err(database_unavailable)
+}
+
+/// Tells the tester of `finding` that the fix verified on the remediation task `task` is ready for their
+/// retest. A finding without a report waits for its first one, and a resolved one for nothing.
+pub async fn tell_retest_ready(
+    connection: &mut PgConnection,
+    member: &Member,
+    finding: &str,
+    task: i64,
+) -> Result<(), sqlx::Error> {
+    let due: Option<(String, String)> = sqlx::query_as(
+        "SELECT finding.title, finding.tester_member_id FROM external_findings finding
+         WHERE finding.workspace_id = $1 AND finding.id = $2 AND (
+             SELECT report.outcome FROM external_finding_reports report
+             WHERE (report.workspace_id, report.finding_id) = (finding.workspace_id, finding.id)
+             ORDER BY report.revision_number DESC LIMIT 1) <> 'resolved'",
+    )
+    .bind(&member.workspace_id)
+    .bind(finding)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some((title, tester)) = due else {
+        return Ok(());
+    };
+    notices::retest_ready(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "external_finding",
+            id: finding,
+            title: &title,
+            link: &format!("/audits/findings?finding={finding}"),
+        },
+        &task.to_string(),
+        &tester,
+    )
+    .await
+}
+
 /// Whether `member` may open the finding, by the rule of the routes that read it: a program manager
 /// opens every one, a tester those assigned to them.
 pub async fn finding_open_to(
@@ -1190,6 +1295,26 @@ async fn event(
     kind: &str,
     finding: Option<&str>,
 ) -> Result<(), AppError> {
+    insert_event(connection, member, kind, finding)
+        .await
+        .map_err(database_unavailable)
+}
+
+/// Records that `member` read what the finding is about, on the finding or through their task.
+pub async fn record_read(
+    connection: &mut PgConnection,
+    member: &Member,
+    finding: &str,
+) -> Result<(), sqlx::Error> {
+    insert_event(connection, member, "external_finding_read", Some(finding)).await
+}
+
+async fn insert_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    finding: Option<&str>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, external_finding_id)
          VALUES ($1, $2, $3, $4)",
@@ -1199,7 +1324,6 @@ async fn event(
     .bind(kind)
     .bind(finding)
     .execute(connection)
-    .await
-    .map_err(database_unavailable)?;
+    .await?;
     Ok(())
 }

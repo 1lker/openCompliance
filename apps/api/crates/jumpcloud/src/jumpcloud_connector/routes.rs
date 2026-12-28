@@ -7,7 +7,7 @@
 //! its first statement. No handler compares roles or looks up sessions directly, and no API key
 //! ever passes through an HTTP request body, response, log, check or receipt.
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -253,6 +253,8 @@ pub struct Connection {
     pub region: Option<Region>,
     pub health: HealthState,
     pub disconnected: bool,
+    /// Whether a list of the computers JumpCloud manages is stored, whole or not.
+    pub lists_computers: bool,
     pub scopes: Vec<Scope>,
     #[schema(required = true)]
     pub connection: Option<ConnectionDetails>,
@@ -282,6 +284,7 @@ async fn view(
             region: None,
             health: HealthState::NotConfigured,
             disconnected: false,
+            lists_computers: false,
             scopes: unread_scopes(),
             connection: None,
             latest_run: None,
@@ -347,11 +350,15 @@ async fn view(
         }
     });
 
+    let lists_computers = store::has_device_roster(tx, workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
     Ok(Connection {
         configured: true,
         region: Some(config.region()),
         health,
         disconnected: inventory_disconnected,
+        lists_computers,
         scopes,
         connection,
         latest_run,
@@ -471,7 +478,8 @@ pub async fn connect(
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
 
-    let connector_changed_at = {
+    // Read before the key: a disconnect from here on deletes it, so it must not be stored again.
+    let (connector_changed_at, saved_before) = {
         let mut conn = state
             .pool
             .acquire()
@@ -489,9 +497,14 @@ pub async fn connect(
         {
             return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
-        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Jumpcloud)
+        let changed =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Jumpcloud)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let saved = saved_settings::saved_at(&mut *conn, Provider::Jumpcloud, API_KEY_FILE)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (changed, saved)
     };
 
     let raw_key = config
@@ -590,6 +603,10 @@ pub async fn connect(
         .await
         .map_err(errors::database_unavailable)?
         != connector_changed_at
+        || saved_settings::saved_at(&mut *tx, Provider::Jumpcloud, API_KEY_FILE)
+            .await
+            .map_err(errors::database_unavailable)?
+            != saved_before
     {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
@@ -935,7 +952,7 @@ pub async fn finish_disconnect(
     path = "/api/connectors/jumpcloud/disconnect",
     operation_id = "disconnectJumpcloud",
     responses(
-        (status = 200, description = "JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable", body = Connection),
+        (status = 200, description = "JumpCloud disconnected in the connector inventory, sealed API key and the settings saved in the app deleted and collection stopped; earlier runs and receipts remain readable", body = Connection),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No JumpCloud connection in this workspace", body = ApiError),
@@ -954,6 +971,10 @@ pub async fn disconnect(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(errors::not_found)?;
+    // Whoever connects locks the saved settings before the inventory.
+    saved_settings::lock_own(&mut *tx, &member.workspace_id, Provider::Jumpcloud)
+        .await
+        .map_err(errors::database_unavailable)?;
     let resources = [INVENTORY_RESOURCE.to_owned()];
     let row = connector_inventory::store::lock(
         &mut tx,
@@ -975,7 +996,17 @@ pub async fn disconnect(
     if !deleted {
         return Err(errors::not_found());
     }
-    let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::Jumpcloud,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let config = (!forgotten.unconfigured).then_some(config);
+    let response = view(&mut tx, config.as_ref(), &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(response))
 }

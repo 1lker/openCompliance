@@ -16,6 +16,7 @@ import {
   workspaceBrandKeys,
   type WorkspaceBrand,
 } from "./workspaceBrand";
+import { fileScanRefusal } from "../shared/fileScan";
 
 function uploadFailure(failure: unknown) {
   if (isExampleReadOnlyError(failure)) return "settings.readOnly";
@@ -52,7 +53,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
       toast.done(t("settings.logoSaved"));
       onClose();
     },
-    onError: (failure) => setError(uploadFailure(failure)),
+    onError: (failure) => setError(fileScanRefusal(failure) ?? t(uploadFailure(failure))),
   });
   const remove = useMutation({
     mutationFn: () => removeWorkspaceLogo(access, withRequestTimeout()),
@@ -61,7 +62,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
       toast.done(t("settings.logoRemoved"));
       onClose();
     },
-    onError: (failure) => setError(isExampleReadOnlyError(failure) ? "settings.readOnly" : "settings.logoRemoveFailed"),
+    onError: (failure) => setError(t(isExampleReadOnlyError(failure) ? "settings.readOnly" : "settings.logoRemoveFailed")),
   });
   const busy = upload.isPending || remove.isPending;
 
@@ -87,7 +88,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
       submitLabel={t("settings.saveLogo")}
       isSubmitting={upload.isPending}
       isDirty={file !== null}
-      error={error ? t(error) : undefined}
+      error={error || undefined}
       onClose={onClose}
       onSubmit={submit}
       secondaryActions={hasLogo ? (

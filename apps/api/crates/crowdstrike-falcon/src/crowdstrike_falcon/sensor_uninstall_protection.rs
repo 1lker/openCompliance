@@ -56,7 +56,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         version: RULE_VERSION,
         checks: "Lists CrowdStrike Falcon sensor update policies (GET /policy/combined/sensor-update/v2) and active computer Falcon hosts (GET /devices/combined/devices/v1, excluding Mobile and Pod sensors), joining each host via device_policies.sensor_update.policy_id to verify every active host runs an applied, non-exempt, enabled sensor update policy with settings.uninstall_protection = ENABLED. Partial coverage: protects Falcon endpoint telemetry sensor persistence against local removal/tampering only; does not inspect OS local event log ACLs or centralised SIEM archive immutability.",
         passes_when: "Both listings completed in full, at least one in-scope active host exists, and every in-scope active host has an applied, non-exempt, enabled sensor update policy with uninstall_protection = ENABLED.",
-        fails_when: "Both listings completed in full and any in-scope active host definitely lacks an applied, enabled sensor update policy with uninstall_protection = ENABLED (including DISABLED, MAINTENANCE_MODE, NOT_SUPPORTED, disabled policy, unapplied policy, missing policy assignment, or policy not found).",
+        fails_when: "Any in-scope active host that was read definitely lacks an applied, enabled sensor update policy with uninstall_protection = ENABLED (including DISABLED, MAINTENANCE_MODE, NOT_SUPPORTED, disabled policy, unapplied policy, missing policy assignment, or policy not found in a complete policy listing).",
         insufficient_when: "Sensor update policies: READ or Hosts: READ is missing (HTTP 403), client credentials or bearer token failed authentication (HTTP 401), HTTP 429 exceeded the retry budget, pagination truncated before meta.pagination.total, zero in-scope active Falcon hosts were returned, or any host has an unknown or undecided policy/protection/applied/exempt state (such as UNKNOWN, IGNORE, missing enabled/uninstall_protection/applied, or exempt = true) with no definite failures.",
         ..RuleVersion::BASE
     }],
@@ -297,7 +297,11 @@ fn opt_bool(value: Option<bool>) -> &'static str {
     }
 }
 
-fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolicy>) -> HostResult {
+fn evaluate_host(
+    host: &Host,
+    policies_by_id: &BTreeMap<&str, &SensorUpdatePolicy>,
+    all_policies_read: bool,
+) -> HostResult {
     let device_id = host.device_id.trim().to_owned();
     let hostname = non_blank(host.hostname.as_deref()).map(str::to_owned);
     let assigned = host.sensor_update_policy.as_ref();
@@ -328,6 +332,36 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
     };
 
     let Some(policy) = policies_by_id.get(pid).copied() else {
+        let (standing, reason) = if all_policies_read {
+            (
+                HostStanding::PolicyNotFound,
+                format!(
+                    "Assigned sensor update policy {pid} was not found in the tenant's sensor update policies."
+                ),
+            )
+        } else if policy_applied == Some(false) {
+            (
+                HostStanding::PolicyNotApplied,
+                format!(
+                    "Assigned sensor update policy {pid} is not applied on the host (applied = false)."
+                ),
+            )
+        } else if host_uninstall_protection.as_deref().is_some_and(|state| {
+            classify_uninstall_protection(Some(state)) == UninstallProtectionState::Disabled
+        }) {
+            (
+                HostStanding::ProtectionDisabled,
+                "Host reports uninstall protection as off in device_policies.sensor_update."
+                    .to_owned(),
+            )
+        } else {
+            (
+                HostStanding::PolicyUnknown,
+                format!(
+                    "Assigned sensor update policy {pid} is not among the policies read, and the policy listing did not complete."
+                ),
+            )
+        };
         return HostResult {
             device_id,
             hostname,
@@ -339,10 +373,8 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
             policy_build: None,
             uninstall_protection: None,
             host_uninstall_protection,
-            standing: HostStanding::PolicyNotFound,
-            reason: format!(
-                "Assigned sensor update policy {pid} was not found in the tenant's sensor update policies."
-            ),
+            standing,
+            reason,
         };
     };
 
@@ -459,6 +491,18 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
         if let Some(error) = inputs.sensor_update_policies_error {
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
+        // A host that was read and fails is a failure whatever was not read.
+        let (read, judged) = evaluate_read(inputs);
+        if read.outcome == Outcome::Failed {
+            return (
+                Assessment {
+                    coverage: coverage.state(),
+                    coverage_reasons: coverage.reasons().to_vec(),
+                    ..read
+                },
+                judged,
+            );
+        }
         return (
             Assessment {
                 outcome: Outcome::InsufficientEvidence,
@@ -476,7 +520,11 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
             JudgedInputs::default(),
         );
     }
+    evaluate_read(inputs)
+}
 
+/// Judges the hosts that were read.
+fn evaluate_read(inputs: &Inputs) -> (Assessment, JudgedInputs) {
     let deduped_policies = latest_by_id(&inputs.sensor_update_policies, |policy| policy.id.trim());
     let mut policies_by_id: BTreeMap<&str, &SensorUpdatePolicy> = BTreeMap::new();
     let mut policies = Vec::with_capacity(deduped_policies.len());
@@ -516,7 +564,11 @@ fn evaluate(inputs: &Inputs) -> (Assessment, JudgedInputs) {
             }
             continue;
         }
-        let evaluated = evaluate_host(host, &policies_by_id);
+        let evaluated = evaluate_host(
+            host,
+            &policies_by_id,
+            inputs.sensor_update_policies_error.is_none(),
+        );
         let target = if evaluated.standing == HostStanding::Protected {
             &mut protected_hosts
         } else if evaluated.standing.is_failing() {
@@ -676,9 +728,9 @@ pub fn result(
     let (_, judged_inputs) = evaluate(inputs);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
 
-    let summary_detail = if inputs.hosts_error.is_some()
-        || inputs.sensor_update_policies_error.is_some()
-    {
+    let incomplete = inputs.hosts_error.is_some() || inputs.sensor_update_policies_error.is_some();
+    let undecided = incomplete && assessment.outcome != Outcome::Failed;
+    let reading_errors = || {
         let mut parts = Vec::with_capacity(2);
         if let Some(error) = inputs.hosts_error {
             parts.push(source_error_detail(
@@ -697,6 +749,9 @@ pub fn result(
             ));
         }
         parts.join(" ")
+    };
+    let summary_detail = if undecided {
+        reading_errors()
     } else if assessment.total_hosts == 0 {
         if assessment.excluded_hosts > 0 {
             format!(
@@ -745,6 +800,12 @@ pub fn result(
         },
     ];
 
+    if incomplete && !undecided {
+        facts.push(rule_support::incomplete_reading(
+            reading_errors(),
+            finished_at,
+        ));
+    }
     if inputs.hosts_error == Some(SourceError::ScopeDenied) {
         facts.push(Observation {
             key: format!("scope-{HOSTS_SCOPE}"),
@@ -799,9 +860,7 @@ pub fn result(
         }
     }
 
-    let description = if inputs.hosts_error.is_some()
-        || inputs.sensor_update_policies_error.is_some()
-    {
+    let description = if undecided {
         "CrowdStrike Falcon sensor uninstall and maintenance protection could not be judged because the host or sensor update policy listing was incomplete."
                 .to_owned()
     } else if assessment.total_hosts == 0 {

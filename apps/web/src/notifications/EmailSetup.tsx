@@ -225,12 +225,14 @@ function EmailForm({ access, settings, close, onSaved }: {
     port,
     from: from.trim(),
     username: effectiveUser || undefined,
-    password: password || undefined,
+    // A password without a user name is refused, and its field is hidden once the user name is empty.
+    password: effectiveUser ? password || undefined : undefined,
   });
   const needsPassword = (fixedUser !== undefined || !!username.trim()) && !password && !keepsPassword;
   const complete = !!host.trim() && !!from.trim() && !needsPassword;
-  const dirty = !saved || host.trim() !== saved.host || port !== saved.port || from.trim() !== saved.from
-    || effectiveUser !== (saved.username ?? "") || !!password;
+  const start = saved ?? { host: emailProviders[0]!.host, port: emailProviders[0]!.port, from: "", username: emailProviders[0]!.username };
+  const dirty = host.trim() !== (start.host ?? "") || port !== start.port || from.trim() !== start.from
+    || effectiveUser !== (start.username ?? "") || !!password;
 
   // Keep the password out of mutation variables, which the query cache retains.
   const save = useMutation({
@@ -266,10 +268,10 @@ function EmailForm({ access, settings, close, onSaved }: {
       size="wide"
       cancelLabel={t("notifications.emailSetup.cancel")}
       submitLabel={t("notifications.emailSetup.save")}
-      isDirty={dirty || !!password}
+      isDirty={dirty}
       isSubmitting={save.isPending}
       isSecondarySubmitting={test.isPending}
-      disabledReason={!dirty ? t("common:field.changeToSave") : undefined}
+      disabledReason={saved && !dirty ? t("common:field.changeToSave") : undefined}
       onMissing={showMissing}
       error={formError}
       onClose={close}

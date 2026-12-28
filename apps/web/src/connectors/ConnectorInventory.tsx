@@ -38,7 +38,7 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { connectorRowHealth, needsAttention } from "./connectionState";
-import { readAgainAfterConnectorReload, switchConnector } from "./connectorSettings";
+import { readAgainAfterConnectorReload, readAgainAfterKeyDeleted, switchConnector } from "./connectorSettings";
 import { connectorsViewTabs } from "./ConnectorsShell";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import { movedRowFocusTarget } from "./rowFocus";
@@ -56,6 +56,7 @@ import {
   type ConnectorCategory,
 } from "./providerDisplay";
 import {
+  deletesKeyOnDisconnect,
   reconnectsOnOwnScreen,
   type Connector, type ConnectorProvider, type Validation,
 } from "./transport";
@@ -186,7 +187,7 @@ function disconnectDescription(provider: ConnectorProvider): string {
   if (provider === "jumpcloud") {
     return connectorText("connectors.disconnectJumpCloud", { base });
   }
-  if (reconnectsOnOwnScreen(provider)) {
+  if (deletesKeyOnDisconnect(provider)) {
     const label = providerDisplay[provider].label;
     return connectorText("connectors.disconnectAndDelete", { base, name: label });
   }
@@ -485,8 +486,11 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
                 setTask({ ...activeTask, error: restriction });
                 return;
               }
-              void save(() => vm.setConnected(provider, false),
-                t("connectors.isDisconnectedDetail", { name: providerDisplay[provider].label }));
+              void save(async () => {
+                const outcome = await vm.setConnected(provider, false);
+                if (!isFailure(outcome) && deletesKeyOnDisconnect(provider)) readAgainAfterKeyDeleted(queryClient, access, provider);
+                return outcome;
+              }, t("connectors.isDisconnectedDetail", { name: providerDisplay[provider].label }));
             }}
           />
         )}

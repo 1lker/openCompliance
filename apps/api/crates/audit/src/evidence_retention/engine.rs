@@ -13,10 +13,11 @@
 //! - **L2(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-lifecycle:' || ws || ':' || class, 0))`
 //!   in class rank order: `0: connector_receipts (CR) < 1: uploaded_documents (UD) < 2: people_records (PR) < 3: activity_log (AL)`.
 //!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`,
-//!     `people_joins::store::{insert_screening_import,insert_training_import}(PR)`.
+//!     `people_joins::store::{insert_screening_import,insert_training_import}(PR)`,
+//!     `custom_lists::{push,remove}(PR)`.
 //!   - `S`: `vendors::store::revision_contacts(PR)`, `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
 //!     `github_remediation_store::{assign,verify}(CR)`, `check_review::exceptions::retest::link(CR)`,
-//!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
+//!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence,complete,revoke}(CR, UD)`,
 //!     `change_records(UD)`, `platform_migration::execute(UD)`.
 //! - **L3(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-rule:' || ws || ':' || class, 0))`
 //!   in class rank order `CR < UD < PR < AL`.
@@ -47,7 +48,7 @@
 //!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`; erasing one locks
 //!     the workspace's `people_sources` row and then its `system_account_sources` rows
 //!     (`provider COLLATE "C" ASC`) before it, as `PR.17` does, and then writes its
-//!     `system_accounts` and `policy_directory_people` rows, before the member's `access_events`
+//!     `system_accounts`, `system_account_history` and `policy_directory_people` rows, before the member's `access_events`
 //!   - `PR.2`: `google_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.3`: `hr_rosters` — `(provider COLLATE "C" ASC)`
 //!   - `PR.4`: `azure_devops_identities` — `(identity_key COLLATE "C" ASC)`
@@ -65,7 +66,13 @@
 //!     after their `google_admin_accounts` (`PR.2`) writes
 //!   - `PR.15`: `okta_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.16`: `entra_admin_accounts` — `(object_id COLLATE "C" ASC)`
-//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`
+//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`. Erasing the
+//!     details of an entry first takes `hibob-erasure:` (below).
+//!   - `PR.18`: `custom_list_records` — `(id ASC)`; a send that replaces a list takes `L2(X, PR)`
+//!     and `L3(S, PR)`, then the `custom_lists` row, before them. Deleting one locks no list.
+//!   - `hibob-erasure:` || ws, an advisory lock: taken before HiBob's `hr_rosters` row (`PR.3`),
+//!     by a run after `L3(S, PR)` and by a deletion of that roster, so a run being recorded never
+//!     writes erased details back
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
@@ -74,7 +81,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -106,9 +113,10 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    config::DueSoonWindow,
     control_register::policies::audience::ROSTER_REF_PATTERN,
     errors::{conflict, database_unavailable, invalid, not_found},
-    evidence_store::EvidenceStore,
+    evidence_store::{EvidenceStore, queue_removals},
     limits::TEXT_MAX,
     people::{PersonRef, person_sql},
     valid_id,
@@ -212,8 +220,11 @@ impl From<TombstoneRow> for RetentionTombstone {
     }
 }
 
-use super::types::RetentionBlocker;
-use crate::system_accounts::PERSON_ACCOUNT as SYSTEM_ACCOUNT;
+use super::types::{BlockerKind, RetentionBlocker};
+use crate::new_hires::{NOT_HELD_OTHER, before_other_came_sql};
+use crate::system_accounts::{
+    PERSON_ACCOUNT as SYSTEM_ACCOUNT, history as system_account_history, of_other,
+};
 
 fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
     match class {
@@ -250,6 +261,23 @@ pub(crate) async fn lock_lifecycle_shared(
     Ok(())
 }
 
+/// [`lock_lifecycle_shared`] without waiting; whether the lock was free.
+async fn try_lock_lifecycle_shared(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    class: EvidenceRetentionClass,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT pg_try_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':' || $2, 0)
+         )",
+    )
+    .bind(workspace_id)
+    .bind(class.as_str())
+    .fetch_one(connection)
+    .await
+}
+
 /// Level 2 exclusive lock (`L2(X)`): acquired in deterministic `EvidenceRetentionClass::ALL` order
 /// before retention or DSR erasure begins scanning/deleting records.
 pub(crate) async fn lock_lifecycle_exclusive(
@@ -267,6 +295,62 @@ pub(crate) async fn lock_lifecycle_exclusive(
         .bind(class.as_str())
         .execute(&mut *connection)
         .await?;
+    }
+    Ok(())
+}
+
+/// The classes an audit's framework figure rests on, in lock order.
+pub(crate) const AUDIT_FIGURE_CLASSES: [EvidenceRetentionClass; 2] = [
+    EvidenceRetentionClass::ConnectorReceipts,
+    EvidenceRetentionClass::UploadedDocuments,
+];
+
+/// The audit that keeps the records of [`AUDIT_FIGURE_CLASSES`] from being deleted, because its framework
+/// figure cannot be stored. While a deletion runs, which stores the figures itself, nothing is tried.
+pub(crate) async fn audit_figure_blocker(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    due_soon: Option<DueSoonWindow>,
+) -> Result<Option<RetentionBlocker>, AppError> {
+    for class in AUDIT_FIGURE_CLASSES {
+        if !try_lock_lifecycle_shared(connection, workspace_id, class)
+            .await
+            .map_err(database_unavailable)?
+        {
+            return Ok(None);
+        }
+    }
+    let Some(id) =
+        crate::framework_packs::kept_figures::cannot_be_kept(connection, workspace_id, due_soon)
+            .await?
+    else {
+        return Ok(None);
+    };
+    let label: String = sqlx::query_scalar(
+        "SELECT title FROM audit_engagements WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(&id)
+    .fetch_one(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(Some(RetentionBlocker {
+        kind: BlockerKind::AuditFigure,
+        id,
+        label,
+        reason: Some("The framework figure of this ended audit could not be stored".to_owned()),
+    }))
+}
+
+/// Holds back every deletion that could change an audit's framework figure (`L2(S)` of the two classes
+/// it rests on) while the audit is closed: a deletion before it is over sees no closed audit, and one
+/// after it stores the figure first. Taken after the engagement's row, as `added_evidence` does.
+pub(crate) async fn lock_before_closing(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<(), sqlx::Error> {
+    for class in AUDIT_FIGURE_CLASSES {
+        lock_lifecycle_shared(connection, workspace_id, class).await?;
     }
     Ok(())
 }
@@ -336,6 +420,8 @@ pub struct ExecuteRunParams<'a> {
     pub request_id: Option<&'a str>,
     /// 32-byte canonical digest paired with `request_id` for manual run replay/conflict checks.
     pub request_digest: Option<&'a [u8]>,
+    /// The deployment's due-soon window, for the audit figures stored before anything is deleted.
+    pub due_soon: Option<DueSoonWindow>,
 }
 
 /// Result of a retention run inside a transaction before post-commit blob cleanup.
@@ -804,6 +890,31 @@ async fn due_candidates(
                         recorded_at: row.recorded_at,
                         retention_due_at: row.retention_due_at,
                         lock_key: CanonicalLockKey::AccountAsset(row.pk_int),
+                    });
+                }
+
+                let own_records: Vec<IntPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_int,
+                            COALESCE(name, email, record_key) AS label,
+                            read_at AS recorded_at,
+                            retention_due_at
+                     FROM custom_list_records
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, id ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in own_records {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("custom_list_record:{}", row.pk_int),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::CustomListRecord(row.pk_int),
                     });
                 }
             }
@@ -1678,6 +1789,26 @@ pub async fn compute_original_digest(
                 }));
                 Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
             }
+            Some(PeopleRecordRef::CustomListRecord(id)) => {
+                let Some((record, recorded_at, due)) =
+                    sqlx::query_as::<_, (Value, DateTime<Utc>, Option<DateTime<Utc>>)>(
+                        "SELECT to_jsonb(record) - 'retention_due_at', record.read_at,
+                                record.retention_due_at
+                         FROM custom_list_records record
+                         WHERE record.workspace_id = $1 AND record.id = $2",
+                    )
+                    .bind(workspace_id)
+                    .bind(id)
+                    .fetch_optional(connection)
+                    .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(
+                    &json!({"table": "custom_list_records", "record": record}),
+                );
+                Ok(Some((digest, recorded_at, due)))
+            }
             None => Ok(None),
         },
         EvidenceRetentionClass::ActivityLog => {
@@ -1784,8 +1915,12 @@ struct MemberRequestRow {
 
 /// SQL: whether `account`, a row of `people_source_accounts`, is an account of `person`, a row of
 /// `policy_directory_people`: the entry names it, or has its email while neither the entry names another
-/// account of the provider nor anybody else in People has the account or the email.
-const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
+/// account of the provider nor anybody else in People has the account or may have used it under the email.
+fn person_account() -> String {
+    // An account made after an earlier holder of the address left was never theirs.
+    let before_other_came = before_other_came_sql("account.created_on", "account.state_since");
+    format!(
+        "account.workspace_id = person.workspace_id
     AND (person.external_ref = account.provider || ':' || account.account_id
          OR (split_part(COALESCE(person.external_ref, ''), ':', 1) <> account.provider
              AND lower(btrim(person.email)) = lower(btrim(account.email))
@@ -1793,11 +1928,93 @@ const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
                  SELECT 1 FROM policy_directory_people other
                  WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
                    AND (other.external_ref = account.provider || ':' || account.account_id
-                        OR lower(btrim(other.email)) = lower(btrim(account.email))))))";
+                        OR (lower(btrim(other.email)) = lower(btrim(account.email))
+                            AND NOT (account.state IN ('deleted', 'suspended') AND {before_other_came})
+                            AND NOT COALESCE(NOT other.active AND other.left_on < account.created_on
+                                             AND {NOT_HELD_OTHER}, false))))))"
+    )
+}
+
+/// The accounts that share the address of a person about to be erased with somebody else and are not
+/// known to be only one of theirs, by number in `system_accounts` and in its history, and by provider
+/// and ID in the people source. An account they once had under another name counts as well, unless that
+/// name is somebody else's in People or the account came back as somebody else's. A system says when it first listed an account to us, not when the
+/// account was made, so that rules nothing out. Those the erasure takes are still in it; what is left of
+/// them afterwards was kept.
+pub(crate) async fn shared_accounts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    record_id: &str,
+) -> Result<Value, sqlx::Error> {
+    let others = SYSTEM_ACCOUNT.replace("person.", "other.");
+    // The accounts that are or once were the person's come first, so that only those are compared with
+    // everybody else in People.
+    let left_on = "(SELECT left_on FROM person)";
+    let came_back = system_account_history::came_back("account", left_on);
+    let row_came_back = format!(
+        "EXISTS (
+             SELECT 1 FROM system_account_history said
+             WHERE (said.workspace_id, said.provider, said.account_key, said.last_read_at)
+                   = (account.workspace_id, account.provider, account.account_key, account.last_listed_at)
+               AND {})",
+        system_account_history::came_back("said", left_on)
+    );
+    let shared = |table: &str, came_back: &str| {
+        format!(
+            "WITH account AS MATERIALIZED (
+                 SELECT account.*, person.id AS person_id, {SYSTEM_ACCOUNT} AS has_address
+                 FROM person JOIN {table} account ON account.workspace_id = $1
+                 WHERE {SYSTEM_ACCOUNT}
+                    OR (account.provider, account.account_key) IN (SELECT provider, account_key FROM own))
+             SELECT jsonb_agg(account.id) FROM account
+             CROSS JOIN LATERAL (
+                 SELECT count(*) AS found,
+                        count(*) FILTER (WHERE (other.member_id = ANY(account.linked_members)) IS NOT TRUE) AS unlinked
+                 FROM policy_directory_people other
+                 WHERE other.workspace_id = $1 AND other.id <> account.person_id AND {others}) AS other
+             WHERE account.has_address AND other.unlinked > 0
+                OR other.found = 0
+                   AND (account.provider, account.account_key) IN (SELECT provider, account_key FROM own)
+                   AND (account.has_address OR NOT {came_back})"
+        )
+    };
+    let listed = shared("system_accounts", &row_came_back);
+    let past = shared("system_account_history", &came_back);
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH person AS (
+             SELECT * FROM policy_directory_people
+             WHERE workspace_id = $1 AND $2 IN ('person:' || id, 'member:' || member_id)),
+         own AS MATERIALIZED (
+             SELECT DISTINCT account.provider, account.account_key
+             FROM person JOIN system_account_history account ON account.workspace_id = $1 AND {SYSTEM_ACCOUNT})
+         SELECT jsonb_build_object(
+             'person', (SELECT id FROM person),
+             'listed', COALESCE(({listed}), '[]'),
+             'past', COALESCE(({past}), '[]'),
+             'source', COALESCE((
+                 SELECT jsonb_agg(DISTINCT jsonb_build_array(account.provider, account.account_id))
+                 FROM person
+                 JOIN people_source_accounts account
+                   ON account.workspace_id = person.workspace_id
+                  AND lower(btrim(account.email)) = lower(btrim(person.email))
+                 JOIN policy_directory_people other
+                   ON other.workspace_id = person.workspace_id AND other.id <> person.id
+                  AND lower(btrim(other.email)) = lower(btrim(account.email))
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM policy_directory_people named
+                     WHERE named.workspace_id = person.workspace_id
+                       AND named.external_ref = account.provider || ':' || account.account_id)
+                   AND (account.created_on > person.left_on) IS NOT TRUE), '[]'))"
+    )))
+    .bind(workspace_id)
+    .bind(record_id)
+    .fetch_one(connection)
+    .await
+}
 
 /// Locks the people source and the systems whose accounts are listed before a person, as a read of
 /// them does, so that an erasure and a read wait for each other in one order.
-async fn lock_people_sources(
+pub(crate) async fn lock_people_sources(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<(), AppError> {
@@ -1840,16 +2057,21 @@ const ERASE_NAMES_IN_SUMMARIES: &str = "UPDATE notification_deliveries delivery
 /// somebody typed goes too. Activity keeps which details were once corrected without their values, and
 /// so do the technical copies of replies kept for repeated calls. Notices about their departures and
 /// first weeks stay without the name, and the stored summary emails without any leaver's or new hire's.
+/// What they stated about their own computer goes.
 async fn erase_person_details(
     connection: &mut PgConnection,
     workspace_id: &str,
     person_id: i64,
 ) -> Result<(), AppError> {
+    open_compliance_hibob::hibob::erase_person(&mut *connection, workspace_id, person_id)
+        .await
+        .map_err(database_unavailable)?;
+    let person_account = person_account();
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM people_source_accounts account
          USING policy_directory_people person
          WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-           AND account.state = 'deleted' AND {PERSON_ACCOUNT}"
+           AND account.state = 'deleted' AND {person_account}"
     )))
     .bind(workspace_id)
     .bind(person_id)
@@ -1861,7 +2083,7 @@ async fn erase_person_details(
         "UPDATE people_source_accounts account SET erased_person_id = person.id
          FROM policy_directory_people person
          WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-           AND {PERSON_ACCOUNT}
+           AND {person_account}
            AND (person.external_ref = account.provider || ':' || account.account_id
                 OR account.state = 'suspended')"
     )))
@@ -1872,24 +2094,38 @@ async fn erase_person_details(
     .map_err(database_unavailable)?;
     // What the connected systems list of a leaver goes too: at once where the access ended, and an
     // account a system still lists goes once it does not.
-    let accounts = format!(
-        "account.workspace_id = person.workspace_id
+    let accounts = |of_other: &str| {
+        format!(
+            "account.workspace_id = person.workspace_id
          AND person.workspace_id = $1 AND person.id = $2 AND NOT person.active
          AND {SYSTEM_ACCOUNT}
          AND NOT EXISTS (
              SELECT 1 FROM policy_directory_people other
              WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-               AND (other.active OR other.details_erased_at IS NULL) AND {})",
-        SYSTEM_ACCOUNT.replace("person.", "other.")
-    );
+               AND {of_other})"
+        )
+    };
+    system_account_history::mark_erased(
+        &mut *connection,
+        workspace_id,
+        person_id,
+        &accounts(&system_account_history::of_other()),
+    )
+    .await?;
+    let accounts = accounts(&of_other(
+        "account.first_listed_at",
+        "COALESCE(account.closed_at, account.superseded_at)",
+    ));
     for statement in [
         format!(
             "DELETE FROM system_accounts account USING policy_directory_people person
-             WHERE {accounts} AND COALESCE(account.closed_at, account.superseded_at) IS NOT NULL"
+             WHERE account.workspace_id = $1 AND {accounts}
+               AND COALESCE(account.closed_at, account.superseded_at) IS NOT NULL"
         ),
         format!(
             "UPDATE system_accounts account SET erased_person_id = person.id
-             FROM policy_directory_people person WHERE {accounts}"
+             FROM policy_directory_people person
+             WHERE account.workspace_id = $1 AND {accounts}"
         ),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement))
@@ -1899,6 +2135,7 @@ async fn erase_person_details(
             .await
             .map_err(database_unavailable)?;
     }
+    system_account_history::clear_erased(&mut *connection, workspace_id, None).await?;
     let name: Option<String> = sqlx::query_scalar(
         "UPDATE policy_directory_people person
          SET display_name = COALESCE(left(person.member_id, 160), 'Person ' || person.id),
@@ -1927,6 +2164,16 @@ async fn erase_person_details(
     let Some(name) = name else {
         return Ok(());
     };
+    sqlx::query(
+        "WITH askable AS (
+             DELETE FROM device_statement_askable WHERE workspace_id = $1 AND person_id = $2)
+         DELETE FROM device_statements WHERE workspace_id = $1 AND person_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
     sqlx::query(
         "UPDATE policy_directory_person_departures SET roster_ref = NULL
          WHERE workspace_id = $1 AND person_id = $2 AND roster_ref !~ $3",
@@ -2555,6 +2802,19 @@ pub async fn delete_record_to_tombstone(
                 if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
                     return Ok(DeleteRecordOutcome::NoLongerDue);
                 }
+                // Locked before the holds are read, so that nobody puts one on an approval in between.
+                sqlx::query(
+                    "SELECT 1 FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND approver_member_id = $2
+                       AND approver_email IS NOT NULL
+                     ORDER BY project_id, merge_request_iid
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
                 if params.check_blockers {
                     let blockers = evaluate_blockers(
                         tx,
@@ -2615,6 +2875,18 @@ pub async fn delete_record_to_tombstone(
                 if let Some(person_id) = entry {
                     erase_person_details(tx, params.workspace_id, person_id).await?;
                 }
+
+                // An approval of a GitLab emergency change from before the email was left out holds it.
+                sqlx::query(
+                    "UPDATE gitlab_retrospective_approvals SET approver_email = NULL
+                     WHERE workspace_id = $1 AND approver_member_id = $2
+                       AND approver_email IS NOT NULL",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
 
                 // Their name-change events keep the names they had: the event stays, the names go.
                 sqlx::query(
@@ -2740,6 +3012,13 @@ pub async fn delete_record_to_tombstone(
                 )))
             }
             Some(PeopleRecordRef::HrRoster(provider)) => {
+                let is_hibob = provider
+                    == open_compliance_connectors::connector_contract::Provider::Hibob.as_str();
+                if is_hibob {
+                    open_compliance_hibob::hibob::lock_erasures(&mut *tx, params.workspace_id)
+                        .await
+                        .map_err(database_unavailable)?;
+                }
                 let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
                     "SELECT retention_due_at, statement_timestamp() AS now_ts
                      FROM hr_rosters
@@ -2795,6 +3074,12 @@ pub async fn delete_record_to_tombstone(
                     .execute(&mut *tx)
                     .await
                     .map_err(database_unavailable)?;
+                // Deleting an old roster by age settles nobody; only an erasure is such a decision.
+                if is_hibob && params.trigger == DeletionTrigger::DsrErasure {
+                    open_compliance_hibob::hibob::erase_roster(&mut *tx, params.workspace_id)
+                        .await
+                        .map_err(database_unavailable)?;
+                }
 
                 Ok(DeleteRecordOutcome::Deleted(Box::new(
                     DeletedRecordOutcome {
@@ -3551,6 +3836,67 @@ pub async fn delete_record_to_tombstone(
                     },
                 )))
             }
+            Some(PeopleRecordRef::CustomListRecord(id)) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM custom_list_records
+                     WHERE workspace_id = $1 AND id = $2
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                // The list then holds fewer records than were sent, so no test counts it as whole.
+                sqlx::query("DELETE FROM custom_list_records WHERE workspace_id = $1 AND id = $2")
+                    .bind(params.workspace_id)
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
             Some(PeopleRecordRef::OktaAdmin(user_id)) => {
                 let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
                     "SELECT NULL::timestamptz AS retention_due_at, statement_timestamp() AS now_ts
@@ -3972,12 +4318,28 @@ async fn execute_step_in_tx(
         Some(class) => vec![class],
         None => EvidenceRetentionClass::ALL.to_vec(),
     };
-    let ordered = ordered_classes(&classes);
+    let mut ordered = ordered_classes(&classes);
 
     // L2(X): serialize against concurrent legal hold placement in deterministic ALL class order.
     lock_lifecycle_exclusive(tx, params.workspace_id, &ordered)
         .await
         .map_err(database_unavailable)?;
+    // What an audit's figure rests on stays until that figure is stored.
+    let mut put_off = Vec::new();
+    if !crate::framework_packs::kept_figures::keep_before_deletion(
+        tx,
+        params.workspace_id,
+        params.due_soon,
+    )
+    .await?
+    {
+        put_off = ordered
+            .extract_if(.., |class| AUDIT_FIGURE_CLASSES.contains(class))
+            .collect();
+        if ordered.is_empty() {
+            return Err(conflict(ErrorCode::AuditFigureNotStored));
+        }
+    }
 
     let started_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
@@ -4103,6 +4465,7 @@ async fn execute_step_in_tx(
         "evidenceClass": params.evidence_class.map(EvidenceRetentionClass::as_str),
         "deletedByClass": run_deleted_by_class,
         "heldByClass": held_by_class,
+        "putOffClasses": put_off.iter().map(|class| class.as_str()).collect::<Vec<_>>(),
     });
 
     let tombstone_ids: Vec<i64> = tombstones
@@ -4172,7 +4535,20 @@ async fn execute_step_in_tx(
         }
     })?;
 
+    // The caller's transaction rolls back, and the next run stores that audit's figure first.
+    if AUDIT_FIGURE_CLASSES
+        .iter()
+        .any(|class| deleted_by_class.contains_key(class.as_str()))
+        && crate::framework_packs::kept_figures::ended_during_deletion(tx, params.workspace_id)
+            .await?
+    {
+        return Err(conflict(ErrorCode::AuditEndedDuringRun));
+    }
+
     let run: RetentionRunSummary = run_row.into();
+    queue_removals(tx, &candidate_digests)
+        .await
+        .map_err(database_unavailable)?;
 
     // Always log Activity on manual runs; log on scheduled runs whenever at least 1 record was deleted.
     if params.trigger == DeletionTrigger::Manual || deleted_count > 0 {
@@ -4257,6 +4633,7 @@ pub(super) async fn execute_retention_step(
 pub async fn preview(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<RetentionPreviewQuery>, QueryRejection>,
 ) -> Result<Json<RetentionPreviewResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -4275,6 +4652,20 @@ pub async fn preview(
     let candidates = due_candidates(&mut tx, &member.workspace_id, query.evidence_class)
         .await
         .map_err(database_unavailable)?;
+
+    let audit_figure = if candidates
+        .iter()
+        .any(|candidate| AUDIT_FIGURE_CLASSES.contains(&candidate.evidence_class))
+    {
+        audit_figure_blocker(
+            &mut tx,
+            &member.workspace_id,
+            window.map(|Extension(window)| window),
+        )
+        .await?
+    } else {
+        None
+    };
 
     let mut eligible_count: i64 = 0;
     let mut held_count: i64 = 0;
@@ -4303,7 +4694,7 @@ pub async fn preview(
             held_count += 1;
             continue;
         }
-        let blockers = evaluate_blockers(
+        let mut blockers = evaluate_blockers(
             &mut tx,
             &member.workspace_id,
             candidate.evidence_class,
@@ -4311,6 +4702,9 @@ pub async fn preview(
         )
         .await
         .map_err(database_unavailable)?;
+        if AUDIT_FIGURE_CLASSES.contains(&candidate.evidence_class) {
+            blockers.extend(audit_figure.clone());
+        }
 
         if blockers.is_empty() {
             eligible_count += 1;
@@ -4372,13 +4766,14 @@ pub async fn preview(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration)", body = ApiError),
         (status = 404, description = "Workspace does not match session", body = ApiError),
-        (status = 409, description = "Another retention run is already in progress for this workspace, or requestId was already used for a different retention run", body = ApiError),
+        (status = 409, description = "Another retention run is already in progress for this workspace, requestId was already used for a different retention run, the figure of an ended audit could not be stored first (audit_figure_not_stored), or an audit ended during the run (audit_ended_during_run)", body = ApiError),
         (status = 500, description = "Retention run failed", body = ApiError)
     )
 )]
 pub async fn run_manual(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<RunRetentionRequest>, JsonRejection>,
 ) -> Result<Json<RetentionRunResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -4443,6 +4838,7 @@ pub async fn run_manual(
             reason: reason.as_deref(),
             request_id: Some(&input.request_id),
             request_digest: Some(request_digest.as_slice()),
+            due_soon: window.map(|Extension(window)| window),
         },
     )
     .await?;

@@ -351,6 +351,21 @@ nav > ol > li:not(:first-child) > [aria-hidden="true"] {
   margin-inline: var(--spacing-1);
 }
 
+/* A word wider than its line, such as a German compound in a title on a phone, breaks at a syllable. Shorter words move
+ * to the next line whole, so a browser that cannot be told the length does not hyphenate at all. Narrower than
+ * 17rem, text at about 200%, large-text.css has its own shorter limit. */
+@media (width >= 17rem) {
+  @supports (hyphenate-limit-chars: 18 6 6) {
+    .oc-header-heading,
+    .oc-region-title h2,
+    .oc-region-title h3,
+    .oc-stat-tile {
+      hyphens: auto;
+      hyphenate-limit-chars: 18 6 6;
+    }
+  }
+}
+
 nav > ol > li > :is(a[href], button) {
   display: inline-flex;
   align-items: center;
@@ -384,6 +399,28 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 :root[data-oc-peek-push] .oc-header-actions {
   max-inline-size: 100%;
   margin-inline-start: auto;
+}
+
+/* On a phone the actions stay beside the title while its longest word fits there. Otherwise, as with larger text, they
+ * move under it, so no word breaks. The headers below that place their actions themselves are left alone. */
+@media (width < 40rem) {
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) {
+    flex-wrap: wrap;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) > .oc-header-title-slot {
+    flex-basis: min-content;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) .oc-header-heading {
+    --_astryx-text-overflow-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) > .oc-header-actions {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+  }
 }
 
 /* On a wide page the actions stay beside the title while it keeps 12rem, enough for one long word of a title. With larger
@@ -426,7 +463,18 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 .oc-page-type-connection [data-phone-actions] .oc-header-title-row:has(> .oc-connection-unchecked) {
   flex-wrap: nowrap;
+  align-items: flex-start;
   min-inline-size: 0;
+}
+/* The touch target is taller than the title's line: it reaches past it, so the name keeps the line the menu stands on. */
+.oc-page-type-connection [data-phone-actions] .oc-header-title-row > .oc-connection-unchecked {
+  margin-block: min(0px, calc((var(--oc-page-title-leading) - var(--spacing-11)) / 2));
+}
+/* With larger text the mark goes under the name instead of breaking a word of it. */
+@media (width < 20rem) {
+  .oc-page-type-connection [data-phone-actions] .oc-header-title-row:has(> .oc-connection-unchecked) {
+    flex-wrap: wrap;
+  }
 }
 
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
@@ -533,7 +581,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: 0 1 auto;
 }
 
-.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
+.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty), > .oc-portal-slot:not(:empty))) {
   display: none;
 }
 
@@ -797,8 +845,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   border-block-start: 1px solid transparent;
 }
 
-/* The group fill and the choice hover extend one inset beyond the shared text edge. */
-.oc-setup-group-heading,
+/* The choice hover extends one inset beyond the shared text edge; the heading above rows stays on that edge. */
 .oc-setup-group-heading + .astryx-checkbox-list,
 .oc-selection-footer {
   margin-inline: calc(-1 * var(--spacing-2));
@@ -1031,6 +1078,97 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   padding-block: var(--spacing-2);
 }
 
+/* The numbers stand in a column of their own, so that a long entry wraps beside its number. */
+.oc-divider-rows[data-numbered] {
+  counter-reset: oc-divider-row;
+}
+
+.oc-divider-rows[data-numbered] > .oc-divider-row {
+  display: grid;
+  grid-template-columns: minmax(3ch, max-content) minmax(0, 1fr);
+  column-gap: var(--spacing-1);
+  counter-increment: oc-divider-row;
+}
+
+.oc-divider-rows[data-numbered] > .oc-divider-row::before {
+  color: var(--color-text-secondary);
+  content: counter(oc-divider-row);
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-row-with-action-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spacing-2);
+}
+
+.oc-row-with-action-line-end {
+  display: flex;
+  align-items: center;
+  block-size: 1lh;
+}
+
+/* Two controls below each other keep their touch size apart. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-divider-rows[data-rows-kind="log"] > .oc-divider-row:has(> .oc-row-with-action-line) {
+    padding-block: var(--spacing-3);
+  }
+}
+
+/* A text to split in two: every word can be chosen, and the second part stands on the accent's wash. */
+.oc-split-point {
+  margin: 0;
+}
+
+/* Words are small targets for a finger: their lines stand further apart. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-split-point {
+    line-height: 2.25;
+  }
+
+  .oc-split-point > [role="option"] {
+    padding-block: var(--spacing-1-5);
+  }
+}
+
+.oc-split-point > [role="option"] {
+  cursor: pointer;
+}
+
+.oc-split-point > [data-second] {
+  background-color: var(--oc-selected-bg);
+}
+
+.oc-split-point > [aria-selected="true"] {
+  /* The mark takes its room from the space before it, so the text stays where it is. */
+  margin-inline-start: -2px;
+  border-inline-start: 2px solid var(--color-accent);
+}
+
+.oc-split-point > [role="option"]:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 0;
+}
+
+.oc-split-point > [role="option"]:hover {
+  color: var(--color-accent);
+}
+
+/* Rows out of view take no part in style and layout. The room at the sides keeps focus rings from being cut off. */
+.oc-divider-rows[data-long] > .oc-divider-row {
+  margin-inline: calc(-1 * var(--spacing-1));
+  padding-inline: var(--spacing-1);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--spacing-11);
+}
+
+/* Such a row cuts off what leaves it, so one line of text leaves room for the focus ring of a 44 px button. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-divider-rows[data-rows-kind="log"][data-long] > .oc-divider-row:has(> .oc-row-with-action-line) {
+    padding-block: max(var(--spacing-3), calc((var(--spacing-11) + var(--spacing-1) - 1lh) / 2));
+  }
+}
+
 .oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {
   padding-block: var(--spacing-4);
 }
@@ -1165,8 +1303,8 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
  * the card's content line and the fill reaches `--oc-row-reach` past it, the hairlines staying under the text. Both
  * are painted on the cells; Astryx's own outward reach (the container's whole padding) is taken back here. A filled
  * row hides the hairline above and below it, so the box reads as one shape. As with Astryx's own row hover, the
- * empty-state row (one cell alone in its row, spanning every column) takes no hover fill; in a table with column names other cells
- * span columns too.
+ * empty-state row (one cell alone in its row, spanning every column) takes no hover fill. A record whose summary spans every
+ * column (`.oc-list-row-summary`) is such a cell too, and keeps the fill.
  */
 /*
  * No line between rows, in any list or table (owner's decision, 17 Dec 2026; widened the same day to tables with
@@ -1184,14 +1322,14 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 }
 
 @media (hover: hover) {
-  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child))):hover {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child)), :has(> td[colspan]:only-child > .oc-list-row-summary)):hover {
     --oc-row-fill: var(--color-overlay-hover);
     --oc-row-radius: var(--radius-element);
     --oc-row-radius-delay: 0s;
     --oc-row-divider: transparent;
   }
 
-  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child))):hover + tr {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child)), :has(> td[colspan]:only-child > .oc-list-row-summary)):hover + tr {
     --oc-row-divider: transparent;
   }
 }
@@ -1366,6 +1504,30 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 .oc-indented-row {
   padding-inline-start: var(--spacing-4);
   border-inline-start: var(--border-width) solid var(--color-border);
+}
+
+/* CheckLines: the text under a checkbox starts where its label does (an 18 px box and an 8 px gap). */
+.oc-check-lines-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding-inline-start: calc(18px + var(--spacing-2));
+}
+
+.oc-check-lines label,
+.oc-check-lines label span {
+  font-weight: var(--font-weight-medium);
+}
+
+/* FoldedRows: indented rows start where the trigger's text does (its 16 px chevron and an 8 px gap). */
+.oc-folded-rows-body {
+  padding-inline-start: calc(16px + var(--spacing-2));
+}
+
+/* KeptLines: text somebody wrote, with its line breaks. */
+.oc-kept-lines {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 /* NestedWorkItemRow: state, person and due on one wrapping line; stacked in reading order on a phone. */
@@ -2900,6 +3062,11 @@ a:has(.oc-break-at-separators) {
   max-block-size: calc(var(--spacing-11) * 4);
 }
 
+/* A name longer than the list ends in an ellipsis, so its remove button stays in reach. */
+.oc-tray-list > * {
+  max-inline-size: 100%;
+}
+
 /* Keyboard-focusable scroll regions in read-only overlays show an inset focus ring only on keyboard focus. */
 .oc-scroll-region:focus:not(:focus-visible) {
   outline: none;
@@ -2932,6 +3099,8 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-picker-table tbody tr > td:first-child {
+  /* A single long word breaks instead of pushing the other columns out of the drawer. */
+  overflow-wrap: anywhere;
   border-start-start-radius: var(--radius-element);
   border-end-start-radius: var(--radius-element);
 }
@@ -2971,6 +3140,24 @@ a:has(.oc-break-at-separators) {
 .oc-person-picker-option {
   min-inline-size: 0;
   inline-size: 100%;
+}
+
+/* A record's name wraps in the list: two names may differ only in their last word. */
+.oc-person-picker-option.oc-record-option span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* So does a chosen record's, in its token. */
+.oc-record-token {
+  block-size: auto;
+  min-block-size: var(--size-element-sm);
+  white-space: normal;
+}
+
+.oc-record-token > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /*
@@ -3104,6 +3291,10 @@ a:has(.oc-break-at-separators) {
   box-shadow: none;
 }
 
+.oc-stat-tile[data-current] {
+  background-color: var(--oc-current-bg);
+}
+
 /*
  * Below 640 px a TileGrid of stat tiles puts them two to a row (a wide tile still takes the row), so a page of six
  * counts is three rows and not six screen-wide cards; a grid of other cards (connectors, frameworks) keeps one column. A tile there is 12 px inside and its figure is one step smaller (20 px), so
@@ -3225,44 +3416,6 @@ a:has(.oc-break-at-separators) {
   padding-block: var(--spacing-0-5);
 }
 
-/* BreakdownTile: the parts of the tile's share, under a hairline; side by side from 40rem, stacked on a phone. */
-.oc-breakdown-parts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: var(--spacing-4) var(--spacing-8);
-  margin-block-start: var(--spacing-2);
-  padding-block-start: var(--spacing-4);
-  border-block-start: var(--border-width) solid var(--color-border);
-}
-
-.oc-breakdown-part {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1-5);
-  min-inline-size: 0;
-}
-
-/* A long count (Turkish) or large text moves the figure under the name instead of out of the tile. */
-.oc-breakdown-part-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--spacing-3);
-}
-
-.oc-breakdown-part-name {
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-primary);
-}
-
-.oc-breakdown-part-figure {
-  font-size: var(--text-supporting-size);
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-  margin-inline-start: auto;
-  text-align: end;
-}
-
 /* Two tiles to a row on a phone: an odd last stat tile takes the whole row instead of sitting beside an empty cell. */
 @media (width < 40rem) {
   .oc-tile-grid:not(:has(> :not(.oc-stat-tile, .oc-wide-tile))) > .oc-stat-tile:nth-child(odd of .oc-stat-tile):nth-last-child(1 of .oc-stat-tile) {
@@ -3336,18 +3489,17 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-segment-track {
+  display: flex;
+  gap: var(--spacing-0-5);
   overflow: hidden;
   border-radius: var(--radius-full);
 }
 
+/* The share is the part's flex-grow; the smallest width keeps a part of a few in thousands in sight. */
 .oc-segment {
-  display: block;
+  flex: 0 1 0;
   block-size: var(--spacing-2);
-  min-inline-size: 0;
-}
-
-.oc-segment-track > :not(:last-child) > .oc-segment {
-  margin-inline-end: var(--spacing-0-5);
+  min-inline-size: var(--spacing-1-5);
 }
 
 .oc-segment-legend {
@@ -3702,74 +3854,6 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * Timeline (TimelineEntry, ui/layout/TimelineEntry.tsx; Primer's Timeline): each entry hangs on a rail by an 8 px node
- * centred on its title line. In a DividerRows the rows lose their rules and one 1 px rail joins the nodes, from the
- * first node to the last; the rows are 16 px apart from the rail on both sides of a node.
- */
-.oc-timeline-entry {
-  position: relative;
-  padding-inline-start: var(--spacing-6);
-  min-inline-size: 0;
-}
-
-.oc-timeline-entry::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: calc(var(--text-body-size) * var(--text-body-leading) / 2 - var(--spacing-1));
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: var(--radius-full);
-  background-color: var(--color-text-disabled);
-}
-
-/* An entry's parts sit 12 px apart: its title and line, the changed fields, its body, `Show full revision`. */
-.oc-timeline-entry > * {
-  gap: var(--spacing-3);
-}
-
-/* A pasted address or a file name breaks anywhere, so one long word never makes the history wider than the page. */
-.oc-timeline-entry .astryx-text {
-  overflow-wrap: anywhere;
-}
-
-/* The person in an entry's supporting line has that line's size. */
-.oc-timeline-entry .oc-facts-line .oc-person-text { font-size: inherit; }
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
-  --oc-timeline-row-space: var(--spacing-4);
-  position: relative;
-  padding-block: var(--oc-timeline-row-space);
-  border-block-start: 0;
-}
-
-/* An activity feed (entries with `isMetaInline`, such as a policy revision's sign-off) keeps its steps 8 px from the rail. */
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry[data-meta-inline]) {
-  --oc-timeline-row-space: var(--spacing-2);
-}
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry)::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: calc(var(--spacing-1) - 0.5px);
-  inset-block: 0;
-  inline-size: 1px;
-  background-color: var(--color-border-emphasized);
-}
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):first-child::before {
-  inset-block-start: calc(var(--oc-timeline-row-space) + var(--text-body-size) * var(--text-body-leading) / 2);
-}
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):last-child::before {
-  inset-block-end: calc(100% - var(--oc-timeline-row-space) - var(--text-body-size) * var(--text-body-leading) / 2);
-}
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):only-child::before {
-  content: none;
-}
-
-/*
  * A section that folds (Astryx `Collapsible`) has a text-high trigger with square corners, so its keyboard ring was a
  * square box around the words. It takes the inner radius, the corner an inline link's fill and ring have.
  */
@@ -3810,6 +3894,26 @@ a:has(.oc-break-at-separators) {
 /* TextLink: a link inside a sentence or a fact, marked apart from the words around it by its semibold weight. */
 .oc-text-link {
   font-weight: var(--font-weight-semibold);
+}
+
+/* A link in a line of facts takes the size of its line, so that it stands on the same baseline as the facts beside it. */
+.oc-facts-line .oc-text-link > .astryx-text {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  /* The line is lower than the link's body text was, so an unseen edge keeps its touch target at 20 px or more. */
+  .oc-facts-line .oc-text-link {
+    position: relative;
+  }
+
+  .oc-facts-line .oc-text-link::after {
+    content: "";
+    position: absolute;
+    inset-block: calc(-1 * var(--spacing-0-5));
+    inset-inline: 0;
+  }
 }
 
 /* A long link in a row's facts is cut at the row's end like text; as a box of its own it would leave only the ellipsis. */
@@ -3917,6 +4021,8 @@ input[type="search"]::-webkit-search-cancel-button {
 /* A column's name starts on the edge its values start on; the pill under it reaches out into the gap before it. */
 .oc-register-sort > button {
   margin-inline-start: calc(-1 * var(--spacing-3));
+  /* The room it reaches into counts too, or enlarged text loses the last letter to a second line. */
+  max-inline-size: calc(100% + var(--spacing-3));
   color: var(--color-text-secondary);
 }
 
@@ -4153,10 +4259,6 @@ th[aria-sort] .oc-register-sort > button {
 [data-compact-picker] .oc-picker-table tbody td {
   padding-block: var(--spacing-2);
   vertical-align: middle;
-}
-
-.oc-timeline-entry[data-meta-inline] .oc-written-text {
-  line-height: var(--spacing-6);
 }
 
 /* Keep help within the row, including for long scope identifiers on phones. */

@@ -20,6 +20,7 @@ const collections: Partial<Record<ConnectorProvider, string>> = {
   get google_cloud() { return connectorText("connectors.projectConfigurationAndAccessPolicies"); },
   get slack() { return connectorText("connectors.workspaceMembersAndTheirAccountStatus"); },
   get email_domain() { return connectorText("connectors.publicDNSRecordsForEmailAuthentication"); },
+  get websites() { return connectorText("connectors.encryptionOfYourPublicWebsites"); },
   get azure() { return connectorText("connectors.securitySettingsAcrossSubscriptions"); },
   get aws() { return connectorText("connectors.accountSecuritySettingsAndStoragePermissions"); },
   get entra() { return connectorText("connectors.administratorAuthenticationAndRoleAssignments"); },

@@ -41,7 +41,7 @@ export function EvidenceItemStateText({ state, required, evidenceOn, dueOn, size
         ? <DueText date={evidenceOn} state="stale" size={size} />
         : <StatusMark form="attention" label={t("stale")} size={size} />;
     case "not_applicable":
-      return <StatusMark form="plain" label={t("notApplicableText")} size={size} />;
+      return <StatusMark form="plain" icon="oc:notApplicable" label={t("notApplicableText")} size={size} />;
     default:
       return <StatusMark form="plain" label={t("notAvailable")} size={size} />;
   }

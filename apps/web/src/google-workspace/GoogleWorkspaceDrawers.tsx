@@ -1,7 +1,6 @@
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -9,7 +8,7 @@ import { useEffect, useState } from "react";
 import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
-import { ContentStack, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Timeline, TimelineEntry, type TimelineEntryProps } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
@@ -68,7 +67,7 @@ export function ConsentDrawer({
       onSubmit={onContinue}
       onClose={onClose}
     >
-      <FormSection title={t("providers.common.access")} description={t("providers.googleWorkspace.googleAsksYouToApproveReadOnlyAccess")}>
+      <FormSection title={t("providers.common.access")}>
         <Text as="p">
           {unattended
             ? t("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom2")
@@ -97,26 +96,32 @@ export function ConsentDrawer({
 const decisionRuleText = () => connectorText("providers.googleWorkspace.chooseAcceptOrExclude");
 const reasonRuleText = () => connectorText("providers.googleWorkspace.enterWhyAsActivityWillRecordIt");
 
+const DECISION_ICONS: Record<GoogleRosterDecisionEntry["decision"], TimelineEntryProps["icon"]> = {
+  added: "oc:add",
+  removed: "oc:dismissed",
+  excluded: "oc:retired",
+  returned: "oc:withdrawn",
+};
+
 /** Every decision kept for the account, newest first: what was decided, why, who decided and when. */
 function EarlierDecisions({ decisions }: { decisions: readonly GoogleRosterDecisionEntry[] }) {
   const { t } = useTranslation("evidence-connectors");
   if (decisions.length === 0) return null;
   return (
     <FormSection title={t("providers.googleWorkspace.earlierDecisions")}>
-      <Rows aria-label={t("providers.googleWorkspace.earlierDecisions")}>
+      <Timeline aria-label={t("providers.googleWorkspace.earlierDecisions")}>
         {decisions.map((record) => (
-          <ListItem
+          <TimelineEntry
             key={`${record.decidedAt}-${record.decision}`}
-            label={RECORDED_DECISION_LABELS[record.decision]}
-            description={(
-              <TightStack>
-                <Text as="span">{record.reason}</Text>
-                <Person person={record.decidedBy} secondary={<DateText value={record.decidedAt} withTime />} />
-              </TightStack>
-            )}
-          />
+            icon={DECISION_ICONS[record.decision]}
+            title={RECORDED_DECISION_LABELS[record.decision]}
+            at={<DateText value={record.decidedAt} withTime />}
+            by={[<Person key="by" person={record.decidedBy} inline />]}
+          >
+            <Text as="p">{record.reason}</Text>
+          </TimelineEntry>
         ))}
-      </Rows>
+      </Timeline>
     </FormSection>
   );
 }
@@ -219,7 +224,7 @@ export function RosterDecisionDrawer({
       <FormSection title={t("providers.common.decision")}
         description={returning
           ? t("providers.googleWorkspace.laterCollectionsCheckThisAdministratorAgainTheDecision")
-          : t("providers.googleWorkspace.savesARosterDecisionKeepsItAndRecords")}>
+          : undefined}>
       {!returning && (
         <RadioList
           label={t("providers.common.decision")}

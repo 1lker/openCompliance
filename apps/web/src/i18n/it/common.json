@@ -33,10 +33,15 @@
   },
   "timeline": {
     "showFull": "Mostra revisione completa",
+    "showFullNumbered": "Mostra revisione {{number}} completa",
     "changedFields": "Campi modificati",
     "was": "Prima",
     "now": "Ora",
     "changedTo": "modificato in"
+  },
+  "download": {
+    "serverBusy": "Il server è occupato. Riprovare il download tra un minuto.",
+    "inProgress": "È già in preparazione un altro download. Riprovare quando è pronto."
   },
   "dialog": {
     "back": "Indietro",
@@ -75,6 +80,9 @@
     "noChecksHint": "I risultati dei controlli registrati appariranno qui."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Aperta"
+    },
     "record": {
       "in_review": "In riesame",
       "in_force": "In vigore",
@@ -120,6 +128,13 @@
     "trust_center_document": {
       "published": "Pubblicato",
       "withdrawn": "Ritirato"
+    },
+    "trust_center_policy": {
+      "not_public": "Non pubblicata",
+      "public": "Pubblicata",
+      "waiting_for_revision": "Aggiornamento in attesa",
+      "not_in_force": "Non più in vigore",
+      "page_hidden": "Pubblicata, pagina nascosta"
     },
     "trust_center_domain": {
       "unverified": "Non verificato",
@@ -463,7 +478,7 @@
       "late": "Completata in ritardo",
       "open": "Aperta",
       "overdue": "In ritardo",
-      "nothing_to_check": "Nulla da verificare"
+      "nothing_to_check": "Nulla di monitorato"
     },
     "new_hire": {
       "in_progress": "In corso",
@@ -486,7 +501,7 @@
       "late": "Rimosso in ritardo",
       "open": "Aperta",
       "overdue": "In ritardo",
-      "nothing_to_check": "Nulla da verificare"
+      "nothing_to_check": "Nulla di monitorato"
     },
     "training": {
       "complete": "Completato",
@@ -526,7 +541,7 @@
     "sheetPicker": "Foglio",
     "sheetOf": "Foglio {{name}}, 1 di {{total}}",
     "noText": "Nessun testo",
-    "textOnlyWord": "Solo testo. Intestazioni, piè di pagina, note a piè di pagina, commenti, layout e immagini sono nel file scaricato.",
+    "textOnlyWord": "Solo testo. Intestazioni, piè di pagina, note, commenti, layout e immagini: scaricare.",
     "textOnlySlides": "Solo testo. Note del relatore, layout e immagini sono nel file scaricato.",
     "startOnly": "Viene mostrato solo l’inizio di questo file. Scaricalo per leggere il resto.",
     "tooLarge": "Questo file è troppo grande per l’anteprima. Scaricalo per aprirlo.",
@@ -545,6 +560,11 @@
       "docx": "Documento Word",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "La scansione antimalware ha trovato qualcosa in questo file, che non è stato salvato.",
+    "notScannable": "La scansione antimalware non può leggere tutto questo file, ad esempio perché ha una password. Non è stato salvato.",
+    "unavailable": "La scansione antimalware non risponde, quindi il file non è stato salvato. Riprova più tardi."
   },
   "pdfCharacters": {
     "title": "In questo PDF mancano alcuni caratteri",

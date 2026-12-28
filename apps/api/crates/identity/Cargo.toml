@@ -33,3 +33,7 @@ ring.workspace = true
 
 [dev-dependencies]
 nornir-auth-saml = { workspace = true, features = ["test-support"] }
+
+# cargo-fuzz sets `fuzzing`, which opens the SAML readers to the harness in scripts/security-scan/fuzz.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }

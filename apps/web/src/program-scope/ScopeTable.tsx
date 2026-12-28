@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -6,7 +7,6 @@ import { InlineFact, InlineFacts, ItemLines, RegisterTable } from "../ui/layout"
 import { scopeHref } from "./route";
 import { ScopeDates, ScopeLifecycle } from "./ScopeStatus";
 import { scopeKinds, type ScopeFilter, type ScopeRegisterEntry } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
 
 function EntryLink({ entry, filter, query, selected }: {
   entry: ScopeRegisterEntry;
@@ -15,12 +15,13 @@ function EntryLink({ entry, filter, query, selected }: {
   selected: boolean;
 }) {
   return (
-    <TextLink
+    <Link
+      color="inherit"
       href={scopeHref({ filter, query, entryId: entry.id })}
       aria-current={selected ? "true" : undefined}
     >
       {entry.name}
-    </TextLink>
+    </Link>
   );
 }
 

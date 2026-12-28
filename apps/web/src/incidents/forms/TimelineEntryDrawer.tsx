@@ -309,7 +309,6 @@ export function TimelineEntryDrawer({
           ) : (
             <Selector
               label={t("correctsEntry")}
-              labelTooltip={t("selectTheEarlierTimelineEntryThisCorrection")}
               options={correctionOptions}
               value={correctionOfEntryId}
               onChange={(value) => {
@@ -350,7 +349,7 @@ export function TimelineEntryDrawer({
         label={entryKind === "correction" ? t("correctionNote") : t("details")}
         labelTooltip={
           entryKind === "correction"
-            ? t("explainWhatChangedAndRecordTheCorrected")
+            ? undefined
             : t("actionsTakenEvidencePreservedOrDecisionsMade")
         }
         value={body}

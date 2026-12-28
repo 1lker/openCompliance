@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
-import { DividerRows, ProseMeasure, TimelineEntry } from "../ui/layout";
+import { ProseMeasure, Timeline, TimelineEntry } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import type { TrustCenterUpdate } from "./types";
 
@@ -12,15 +12,16 @@ export function UpdateTimeline({ updates, label, withTime }: {
 }) {
   const { t } = useTranslation("trust-visitor");
   return (
-    <DividerRows as="ol" aria-label={label}>
+    <Timeline aria-label={label}>
       {updates.map((update, index) => {
         const body = <ProseMeasure><WrittenText>{update.body}</WrittenText></ProseMeasure>;
         return (
           <TimelineEntry
             key={update.id}
+            icon="oc:notifications"
             headingLevel={3}
             title={<WrittenText as="span" type="inherit">{update.title}</WrittenText>}
-            meta={[<DateText key="date" value={update.publishedAt} withTime={withTime} />]}
+            at={<DateText value={update.publishedAt} withTime={withTime} />}
             full={index > 0 ? body : undefined}
             fullLabel={t("updates.read")}
           >
@@ -28,6 +29,6 @@ export function UpdateTimeline({ updates, label, withTime }: {
           </TimelineEntry>
         );
       })}
-    </DividerRows>
+    </Timeline>
   );
 }

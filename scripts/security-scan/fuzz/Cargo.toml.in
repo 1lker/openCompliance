@@ -12,7 +12,10 @@ members = ["."]
 
 [dependencies]
 libfuzzer-sys = "0.4"
+open-compliance-identity = { path = "@SRC_DIR@/apps/api/crates/identity" }
 open-compliance-parsers = { path = "@SRC_DIR@/apps/api/crates/parsers" }
+nornir-auth-saml = { version = "0.1.4", features = ["sp", "test-support"] }
+zip = { version = "9.9", default-features = false }
 
 [[bin]]
 name = "prowler_json"
@@ -52,6 +55,34 @@ bench = false
 [[bin]]
 name = "migration_archives"
 path = "fuzz_targets/migration_archives.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "policy_word"
+path = "fuzz_targets/policy_word.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "publisher_files"
+path = "fuzz_targets/publisher_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "questionnaire_files"
+path = "fuzz_targets/questionnaire_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "saml_response"
+path = "fuzz_targets/saml_response.rs"
 test = false
 doc = false
 bench = false

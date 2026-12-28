@@ -39,7 +39,7 @@ export function AwaitingAcknowledgements({ access, policyId, roundId, waiting, v
     <Region
       title={t("ack.outstanding")}
       meta={formatInlineCount(waiting)}
-      actions={<Button label={waiting > SHOWN_PEOPLE ? t("policies.showAll", { value: formatInlineCount(waiting) }) : t("ack.openRoster")} variant="ghost" onClick={onOpenAll} />}
+      actions={<Button label={t("ack.openRoster")} variant="ghost" onClick={onOpenAll} />}
     >
       {people.data ? (
         <Rows aria-label={t("ack.outstanding")}>

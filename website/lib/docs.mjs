@@ -12,7 +12,7 @@ import { language, t } from "./docs-i18n.mjs";
 const groups = {
   start: [
     "README", "install", "self-hosting", "hardening", "helm",
-    "updates", "concepts", "glossary", "languages", "migrations",
+    "updates", "find-your-way", "concepts", "glossary", "languages", "migrations",
   ],
   connectors: [
     "first-connector", "connector-setup",
@@ -24,7 +24,7 @@ const groups = {
     "connectors/doppler-setup",
     "connectors/email-domain-setup", "connectors/fleet-setup", "connectors/github-app-setup",
     "connectors/gitlab-setup", "connectors/google-cloud-setup", "connectors/google-workspace-setup",
-    "connectors/hetzner-setup", "connectors/jamf-pro-setup", "connectors/jira-cloud-setup",
+    "connectors/hetzner-setup", "connectors/hibob-setup", "connectors/jamf-pro-setup", "connectors/jira-cloud-setup",
     "connectors/jumpcloud-setup", "connectors/kandji-iru-setup", "connectors/knowbe4-setup",
     "connectors/kubernetes-setup", "connectors/linear-setup", "connectors/microsoft-defender-for-endpoint-setup",
     "connectors/microsoft-entra-id-setup", "connectors/microsoft-intune-setup", "connectors/mongodb-atlas-setup",
@@ -36,13 +36,14 @@ const groups = {
     "connectors/snowflake-setup", "connectors/snyk-setup", "connectors/sophos-central-setup",
     "connectors/supabase-setup", "connectors/tailscale-setup", "connectors/tenable-vulnerability-management-setup",
     "connectors/terraform-setup",
-    "connectors/vercel-setup", "connectors/zendesk-setup",
+    "connectors/vercel-setup", "connectors/website-setup", "connectors/zendesk-setup",
     "jamf-pro-setup", "kandji-setup",
     "microsoft-intune-setup", "qualys-vmdr-setup", "snowflake-setup",
     "snyk-setup", "tenable-vm-setup", "task-sync",
   ],
   frameworks: [
-    "first-framework", "framework-packs", "controls", "tests", "risks",
+    "first-framework", "framework-packs", "iso-27001", "hipaa-risk-assessment", "controls", "tests", "risks",
+    "governance",
     "policies", "people", "access-reviews", "vendor-register", "vulnerabilities",
     "changes", "response", "privacy",
   ],

@@ -16,7 +16,6 @@
   "answered": "Al beantwoord",
   "source": "Bron",
   "references": "Websiteverwijzingen",
-  "domainHelp": "We zoeken ook naar beveiligingsinformatie op de website om antwoorden op de vragenlijst voor te stellen.",
   "kinds": {
     "security": "Beveiligingsoverzicht",
     "dpa": "Verwerkersovereenkomst",
@@ -29,8 +28,6 @@
     "pci_dss": "PCI DSS"
   },
   "breaches": "Openbare meldingen van datalekken",
-  "breachesNone": "Voor dit domein staat geen datalek vermeld.",
-  "breachesUnread": "De catalogus met datalekken is niet uitgelezen.",
   "breachesUnreadable_one": "{{number}} vermeld datalek kon niet worden gelezen.",
   "breachesUnreadable_other": "{{number}} vermelde datalekken konden niet worden gelezen.",
   "breachAccounts_one": "{{number}} account",

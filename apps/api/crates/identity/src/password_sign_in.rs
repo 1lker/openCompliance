@@ -7,6 +7,7 @@
 //! secret sealed under the server's encryption secret when it has one, recovery codes as digests.
 
 mod factors;
+mod guessable;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -56,7 +57,12 @@ const TURN_WAIT: Duration = Duration::from_secs(10);
 /// never on the example or demo servers, whose members are not real, and not on a server that
 /// hosts several companies, where an email alone does not say which company's member signs in.
 fn offered(state: &AppState) -> bool {
-    state.access.oidc.is_none() && !state.access.approval_example && !state.access.multi_workspace
+    offered_under(&state.access)
+}
+
+/// Whether a server with this policy lets members sign in with a password or a passkey.
+pub(crate) fn offered_under(policy: &access::AccessPolicy) -> bool {
+    policy.oidc.is_none() && !policy.approval_example && !policy.multi_workspace
 }
 
 fn refused() -> AppError {
@@ -87,6 +93,49 @@ struct Attempt {
     source: Option<IpAddr>,
 }
 
+/// Where the failures of one kind of attempt are counted.
+#[derive(Clone)]
+struct Counted {
+    /// The count with a member's limit.
+    near: MemberTarget,
+    /// For a count that is kept per address, the wider one over all addresses.
+    everywhere: Option<MemberTarget>,
+}
+
+impl Counted {
+    /// One count for all addresses, with a member's limit.
+    fn one(workspace: &str, name: &str) -> Self {
+        Self {
+            near: member_target(workspace, name),
+            everywhere: None,
+        }
+    }
+
+    /// What the attempts are about, whichever address they come from.
+    fn name(&self) -> &MemberTarget {
+        self.everywhere.as_ref().unwrap_or(&self.near)
+    }
+
+    /// Counts a failure at once and without waiting for anything. When that uses a limit up, the
+    /// answer is what Activity should record, for `member`, the member the attempt was about,
+    /// when there is one.
+    fn failed(
+        &self,
+        throttle: &SignInThrottle,
+        source: IpAddr,
+        member: Option<MemberTarget>,
+    ) -> Option<ThrottledSummary> {
+        let near = throttle.record_failure(source, Some(&self.near));
+        let everywhere = self
+            .everywhere
+            .as_ref()
+            .and_then(|count| throttle.record_failure_everywhere(source, count));
+        let mut summary = near.or(everywhere)?;
+        summary.target = summary.target.and(member);
+        Some(summary)
+    }
+}
+
 impl Attempt {
     fn new(
         throttle: Option<Extension<SignInThrottle>>,
@@ -109,41 +158,59 @@ impl Attempt {
         }
     }
 
-    fn admit(&self, counted: &MemberTarget) -> Result<(), AppError> {
-        match self.throttle.as_ref() {
-            Some(throttle) => throttle.check_member(counted).map_or(Ok(()), |retry| {
+    fn admit(&self, counted: &Counted) -> Result<(), AppError> {
+        let Some(throttle) = self.throttle.as_ref() else {
+            return Ok(());
+        };
+        throttle
+            .check_member(&counted.near)
+            .or_else(|| {
+                let everywhere = counted.everywhere.as_ref()?;
+                throttle.check_everywhere(everywhere)
+            })
+            .map_or(Ok(()), |retry| {
                 Err(access::ended::rate_limited_error(retry))
-            }),
-            None => Ok(()),
+            })
+    }
+
+    /// Where wrong passwords for an email are counted: under the email, whether a member has it
+    /// or not, so the limit runs out the same way for both and the answer does not tell them
+    /// apart. Each address has a count of its own, so wrong ones from one address leave the
+    /// others their attempts; a wider one covers all addresses together.
+    fn password_count(&self, email: &str) -> Counted {
+        let digest = Sha256::digest(email.as_bytes());
+        let mut name = String::from("password:");
+        for byte in &digest[..16] {
+            name.push_str(&format!("{byte:02x}"));
+        }
+        let near = match self.source {
+            Some(source) => format!("{name}@{}", signin_throttle::counted_source(source)),
+            None => name.clone(),
+        };
+        Counted {
+            near: member_target("", &near),
+            everywhere: Some(member_target("", &name)),
         }
     }
 
-    /// Counts a failure under `counted`, at once and without waiting for anything. When that
-    /// uses the limit up, the answer is what Activity should record, for `member`, the member
-    /// the attempt was about, when there is one.
-    fn count(
-        &self,
-        counted: &MemberTarget,
-        member: Option<MemberTarget>,
-    ) -> Option<ThrottledSummary> {
+    /// Counts a failure, as [`Counted::failed`] does.
+    fn count(&self, counted: &Counted, member: Option<MemberTarget>) -> Option<ThrottledSummary> {
         let (throttle, source) = self.throttle.as_ref().zip(self.source)?;
-        let mut summary = throttle.record_failure(source, Some(counted))?;
-        if summary.target.as_ref() == Some(counted) {
-            summary.target = member;
-        }
-        Some(summary)
+        counted.failed(throttle, source, member)
     }
 
     /// Counts a failure and records in Activity a limit it used up.
-    fn failed(&self, state: &AppState, counted: &MemberTarget, member: Option<MemberTarget>) {
+    fn failed(&self, state: &AppState, counted: &Counted, member: Option<MemberTarget>) {
         if let Some(summary) = self.count(counted, member) {
             record_limit(state, summary);
         }
     }
 
-    fn succeeded(&self, counted: &MemberTarget) {
+    fn succeeded(&self, counted: &Counted) {
         if let Some(throttle) = self.throttle.as_ref() {
-            throttle.clear_member(counted);
+            for count in std::iter::once(&counted.near).chain(&counted.everywhere) {
+                throttle.clear_member(count);
+            }
         }
     }
 
@@ -156,21 +223,21 @@ impl Attempt {
     fn begin(
         &self,
         state: &AppState,
-        counted: &MemberTarget,
+        counted: &Counted,
         from_source: bool,
     ) -> Result<Arc<UnderWay>, AppError> {
         let source = self.source.filter(|_| from_source);
         let mut under_way = UNDER_WAY
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let busy = under_way.names.contains(counted)
+        let busy = under_way.names.contains(counted.name())
             || source.is_some_and(|source| {
                 under_way.sources.get(&source).copied().unwrap_or(0) >= SOURCE_CHECKS
             });
         if busy {
             return Err(access::ended::rate_limited_error(1));
         }
-        under_way.names.insert(counted.clone());
+        under_way.names.insert(counted.name().clone());
         if let Some(source) = source {
             *under_way.sources.entry(source).or_insert(0) += 1;
         }
@@ -196,7 +263,7 @@ impl Attempt {
     fn begin_counted(
         &self,
         state: &AppState,
-        counted: &MemberTarget,
+        counted: &Counted,
         from_source: bool,
     ) -> Result<Arc<UnderWay>, AppError> {
         self.admit(counted)?;
@@ -247,7 +314,7 @@ static UNDER_WAY: LazyLock<Mutex<ChecksUnderWay>> = LazyLock::new(Mutex::default
 /// A password check under way. The request and the password work each hold it, and it is over
 /// when both have let go.
 struct UnderWay {
-    counted: MemberTarget,
+    counted: Counted,
     source: Option<IpAddr>,
     /// Whether the request got as far as its answer, which counts its own failure.
     answered: AtomicBool,
@@ -262,6 +329,15 @@ struct GivenUp {
     source: IpAddr,
     state: AppState,
     member: Mutex<Option<MemberTarget>>,
+}
+
+impl GivenUp {
+    fn member(&self) -> Option<MemberTarget> {
+        self.member
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+    }
 }
 
 impl UnderWay {
@@ -287,23 +363,16 @@ impl Drop for UnderWay {
         // but it used a check: it counts like a wrong password, before the next one is let in.
         if !self.answered.load(Ordering::Acquire)
             && let Some(given_up) = self.given_up.as_ref()
-            && let Some(mut summary) = given_up
-                .throttle
-                .record_failure(given_up.source, Some(&self.counted))
+            && let Some(summary) =
+                self.counted
+                    .failed(&given_up.throttle, given_up.source, given_up.member())
         {
-            if summary.target.as_ref() == Some(&self.counted) {
-                summary.target = given_up
-                    .member
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .take();
-            }
             record_limit(&given_up.state, summary);
         }
         let mut under_way = UNDER_WAY
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        under_way.names.remove(&self.counted);
+        under_way.names.remove(self.counted.name());
         if let Some(source) = self.source
             && let Some(count) = under_way.sources.get_mut(&source)
         {
@@ -322,37 +391,17 @@ fn member_target(workspace: &str, member: &str) -> MemberTarget {
     }
 }
 
-/// Where wrong passwords for an email are counted: under the email, whether a member has it or
-/// not, so the limit runs out the same way for both and the answer does not tell them apart.
-fn password_count(email: &str) -> MemberTarget {
-    let digest = Sha256::digest(email.as_bytes());
-    let mut name = String::from("password:");
-    for byte in &digest[..16] {
-        name.push_str(&format!("{byte:02x}"));
-    }
-    MemberTarget {
-        workspace_id: String::new(),
-        member_id: name,
-    }
-}
-
 /// Where a signed-in member's wrong current passwords and wrong confirming codes are counted.
 /// No member ID holds a colon, so the name is nobody's.
-fn proof_count(workspace: &str, member: &str) -> MemberTarget {
-    MemberTarget {
-        workspace_id: workspace.to_owned(),
-        member_id: format!("proof:{member}"),
-    }
+fn proof_count(workspace: &str, member: &str) -> Counted {
+    Counted::one(workspace, &format!("proof:{member}"))
 }
 
 /// Where wrong second steps of a member's sign-in are counted: apart from their own account
 /// page, so somebody who has the password but not the app cannot keep the member from changing
 /// that password.
-fn step_count(workspace: &str, member: &str) -> MemberTarget {
-    MemberTarget {
-        workspace_id: workspace.to_owned(),
-        member_id: format!("step:{member}"),
-    }
+fn step_count(workspace: &str, member: &str) -> Counted {
+    Counted::one(workspace, &format!("step:{member}"))
 }
 
 fn secret_aad(workspace: &str, member: &str) -> Vec<u8> {
@@ -466,6 +515,8 @@ macro_rules! saml_only {
               AND s.recovery_member <> p.member_id)"
     };
 }
+
+pub(crate) use saml_only;
 
 // After `saml_only!`, which the passkey and reset queries use too.
 pub mod passkeys;
@@ -595,7 +646,7 @@ pub async fn options(
     };
     Ok(Json(SignInOptions {
         password,
-        passkey: password && passkeys::passkeys_offered(&state),
+        passkey: password && passkeys::passkeys_offered(&state.access),
         password_reset: password && mailer.is_some(),
         providers,
     }))
@@ -700,7 +751,7 @@ pub async fn show(
     let can_replace = offered
         && password.is_some()
         && access::opened_by_link_within(&mut tx, &state, &headers, RESET_MINUTES).await?;
-    let passkeys_offered = offered && passkeys::passkeys_offered(&state);
+    let passkeys_offered = offered && passkeys::passkeys_offered(&state.access);
     let passkeys = passkeys::passkeys_of(&mut tx, &member).await?;
     let can_add_passkey = passkeys_offered
         && member.embedded_origin.is_none()
@@ -828,7 +879,26 @@ async fn setup_allowed(
     {
         return Err(errors::conflict(ErrorCode::PasswordAlreadySet));
     }
+    if !replaces {
+        recent_beside_passkey(connection, state, headers, member).await?;
+    }
     Ok(Setup { email, replaces })
+}
+
+/// Beside a passkey, as for another passkey, a password is added only by a member who signed in
+/// a moment ago.
+async fn recent_beside_passkey(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+) -> Result<(), AppError> {
+    if passkeys::any(connection, member).await?
+        && !access::signed_in_within(connection, state, headers, passkeys::RECENT_MINUTES).await?
+    {
+        return Err(errors::conflict(ErrorCode::SignInAgainRequired));
+    }
+    Ok(())
 }
 
 /// Starts setting a password: keeps it unconfirmed and answers the authenticator secret. Nobody
@@ -844,8 +914,8 @@ async fn setup_allowed(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
-        (status = 409, description = "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten", body = ApiError),
-        (status = 422, description = "`password_too_short`", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten. `sign_in_again_required`: a member with a passkey sets a password within ten minutes of signing in", body = ApiError),
+        (status = 422, description = "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's", body = ApiError),
         (status = 429, description = "The server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be kept", body = ApiError)
     )
@@ -873,6 +943,13 @@ pub async fn start(
             .await
             .map_err(errors::database_unavailable)?;
         setup_allowed(&mut connection, &state, &headers, &member).await?;
+        guessable::refuse_guessable(
+            &mut connection,
+            &member.workspace_id,
+            &member.member_id,
+            &input.password,
+        )
+        .await?;
     }
     // The slow work holds no database connection, and a member has one piece of it under way
     // at a time, so one member's burst does not take every other member's turn. Nothing is
@@ -1008,7 +1085,7 @@ pub struct RecoveryCodes {
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
         (status = 404, description = "No password is waiting to be confirmed", body = ApiError),
-        (status = 409, description = "`sign_in_method_unavailable`, `member_email_missing` or `member_email_shared`, as when the password was started", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`, `member_email_missing`, `member_email_shared` or `sign_in_again_required`, as when the password was started", body = ApiError),
         (status = 422, description = "`credentials_invalid`: the code is not the app's current one", body = ApiError),
         (status = 429, description = "Too many wrong codes; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be confirmed", body = ApiError)
@@ -1030,6 +1107,8 @@ pub async fn confirm(
     // Asked again: the member's email may have changed, or gone to another member too, since
     // the password was started.
     sign_in_email(&mut tx, &member).await?;
+    // The code is held to the same ten minutes as the password it confirms.
+    recent_beside_passkey(&mut tx, &state, &headers, &member).await?;
     let attempt = Attempt::new(throttle, peer, &headers);
     let counted = proof_count(&member.workspace_id, &member.member_id);
     attempt.admit(&counted)?;
@@ -1092,7 +1171,7 @@ pub async fn confirm(
 /// password proved is still the one kept.
 struct Proof {
     attempt: Attempt,
-    counted: MemberTarget,
+    counted: Counted,
     hash: Vec<u8>,
 }
 
@@ -1133,7 +1212,7 @@ impl Proof {
     async fn checked(
         state: &AppState,
         attempt: &Attempt,
-        counted: &MemberTarget,
+        counted: &Counted,
         under_way: &Arc<UnderWay>,
         member: &Member,
         current_password: String,
@@ -1203,7 +1282,7 @@ pub struct PasswordChange {
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
         (status = 404, description = "No password is set", body = ApiError),
         (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
-        (status = 422, description = "`credentials_invalid`: the current password is wrong. `password_too_short`", body = ApiError),
+        (status = 422, description = "`credentials_invalid`: the current password is wrong. `password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's", body = ApiError),
         (status = 429, description = "Too many wrong passwords, or the server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be changed", body = ApiError)
     )
@@ -1219,6 +1298,20 @@ pub async fn change(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     if !acceptable_password(&input.new_password) {
         return Err(errors::unprocessable(ErrorCode::PasswordTooShort));
+    }
+    {
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        guessable::refuse_guessable(
+            &mut connection,
+            &member.workspace_id,
+            &member.member_id,
+            &input.new_password,
+        )
+        .await?;
     }
     let attempt = Attempt::new(throttle, peer, &headers);
     let proof = Proof::of(&state, attempt, &member, input.current_password).await?;
@@ -1477,7 +1570,7 @@ pub async fn sign_in(
     {
         return Err(errors::invalid());
     }
-    let counted = password_count(&email);
+    let counted = attempt.password_count(&email);
     let under_way = attempt.begin_counted(&state, &counted, true)?;
     let step = password_step(
         &state,
@@ -1497,7 +1590,7 @@ pub async fn sign_in(
 async fn password_step(
     state: &AppState,
     attempt: &Attempt,
-    counted: &MemberTarget,
+    counted: &Counted,
     under_way: &Arc<UnderWay>,
     email: &str,
     password: String,

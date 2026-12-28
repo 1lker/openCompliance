@@ -62,7 +62,7 @@ export function ReviewDraftDrawer({
             onClick={() => onDecide("dismiss")} />
         </>
       )}>
-      <FormSection title={t("drafts.requestTitle")} description={t("drafts.reviewNote")}>
+      <FormSection title={t("drafts.requestTitle")}>
         <TextArea label={t("drafts.request")} status={missingStatus("request")} value={text} onChange={setText} rows={6} isDisabled={working}
           labelTooltip={t("drafts.requestHint")} />
         <CitationWarning draft={draft} />

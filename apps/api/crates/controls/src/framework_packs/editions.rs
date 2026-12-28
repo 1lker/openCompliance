@@ -18,9 +18,10 @@ use sqlx::{FromRow, PgConnection, types::Json as JsonColumn};
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, PackRow, REQUIREMENT_IS_SECTION, WriteBinding, catalogue,
+    Origin, PackPath, PackRow, REQUIREMENT_IS_SECTION, WriteBinding, applicability, catalogue,
     format::{EDITION_MAX, IDENTIFIER_MAX, RequirementDetails, ValidPack, slug},
     gaps::CONTROL_SNAPSHOT,
+    levels,
     packs::{self, PackResponse},
     recorded_pack,
 };
@@ -715,6 +716,17 @@ pub async fn move_edition(
     .execute(&mut *tx)
     .await
     .map_err(database_input)?;
+    // Like its controls, only an unchanged requirement keeps the decision that it does not apply. Any
+    // other one counts until somebody decides about its new words.
+    let unchanged: Vec<&str> = differences
+        .iter()
+        .filter(|difference| difference.change == EditionChange::Unchanged)
+        .filter_map(|difference| difference.later)
+        .map(|item| item.identifier.as_str())
+        .collect();
+    let workspace = &member.workspace_id;
+    applicability::carry_over(&mut tx, workspace, earlier.id, later.id, Some(&unchanged)).await?;
+    levels::carry_over(&mut tx, workspace, earlier.id, later.id).await?;
     if !later.active {
         packs::record_activation(
             &mut tx,

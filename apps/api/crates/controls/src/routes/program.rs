@@ -165,6 +165,13 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/program/risks/export",
+            route_guard::get(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::export::export,
+            ),
+        )
+        .route(
             "/program/risks",
             route_guard::get(
                 Members(ANY_INTERNAL_MEMBER),

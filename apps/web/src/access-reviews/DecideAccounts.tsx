@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -90,9 +91,10 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
   const gaps = systemGaps(accounts, review);
   const groups = ATTENTION_ORDER.map((attention) => ({
     attention,
-    // The more a system left out about an account, the sooner it is looked at.
+    // People who left or are leaving come first; then the more a system left out about an account, the sooner it is looked at.
     rows: shown.filter((account) => accountRisk(account, review).attention === attention)
-      .sort((left, right) => accountRisk(right, review).missing.length - accountRisk(left, review).missing.length),
+      .sort((left, right) => Number(Boolean(right.departure)) - Number(Boolean(left.departure))
+        || accountRisk(right, review).missing.length - accountRisk(left, review).missing.length),
   })).filter((group) => group.rows.length > 0);
 
   // A decided account leaves the list with the button that was pressed, so the next row takes the focus: on its name,
@@ -250,6 +252,7 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
             { label: t("toDecide"), count: inTabs.to_decide.length, variant: "open" },
           ]}
         />
+        {detail.leaversUnread && <Text type="supporting" color="secondary">{t("leaversUnread")}</Text>}
       </TightStack>
       <ViewTabs
         label={t("accounts")}
@@ -287,12 +290,12 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
       )}
       <OutcomeBody>
         {shown.length === 0 && inTab.length > 0 ? (
-          <EmptyState isCompact headingLevel={2} title={t("noAccountsMatch")} description={t("noAccountsMatchHint")} />
+          <OcEmptyState variant="no-results" headingLevel={2} hint={t("noAccountsMatchHint")}>{t("noAccountsMatch")}</OcEmptyState>
         ) : shown.length === 0 && tab === "to_decide" ? emptyState
         : shown.length === 0 ? (
           <EmptyState isCompact headingLevel={2} title={tab === "to_carry_out" ? t("nothingToCarryOut") : t("nothingDone")} />
         ) : tab !== "to_decide" ? (
-          <DecisionGroup key={tab} title={tabLabel[tab]} count={shown.length}>
+          <DecisionGroup key={tab} title={tabLabel[tab]} count={shown.length} isTitleHidden={shown.length === inTab.length}>
             {shown.map((account) => row(account, "listed"))}
           </DecisionGroup>
         ) : groups.map(({ attention, rows }) => {

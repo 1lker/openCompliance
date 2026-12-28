@@ -1,0 +1,58 @@
+/* Like parts of a page read across (AsideSection): heading, state and facts on the left, records on a soft surface. */
+.oc-aside-sections {
+  display: grid;
+  gap: var(--spacing-8);
+}
+
+.oc-aside-section {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  align-items: start;
+  column-gap: var(--spacing-10);
+  row-gap: var(--spacing-4);
+}
+
+.oc-aside-section-head {
+  display: grid;
+  gap: var(--spacing-3);
+  padding-block-start: var(--spacing-4);
+}
+
+.oc-aside-section-head h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-weight-semibold);
+  text-wrap: balance;
+}
+
+.oc-aside-section-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+
+.oc-aside-section-body {
+  padding: var(--spacing-4) var(--oc-soft-panel-inset);
+  border-radius: var(--oc-soft-panel-radius);
+  background-color: var(--oc-surface-soft);
+}
+
+/* A long compound word breaks before it runs under the row's count. */
+.oc-aside-section-body .oc-list-row-title .astryx-text {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* Beside a tablet's or phone's narrow column the facts would be squeezed, so the parts are read down. */
+@media (width < 64rem) {
+  .oc-aside-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-aside-section-head {
+    padding-block-start: 0;
+  }
+}

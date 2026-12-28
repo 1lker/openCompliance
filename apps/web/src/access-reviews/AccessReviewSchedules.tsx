@@ -17,7 +17,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { reviewers, ReviewersCell } from "./AccessReviewList";
 import { accessReviewKeys, accessReviewSchedulesQuery } from "./queries";
-import { ReviewSystems } from "./ReviewSystems";
+import { canListNobody, ReviewSystems } from "./ReviewSystems";
 import { systemLabel } from "./systems";
 import { stopAccessReviewSchedule, type AccessReviewSchedule } from "./transport";
 
@@ -58,6 +58,10 @@ export default function AccessReviewSchedules({ access, onAccessChange }: {
     renderCell: (schedule) => {
       const { failed } = schedule;
       const unreadable = schedule.failedProviders.map(systemLabel).join(", ");
+      // Why it did not start is read whole, on as many lines as it takes.
+      const reason = unreadable
+        ? t(schedule.failedProviders.every(canListNobody) ? "unreadableOrEmpty" : "unreadable", { systems: unreadable })
+        : failed ? t("startFailedRetrying") : undefined;
       const interval = t(`repeats.${schedule.interval}`);
       const systems = schedule.source === "connected" ? schedule.providers.map(systemLabel).join(", ") : t("workspaceMembers");
       const facts = [interval, systems, reviewers(schedule)];
@@ -77,7 +81,8 @@ export default function AccessReviewSchedules({ access, onAccessChange }: {
             { key: "reviewer", size: "person", content: <ReviewersCell review={schedule} /> },
             { key: "date", size: "date", content: date },
           ]}
-          note={unreadable ? t("unreadable", { systems: unreadable }) : failed ? t("startFailedRetrying") : undefined}
+          stackedDetail={reason}
+          columnsDetail={reason}
           menu={(
             <MoreMenu
               alignment="end"

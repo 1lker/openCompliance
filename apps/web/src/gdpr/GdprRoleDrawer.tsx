@@ -69,7 +69,7 @@ export default function GdprRoleDrawer({
       onMissing={showMissing}
       error={error}
     >
-      <RadioList label={t("gdpr.yourRole")} status={missingStatus("role")} labelTooltip={t("gdpr.roleHelp")} value={role} onChange={(value) => setRole(value as GdprWorkspaceRole)} isDisabled={busy}>
+      <RadioList label={t("gdpr.yourRole")} status={missingStatus("role")} value={role} onChange={(value) => setRole(value as GdprWorkspaceRole)} isDisabled={busy}>
         {GDPR_ROLES.map((value) => (
           <RadioListItem
             key={value}

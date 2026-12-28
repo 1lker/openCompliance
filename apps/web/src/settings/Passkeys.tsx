@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import {
-  addPasskey, PASSKEY_ADD_MINUTES, PASSKEY_LIMIT, PasskeyAlreadyOnDevice, PasskeyDismissed, passkeysSupported,
+  addPasskey, PASSKEY_CHANGE_MINUTES, PASSKEY_LIMIT, PasskeyAlreadyOnDevice, PasskeyDismissed, passkeysSupported,
   removePasskey, suggestedPasskeyName, type Passkey,
 } from "../password-sign-in/passkeys";
 import { accountSignInQuery } from "../password-sign-in/transport";
@@ -21,13 +21,17 @@ import { useMissingInput } from "../ui/forms/useMissingInput";
 /** The longest name the server keeps for a passkey. */
 const NAME_MAX_CHARS = 80;
 
+function signInAgainText(t: TFunction): string {
+  return t("account.passkeySignInAgain", { count: PASSKEY_CHANGE_MINUTES });
+}
+
 /** What the server or the device refused, in the reader's words. */
 function refusalText(t: TFunction, failure: unknown): string {
   if (failure instanceof PasskeyAlreadyOnDevice) return t("account.passkeyOnDevice");
   if (failure instanceof ApiError) {
     if (failure.status === 404) return t("account.passkeyTooSlow");
     switch (failure.code) {
-      case "sign_in_again_required": return t("account.passkeySignInAgain", { count: PASSKEY_ADD_MINUTES });
+      case "sign_in_again_required": return signInAgainText(t);
       case "passkey_limit_reached": return t("account.passkeyLimit", { count: PASSKEY_LIMIT });
       case "passkey_already_added": return t("account.passkeyAlreadyAdded");
       case "sign_in_method_unavailable": return t("account.passwordUnavailable");
@@ -113,7 +117,9 @@ function RemovePasskeyDialog({ access, passkey, onClose }: { access: WorkspaceAc
       actionVariant="destructive"
       cancelLabel={t("account.cancel")}
       isBusy={remove.isPending}
-      error={remove.isError ? t("account.passkeyRemoveFailed") : undefined}
+      error={!remove.isError ? undefined
+        : remove.error instanceof ApiError && remove.error.code === "sign_in_again_required" ? signInAgainText(t)
+          : t("account.passkeyRemoveFailed")}
       onClose={onClose}
       onConfirm={() => remove.mutate()}
     />
@@ -123,7 +129,7 @@ function RemovePasskeyDialog({ access, passkey, onClose }: { access: WorkspaceAc
 /**
  * The member's own passkeys on their account page: add one, see when each was added and last used, remove one.
  * The group is absent where the server offers no passkeys and the member has none. A member who already signs in
- * with a password or a passkey adds one only shortly after signing in; the group says so instead of offering it.
+ * with a password or a passkey adds or removes one only shortly after signing in; the group says so.
  */
 export function Passkeys({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation();
@@ -139,7 +145,7 @@ export function Passkeys({ access }: { access: WorkspaceAccess }) {
     ? (data.passkeysOffered && !supported ? t("account.passkeysUnsupported") : undefined)
     : passkeys.length >= PASSKEY_LIMIT
       ? t("account.passkeyLimit", { count: PASSKEY_LIMIT })
-      : t("account.passkeySignInAgain", { count: PASSKEY_ADD_MINUTES });
+      : signInAgainText(t);
   const add = <Button label={t("account.addPasskey")} variant="secondary" onClick={() => setAdding(true)} />;
   return (
     <>

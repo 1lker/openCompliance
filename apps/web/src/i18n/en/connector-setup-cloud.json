@@ -52,7 +52,7 @@
   "render": {
     "createKey": "In the Render Dashboard, go to Account Settings > API Keys > Create API key. Name the key and select your workspace.",
     "openApiKeys": "Open API keys",
-    "permissions": "Choose Clear all, then grant Read on only these rows. Never pick the Read only preset: it can read secrets.",
+    "permissions": "Choose Clear all, then grant Read on only these rows. Never pick the Read only preset: it can read secrets. The Workspaces row can also read webhook signing secrets; we never do.",
     "plan": "Only an Admin on Pro, Scale or Enterprise should select Audit logs. Skip it on Hobby. Select Generate API key and copy the key now. Render shows it in full only once.",
     "auditLog": "Optional on Scale or Enterprise. An Org Owner can select the organization from the workspace menu, then open Settings > Audit Logs > Audit Log API Keys > Create API key. Copy this separate key immediately.",
     "connect": "Choose Connect Render, paste the API key (and the organization ID with the audit log key, if you made one) and save. Then choose Connect Render once more on this page and pick the workspace."

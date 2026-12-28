@@ -38,9 +38,11 @@ import { Person, personFact } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import { deviceKey, type DeviceFilter, type DeviceSource, type PostureDevice } from "./devicesTransport";
+import { deviceKey, type DeviceFilter, type DeviceSetting, type DeviceSource, type PostureDevice } from "./devicesTransport";
+import { hasFirewallAndAntivirus, DeviceSettingsMark, platformLabels } from "./deviceSettings";
 import { DEVICE_FILTERS } from "./listFilters";
-import { devicesPageQuery } from "./queries";
+import { devicesPageQuery, statementsPageQuery } from "./queries";
+import { StatedComputers } from "./StatedComputers";
 import { peopleHref, type PeopleRoute } from "./route";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -52,23 +54,10 @@ const STANDING_OPTIONS: { value: DeviceFilter; label: string }[] = [
   { value: "all", get label() { return translate("deviceList.everyDevice"); } },
   { value: "attention", get label() { return translate("deviceList.needsAttention"); } },
   { value: "meets", get label() { return translate("deviceList.meetsChecks"); } },
+  { value: "partly_reported", get label() { return translate("deviceList.partlyReported"); } },
   { value: "not_reported", get label() { return translate("deviceList.nothingReported"); } },
   { value: "unassigned", get label() { return translate("deviceList.noPerson"); } },
 ];
-
-const platformLabels: Record<PostureDevice["platform"], string> = {
-  get macos() { return translate("deviceList.macOS"); },
-  get windows() { return translate("deviceList.windows"); },
-  get linux() { return translate("deviceList.linux"); },
-  get ios() { return translate("deviceList.iOS"); },
-  get ipados() { return translate("deviceList.iPadOS"); },
-  get android() { return translate("deviceList.android"); },
-  get chromeos() { return translate("deviceList.chromeOS"); },
-  get other() { return translate("deviceList.otherOS"); },
-};
-
-/** The device managers that keep their devices as of the last full read when a sync is incomplete; the others list none. */
-const KEEPS_LAST_FULL_READ: readonly PostureDevice["provider"][] = ["fleet", "kandji"];
 
 /** `macOS 15.2`, or the platform alone when the device manager reports no version. */
 export function osText(device: PostureDevice): string {
@@ -78,12 +67,6 @@ export function osText(device: PostureDevice): string {
 /** The device's name, else its serial number; a device the manager names neither way is an unnamed device. */
 export function deviceName(device: PostureDevice): string {
   return device.name ?? device.serialNumber ?? translate("deviceList.unnamedDevice");
-}
-
-/** The one mark worth noticing at the end of a device's title line: that its disk is not encrypted; nothing otherwise. */
-export function DeviceStandingMark({ device }: { device: PostureDevice }) {
-  const { t } = useTranslation("people");
-  return device.standing === "attention" ? <StatusMark form="attention" label={t("deviceList.notEncrypted")} /> : null;
 }
 
 /** Who uses a device, as one fact on its meta line. */
@@ -101,16 +84,6 @@ function incompleteSources(sources: DeviceSource[]): DeviceSource[] {
 
 function labels(sources: DeviceSource[]): string {
   return sources.map((source) => source.label).join(", ");
-}
-
-/** What an incomplete sync means for each source's devices: kept as of the last full read, or not listed until one. */
-function incompleteText(sources: DeviceSource[]): string {
-  const kept = sources.filter((source) => KEEPS_LAST_FULL_READ.includes(source.provider));
-  const dropped = sources.filter((source) => !KEEPS_LAST_FULL_READ.includes(source.provider));
-  return [
-    kept.length > 0 && translate("deviceList.lastFullRead", { sources: labels(kept) }),
-    dropped.length > 0 && translate("deviceList.hiddenDevices", { sources: labels(dropped) }),
-  ].filter(Boolean).join(" ");
 }
 
 /**
@@ -132,6 +105,11 @@ export default function DeviceList({
   const query = useQuery(devicesPageQuery(access, { q: route.q, standing: route.standing, person: null, page: route.page }));
   const data = query.data;
   const devices = data?.devices ?? [];
+  const showsStatements = !route.q.trim() && route.standing === "all" && route.page === 1;
+  const statements = useQuery({ ...statementsPageQuery(access, { person: null, page: 1 }), enabled: showsStatements }).data;
+  // What people state comes before an empty list of devices, and after a list that holds any.
+  const statementsFirst = data?.summary.total === 0 && Boolean(statements?.asking || statements?.people.length);
+  const stated = showsStatements && <StatedComputers key="stated" access={access} />;
   const searchBox = useDebouncedSearch(route.q, (committed) => onNavigate({ q: committed, ...FIRST_PAGE }), {
     discardOn: String(route.page),
   });
@@ -176,7 +154,8 @@ export default function DeviceList({
             <bdi>{deviceName(device)}</bdi>
           </Link>
         )}
-        status={<DeviceStandingMark device={device} />}
+        status={<DeviceSettingsMark device={device} />}
+        statusSize="long"
         columns={[
           { key: "owner", size: "person", content: device.owner ? <PersonCell person={device.owner} label={ownerFact(device)} /> : ownerFact(device) },
           { key: "os", size: "text", content: osText(device) },
@@ -189,13 +168,14 @@ export default function DeviceList({
     ),
   }];
 
-  return (
-    <ContentStack>
+  const list = (
+    <ContentStack key="devices">
       {data && data.summary.total > 0 && (
         <CountLinks
           aria-label={t("deviceList.devicesSummary")}
           items={[
             { id: "attention", label: <Text color="secondary">{t("deviceList.needsAttention")}</Text>, count: data.summary.attention, ...showStanding("attention") },
+            { id: "partly_reported", label: <Text color="secondary">{t("deviceList.partlyReported")}</Text>, count: data.summary.partlyReported, ...showStanding("partly_reported") },
             { id: "not_reported", label: <Text color="secondary">{t("deviceList.nothingReported")}</Text>, count: data.summary.notReported, ...showStanding("not_reported") },
             { id: "unassigned", label: <Text color="secondary">{t("deviceList.noPerson")}</Text>, count: data.summary.unassigned, ...showStanding("unassigned") },
           ]}
@@ -232,7 +212,7 @@ export default function DeviceList({
       {incomplete.length > 0 && (
         <Banner status="warning"
           title={t("deviceList.syncIncomplete", { sources: labels(incomplete) })}
-          description={incompleteText(incomplete)} />
+          description={t("deviceList.lastFullRead", { sources: labels(incomplete) })} />
       )}
       {query.isError && data && (
         <PageFailure kind="refresh" title={t("deviceList.couldNotRefreshDevices")} loadedAt={query.dataUpdatedAt || undefined}
@@ -294,6 +274,7 @@ export default function DeviceList({
       </OverlayPresence>
     </ContentStack>
   );
+  return <>{statementsFirst ? [stated, list] : [list, stated]}</>;
 }
 
 function deviceKeyAt(devices: PostureDevice[], index: number): string | null {
@@ -307,6 +288,27 @@ function EncryptionValue({ device }: { device: PostureDevice }) {
   if (device.diskEncrypted === true) return <StatusMark form="done" label={t("deviceList.encrypted")} />;
   if (device.diskEncrypted === false) return <StatusMark form="attention" label={t("deviceList.notEncrypted")} />;
   return <Text color="secondary">{t("deviceList.notDecided", { source: device.source })}</Text>;
+}
+
+/** Why a setting has no value: it waits for the tests' settings, its report is too old, or the device manager left it out. */
+function missingReason(device: PostureDevice, setting: DeviceSetting) {
+  if (device.leftOut.includes(setting)) return "deviceList.leftOut";
+  if (device.needsSetup.includes(setting)) return "deviceList.needsSetup";
+  if (device.outdated.includes(setting)) return "deviceList.reportTooOld";
+  return device.standing === "partly_reported" && device.reportable.includes(setting) ? "deviceList.reportMissing" : "deviceList.noReport";
+}
+
+/** One of the other settings: met, not met, or why it is unknown. */
+function SettingValue({ device, setting, value, met, unmet }: {
+  device: PostureDevice;
+  setting: DeviceSetting;
+  value: boolean | null;
+  met: string;
+  unmet: string;
+}) {
+  const { t } = useTranslation("people");
+  if (value === null) return <Text color="secondary">{t(missingReason(device, setting), { source: device.source })}</Text>;
+  return <StatusMark form={value ? "done" : "attention"} label={value ? met : unmet} />;
 }
 
 function DevicePeek({
@@ -349,6 +351,19 @@ function DevicePeek({
               <MetadataListItem label={t("deviceList.diskEncryption")}>
                 <EncryptionValue device={device} />
               </MetadataListItem>
+              <MetadataListItem label={t("deviceList.screenLock")}>
+                <SettingValue device={device} setting="screen_lock" value={device.screenLock} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
+              </MetadataListItem>
+              {(device.firewall !== null || hasFirewallAndAntivirus(device)) && (
+                <MetadataListItem label={t("deviceList.firewall")}>
+                  <SettingValue device={device} setting="firewall" value={device.firewall} met={t("deviceList.on")} unmet={t("deviceList.off")} />
+                </MetadataListItem>
+              )}
+              {(device.antivirus !== null || hasFirewallAndAntivirus(device)) && (
+                <MetadataListItem label={t("deviceList.antivirus")}>
+                  <SettingValue device={device} setting="antivirus" value={device.antivirus} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
+                </MetadataListItem>
+              )}
               <MetadataListItem label={t("deviceList.person")}>
                 {device.owner
                   ? <Person person={device.owner} secondary={device.owner.email} />

@@ -29,7 +29,8 @@ RUN find apps -type f ! -name Cargo.toml -delete \
     && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && cp apps/api/src/main.rs apps/cli/src/main.rs
 
-FROM rust AS api
+# The compiled dependencies. The image workflow keeps this stage between builds.
+FROM rust AS dependencies
 # Optional, for builders with little memory: --build-arg CARGO_BUILD_JOBS=2
 ARG CARGO_BUILD_JOBS
 # Cache dependencies independently of application sources and SQL migrations, then drop what the
@@ -39,6 +40,9 @@ COPY --from=manifests /workspace/ ./
 RUN cargo build --locked --release -p open-compliance-api \
     && cargo clean --release $(sed -n 's/^name = "\(open-compliance-[a-z0-9-]*\)"$/-p \1/p' apps/api/Cargo.toml apps/api/crates/*/Cargo.toml) \
     && rm -r apps/api/src apps/api/crates/*/src
+
+FROM dependencies AS api
+ARG CARGO_BUILD_JOBS
 COPY apps/api/ apps/api/
 COPY apps/web/src/languages.json apps/web/src/
 COPY apps/web/src/access-reviews/role-reach.json apps/web/src/access-reviews/
@@ -69,6 +73,8 @@ RUN apt-get update \
 WORKDIR /opt/open-compliance
 COPY --from=api /workspace/target/release/open-compliance-api /usr/local/bin/
 COPY --from=web /workspace/apps/web/dist ./web
+# Full changelog in the Help menu.
+COPY CHANGELOG.md ./web/changelog.md
 COPY --from=api /workspace/licenses ./licenses
 ENV APP_BIND=0.0.0.0:3000 WEB_DIST=/opt/open-compliance/web
 # The release the server reports on /api/health, in check-deployment and in About. The image

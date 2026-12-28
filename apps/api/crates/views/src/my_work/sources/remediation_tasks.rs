@@ -15,7 +15,7 @@ use crate::{
 /// task whose owner may no longer own one is `missing_owners::REMEDIATIONS`, for the members who
 /// reassign it.
 /// A vendor finding's task names its vendor as parent and detail; a control review's task names its
-/// control as parent, with the control's current revision for the link.
+/// control as parent, with the control's current revision for the link; see [`PARENT`].
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::RemediationTask,
     action: WorkAction::OpenCheck,
@@ -25,6 +25,12 @@ pub(super) const SOURCE: Source = Source {
     everyone_items: Some(everyone),
     no_owner_items: None,
 };
+
+/// SQL: the record the open task `task` belongs to, as My work names it: the vendor or control by its ID, a data
+/// subject request as `dsr:<id>` and an external finding as `finding:<id>`; null for a check's task.
+const PARENT: &str = "COALESCE(task.vendor_id,task.control_id,
+     CASE WHEN task.dsr_id IS NOT NULL THEN 'dsr:' || task.dsr_id
+          WHEN task.source_kind='external_finding' THEN 'finding:' || task.source_id END)";
 
 fn items() -> String {
     open("task.owner_member_id=$2 AND task.fixed_at IS NULL AND task.source_kind<>'nonconformity'")
@@ -55,7 +61,7 @@ fn verifications_where(filter: &str) -> String {
     let on_time = fixed_on_time("task.fixed_at", "task.due_on");
     format!(
         "SELECT task.id::text AS id,
-                COALESCE(task.vendor_id,task.control_id,CASE WHEN task.dsr_id IS NOT NULL THEN 'dsr:' || task.dsr_id END) AS parent_id,
+                {PARENT} AS parent_id,
                 task.control_revision AS revision,
                 task.failure_check_id AS check_id,NULL::text AS evidence_revision_digest,
                 task.title AS title,
@@ -85,7 +91,7 @@ fn everyone_verifications() -> String {
 pub(super) fn open(filter: &str) -> String {
     format!(
         "SELECT task.id::text AS id,
-                COALESCE(task.vendor_id,task.control_id,CASE WHEN task.dsr_id IS NOT NULL THEN 'dsr:' || task.dsr_id END) AS parent_id,
+                {PARENT} AS parent_id,
                 task.control_revision AS revision,
                 task.failure_check_id AS check_id,NULL::text AS evidence_revision_digest,
                 task.title AS title,

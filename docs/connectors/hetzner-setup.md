@@ -8,7 +8,7 @@ This connector reads your Hetzner Cloud projects and checks five things: SSH and
 2. Open **Security** > **API tokens** and choose [**Generate API token**](https://docs.hetzner.com/cloud/api/getting-started/generating-api-token/). Enter a description, choose **Read** as the permission and copy the token. Hetzner shows it only once.
 3. Open **Connectors** > **Hetzner** > **Connect Hetzner** as an administrator. Enter the project's name and paste the token. Alternatively, configure the server settings below.
 4. If you have more projects, choose **Add another project** in the same form and enter its name and its own token. You can connect up to five.
-5. Choose **Save and connect**, then **Run now**. Check each result and its coverage separately from connection health. Enable a schedule if you want repeat runs.
+5. Choose **Save and connect**, then **Run now**. Check each result and its coverage separately from connection health. Connected in the app, the server then reads Hetzner every 24 hours: change or turn that off on the connector's page. Connected with server settings, nothing runs on a schedule until an operator enables it there.
 
 Choose **Read**, not **Read & Write**. Hetzner does not tell Open Compliance which of the two a token has, so the connection cannot warn you about a token that may change things.
 

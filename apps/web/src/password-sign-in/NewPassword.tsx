@@ -65,6 +65,9 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
     if (failure instanceof ApiError && failure.code === "password_too_short") {
       return { kind: "error", title: t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH }) };
     }
+    if (failure instanceof ApiError && failure.code === "password_guessable") {
+      return { kind: "error", title: t("account.passwordGuessable") };
+    }
     if (failure instanceof ApiError && failure.status === 429) return signInErrorNotice(failure);
     return { kind: "error", title: t("signIn.newPasswordFailed") };
   }

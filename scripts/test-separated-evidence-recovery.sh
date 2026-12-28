@@ -690,7 +690,7 @@ volumes:
         print("Startup refused the wrong empty volume and recovered with the original volume", flush=True)
 
         phase = "verifying separated evidence recovery with deploy/compose/external-postgres.yaml"
-        pg_image = "postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
+        pg_image = "postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
         ext_network = prefix + "-ext-net"
         ext_pg = prefix + "-ext-pg"
         ext_target = prefix + "-ext-target"

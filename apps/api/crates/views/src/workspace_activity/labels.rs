@@ -81,7 +81,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_name_changed", "Workspace name changed"),
     ("workspace_website_changed", "Workspace website changed"),
     ("workspace_brand_changed", "Workspace branding changed"),
-    ("workspace_areas_changed", "Optional areas changed"),
+    ("workspace_areas_changed", "Features changed"),
     ("test_selection_changed", "Which tests count changed"),
     ("session_settings_changed", "Session length changed"),
     ("workspace_periods_changed", "Workspace periods changed"),
@@ -106,19 +106,44 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "people_list_confirmation_withdrawn",
         "Confirmation of the people list withdrawn",
     ),
+    (
+        "device_statements_requested",
+        "Started asking people about their own computers",
+    ),
+    (
+        "device_statements_stopped",
+        "Stopped asking people about their own computers",
+    ),
     ("test_not_applicable", "Test marked as not applicable"),
     ("test_applicable_again", "Test marked as applicable again"),
     ("people_source_changed", "Source of people changed"),
     ("people_person_corrected", "Person's details corrected"),
+    ("custom_list_created", "List of own records added"),
+    ("custom_list_removed", "List of own records removed"),
+    ("custom_list_sent", "List of own records sent"),
     ("framework_activated", "Framework turned on"),
     ("framework_deactivated", "Framework turned off"),
     (
         "framework_edition_moved",
         "Moved to another framework edition",
     ),
+    (
+        "framework_requirement_not_applicable",
+        "Requirement marked as not applicable",
+    ),
+    (
+        "framework_requirement_applicable_again",
+        "Requirement marked as applicable again",
+    ),
+    ("framework_level_chosen", "Framework level changed"),
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),
+    ("people_return_recorded", "Return recorded"),
+    (
+        "offboarding_removal_days_changed",
+        "Days to remove a leaver's access changed",
+    ),
     (
         "people_membership_kept",
         "App membership kept after a departure",
@@ -146,6 +171,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "people_source_decided",
         "Accounts in the source of people reviewed",
     ),
+    ("slack_messages_connected", "Direct Slack messages set up"),
+    ("slack_messages_removed", "Direct Slack messages removed"),
     ("email_settings_saved", "Email sending set up"),
     ("email_settings_removed", "Email sending removed"),
     ("password_reset_requested", "Password reset link requested"),
@@ -408,6 +435,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy acknowledgement reminder sent",
     ),
     (
+        "people_acknowledgement_link_issued",
+        "Personal link to acknowledge a policy copied",
+    ),
+    (
         "policy_audience_group_updated",
         "Policy audience group updated",
     ),
@@ -425,6 +456,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy link to a control restored",
     ),
     ("policy_owner_changed", "Policy owner changed"),
+    ("policy_exception_proposed", "Policy exception proposed"),
+    ("policy_exception_approved", "Policy exception approved"),
+    ("policy_exception_rejected", "Policy exception rejected"),
+    ("policy_exception_withdrawn", "Policy exception withdrawn"),
+    ("policy_exception_ended", "Policy exception ended early"),
     ("framework_draft_saved", "Custom framework draft saved"),
     (
         "framework_draft_discarded",
@@ -442,10 +478,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "framework_requirement_unmapped",
         "Framework requirement unmapped from a control",
     ),
+    (
+        "control_suggestion_dismissed",
+        "Suggested control dismissed",
+    ),
     ("document_uploaded", "Document uploaded"),
     ("document_downloaded", "Document downloaded"),
     ("document_viewed", "Document viewed"),
     ("document_access_denied", "Document access refused"),
+    ("malware_refused", "File refused: malware found"),
     ("custom_rule_created", "Custom rule defined"),
     ("custom_rule_revised", "Custom rule edited"),
     ("custom_rule_retired", "Custom rule retired"),
@@ -485,6 +526,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "trust_center_document_withdrawn",
         "Trust Center document withdrawn",
+    ),
+    (
+        "trust_center_policy_published",
+        "Trust Center policy published",
+    ),
+    ("trust_center_policy_updated", "Trust Center policy updated"),
+    (
+        "trust_center_policy_withdrawn",
+        "Trust Center policy withdrawn",
     ),
     (
         "trust_center_update_published",
@@ -572,6 +622,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("change_record_rejected", "Change record rejected"),
     ("change_record_implemented", "Change record implemented"),
     ("change_record_closed", "Change record closed"),
+    (
+        "change_record_not_carried_out",
+        "Change record ended as not carried out",
+    ),
     ("change_record_imported", "Change records imported"),
     (
         "change_record_settings_updated",
@@ -640,6 +694,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "vulnerability_policy_updated",
         "Vulnerability policy updated",
+    ),
+    (
+        "vulnerability_feed_turned_on",
+        "Vulnerability source turned on",
+    ),
+    (
+        "vulnerability_feed_turned_off",
+        "Vulnerability source turned off",
     ),
     ("vulnerability_imported", "Vulnerabilities imported"),
     (
@@ -729,6 +791,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "email_domain_schedule_changed",
         "Email domain schedule updated",
     ),
+    ("website_added", "Website added"),
+    ("website_removed", "Website removed"),
+    ("website_schedule_changed", "Website schedule updated"),
     ("aws_account_added", "AWS account connected"),
     ("aws_account_removed", "AWS account removed"),
     ("aws_schedule_configured", "AWS schedule updated"),
@@ -802,6 +867,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("fleet_schedule_configured", "Fleet schedule updated"),
     ("personio_collected", "Personio check run"),
     ("personio_schedule_configured", "Personio schedule updated"),
+    ("hibob_collected", "HiBob check run"),
+    ("hibob_schedule_configured", "HiBob schedule updated"),
     ("auth0_collected", "Auth0 check run"),
     ("auth0_schedule_configured", "Auth0 schedule updated"),
     ("tailscale_collected", "Tailscale check run"),

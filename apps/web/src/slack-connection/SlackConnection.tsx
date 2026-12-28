@@ -297,7 +297,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       <ConnectorScreen
         provider="slack"
         notice={refreshNotice}
-        setup={{ access, consequence: t("providers.slack.slackTestsCannotRunUntilTheServerHas") }}
+        setup={{ access }}
       />
     );
   }

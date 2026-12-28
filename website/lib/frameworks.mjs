@@ -3,6 +3,7 @@
 // `requirements` counts the mappable requirements in the pack (sections excluded).
 // `since` names the release that first ships a pack merged after the last release; the site lists
 // it only once that release is out, so it never offers a pack the install commands do not install.
+// A pack that changes on main between releases keeps the count of the last release until the next one.
 import { released } from "./release.mjs";
 
 const all = [

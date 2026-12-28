@@ -1,4 +1,6 @@
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useCallback, useRef } from "react";
+import { restoreTriggerFocus } from "../shared/formFocus";
 import { TITLE_MAX } from "../shared/limits";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { useWorkspaceRoute } from "./workspaceRouteContext";
@@ -18,14 +20,19 @@ export function useListSearch(label: string, key = "q", placeholder = label) {
     else params.delete(key);
     onNavigateSearch(`?${params}`, { replace: true, settled: true });
   }, { discardOn: search, maxLength: TITLE_MAX });
+  const field = useRef<HTMLInputElement>(null);
+  const restoreFocus = useCallback(() => restoreTriggerFocus(field.current), []);
   const needle = q.toLowerCase();
   return {
     q,
     matches: (...fields: (string | null | undefined)[]) => !needle
       || fields.some((field) => field?.toLowerCase().includes(needle)),
     clear: () => box.onChange(""),
+    /** Focuses the field when the control that had the focus is gone. */
+    restoreFocus,
     input: (
       <TextInput
+        ref={field}
         label={label}
         isLabelHidden
         placeholder={placeholder}

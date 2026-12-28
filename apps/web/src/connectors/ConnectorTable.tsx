@@ -20,7 +20,7 @@ import { InlineFacts, InlineRow, RegisterTable, RowSection, RowSections, RowSumm
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
-import { ConnectorHealthText, MissingSettingsText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { ConnectorHealthText, MissingSettingsText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
@@ -31,7 +31,7 @@ import { rowActionsLabel } from "./rowFocus";
 import { refusalReasonText } from "./serverText";
 import {
   reconnectsOnOwnScreen,
-  type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
+  type Connector, type ConnectorProvider, type InventoryProvider,
 } from "./transport";
 import type { ConnectorListRow, ConnectorRow, FileImportRow, OwnRead, SummaryTone } from "./useConnectorRows";
 
@@ -48,28 +48,6 @@ export type ConnectorSection = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 };
-
-/**
- * One repository's own health, drawn as connection health: the kit decides the form, and the
- * inventory keeps what it knows about the state as a supporting line.
- */
-const repositoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; detail?: string }> = {
-  unchecked: { state: "configured" },
-  healthy: { state: "verified" },
-  degraded: { state: "degraded", get detail() { return connectorText("connectors.degradedRateLimitedOrPartial"); } },
-  failing: { state: "failing", get detail() { return connectorText("connectors.failingAccessRefusedOrUnreachable"); } },
-  disconnected: { state: "not_configured", get detail() { return connectorText("connectors.disconnected"); } },
-};
-
-export function HealthText({ health }: { health: ConnectorHealth }) {
-  const { state, detail } = repositoryHealth[health];
-  return (
-    <TightStack>
-      <ConnectorHealthText state={state} />
-      {detail && <Text type="supporting">{detail}</Text>}
-    </TightStack>
-  );
-}
 
 function resourceCount(key: string, count: number) {
   return connectorText(`connectors.${key}`, { count, number: connectorCount(count) });
@@ -152,6 +130,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   sophos_central: () => providerDisplay.sophos_central.resources,
   fleet: ({ resources }) => resources[0] ?? providerDisplay.fleet.resources,
   personio: ({ resources }) => resources[0] ?? providerDisplay.personio.resources,
+  hibob: ({ resources }) => resources[0] ?? providerDisplay.hibob.resources,
   auth0: ({ resources }) => resources[0] ?? providerDisplay.auth0.resources,
   tailscale: ({ resources }) => resources[0] ?? providerDisplay.tailscale.resources,
   sentinelone: ({ resources }) => resources[0] ?? providerDisplay.sentinelone.resources,
@@ -463,7 +442,7 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
 
 /** The connectors an administrator connects from the app, and so can turn off: every one with its own account. */
 function canTurnOff(provider: ConnectorProvider): boolean {
-  return provider !== "email_domain" && provider !== "people_joins";
+  return provider !== "email_domain" && provider !== "websites" && provider !== "people_joins";
 }
 
 /** Which columns a table of connectors keeps. */

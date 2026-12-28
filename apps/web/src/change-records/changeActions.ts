@@ -12,6 +12,7 @@ export type ChangeActionKind =
   | "approve"
   | "reject"
   | "implement"
+  | "not_carried_out"
   | "close";
 
 export interface ChangePrimaryAction {
@@ -90,6 +91,11 @@ export function canImplementChange(access: WorkspaceAccess, record: ChangeRecord
     return record.changeType === "emergency" || record.changeType === "normal";
   }
   return false;
+}
+
+/** Whether the viewer may end this approved change as not carried out. */
+export function canRecordNotCarriedOut(access: WorkspaceAccess, record: ChangeRecord): boolean {
+  return canManageChanges(access) && record.state === "approved";
 }
 
 export function canCloseChange(

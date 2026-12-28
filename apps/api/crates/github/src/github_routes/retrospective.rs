@@ -41,6 +41,9 @@ pub struct ApprovalRequest {
     /// The GitHub login of the person who approved the change after the merge.
     approver_login: String,
     reason: String,
+    /// The `https` address of the comment or ticket where the approver gave the approval.
+    #[serde(default)]
+    approval_url: Option<String>,
 }
 
 #[utoipa::path(
@@ -73,7 +76,7 @@ pub async fn list(
     request_body = ApprovalRequest,
     responses(
         (status = 200, description = "The approval is recorded at the server's time and the pull request judged again", body = CaptureResult),
-        (status = 400, description = "Invalid pull request, reason or approver, an approver without access to the repository, or the pull request's own author", body = ApiError),
+        (status = 400, description = "Invalid pull request, reason, link or approver, an approver without access to the repository, or the pull request's own author", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
         (status = 404, description = "No connection in the workspace", body = ApiError),
@@ -95,6 +98,7 @@ pub async fn record(
         .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidPullRequest))?;
     let reason = validation::text(&payload.reason, FOLLOW_UP_TEXT_LIMIT)
         .map_err(|_| errors::invalid_code(ErrorCode::InvalidRetrospectiveApprovalReason))?;
+    let approval_url = validation::approval_link(payload.approval_url.as_deref())?;
     let member = access::current_member(&state, &headers).await?;
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     let target = target(
@@ -151,6 +155,7 @@ pub async fn record(
         number,
         &approver,
         &reason,
+        approval_url.as_deref(),
     )
     .await
     .map_err(errors::database_input)?;

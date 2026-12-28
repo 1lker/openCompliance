@@ -269,11 +269,12 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
         Some(Failure::TokenRefused)
     } else if inputs.errors.contains(&Some(SourceError::SecretUnreadable)) {
         Some(Failure::SecretUnreadable)
-    } else if inputs
-        .errors
-        .iter()
-        .all(|e| *e == Some(SourceError::Unavailable))
-    {
+    } else if inputs.errors.iter().all(|e| {
+        matches!(
+            e,
+            Some(SourceError::Unavailable | SourceError::AddressRefused)
+        )
+    }) {
         Some(Failure::Unavailable)
     } else {
         None

@@ -32,7 +32,7 @@ export type NotSetUpProps = {
    * True (default) when Setup check actively probes this capability (`apps/api/src/deployment_check/live.rs`).
    * Set `false` for capabilities Setup check does NOT probe (Slack, Scheduled collection,
    * Audit handoff signing, Email/webhook notifications, Follow-up drafting): suppresses the
-   * `Open Workspace settings` link and uses plain server-administrator advice instead of
+   * `Open Server health` link and uses plain server-administrator advice instead of
    * `"Server health lists what is missing."`.
    */
   inSetupCheck?: boolean;

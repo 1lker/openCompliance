@@ -86,6 +86,14 @@ export const processingRoleLabels: Record<ProcessingRole, string> = {
   get subprocessor() { return translate("subprocessor"); },
 };
 
+/**
+ * Whether a proposed vendor still lacks what its tier and approval need: the data it receives, its role and where it
+ * processes data. The first setup proposes vendors without them.
+ */
+export function lacksDetails(vendor: Vendor): boolean {
+  return vendor.status === "proposed" && (vendor.dataShared === null || vendor.processingRole === null || vendor.country === null);
+}
+
 export const examinedKindNouns: Record<ExaminedKind, string> = {
   get report() { return translate("reportNoun"); },
   get questionnaire() { return translate("questionnaireNoun"); },
@@ -258,13 +266,13 @@ function decodeVendor(value: unknown): Vendor {
     || !isNonEmptyString(value.id)
     || typeof value.name !== "string"
     || typeof value.service !== "string"
-    || typeof value.country !== "string"
+    || !isNullableString(value.country)
     || typeof value.ownerMemberId !== "string"
     || typeof value.createdByMemberId !== "string"
     || typeof value.revisedByMemberId !== "string"
     || !isOneOf(VALID_STATUSES, value.status)
-    || !isOneOf(VALID_DATA_SHARED, value.dataShared)
-    || !isOneOf(VALID_PROCESSING_ROLES, value.processingRole)
+    || (value.dataShared !== null && !isOneOf(VALID_DATA_SHARED, value.dataShared))
+    || (value.processingRole !== null && !isOneOf(VALID_PROCESSING_ROLES, value.processingRole))
     || !isOneOf(VALID_REVIEW_STATES, value.reviewState)
     || !isOneOf(VALID_CERTIFICATE_STATES, value.certificateState)
     || !isOneOf(VALID_CHANGES, value.change)
@@ -734,8 +742,8 @@ export interface VendorQuery {
   sort?: VendorSort;
 }
 
-/** One page of vendors: the cursor pages the default newest order, `page` (from 1) every other order. */
-export async function listVendors(query: VendorQuery, before: string | null, signal: AbortSignal, page = 1): Promise<VendorPage> {
+/** The register's filters and order, as its address and the CSV download name them. */
+export function vendorListParams(query: VendorQuery): URLSearchParams {
   const params = new URLSearchParams();
   if (query.view !== "all") params.set("view", query.view);
   if (query.search.trim()) params.set("search", query.search.trim());
@@ -744,6 +752,12 @@ export async function listVendors(query: VendorQuery, before: string | null, sig
   if (query.owner && query.owner.length > 0) params.set("owner", query.owner.join(","));
   if (query.catalogVendorId?.trim()) params.set("catalogVendorId", query.catalogVendorId.trim().toLowerCase());
   if (query.sort && query.sort !== "newest") params.set("sort", query.sort);
+  return params;
+}
+
+/** One page of vendors: the cursor pages the default newest order, `page` (from 1) every other order. */
+export async function listVendors(query: VendorQuery, before: string | null, signal: AbortSignal, page = 1): Promise<VendorPage> {
+  const params = vendorListParams(query);
   if (before) params.set("before", before);
   else if (page > 1) params.set("page", String(page));
   const suffix = params.size > 0 ? `?${params}` : "";
@@ -1153,7 +1167,7 @@ export async function decideVendorSuggestion(
 export async function createVendor(
   access: WorkspaceAccess,
   requestId: string,
-  fields: VendorFields & { catalogVendorId?: string | null; suggestionKey?: string },
+  fields: VendorFields & { catalogVendorId?: string | null; suggestionKey?: string; onlyIfNew?: boolean },
   signal: AbortSignal,
 ): Promise<components["schemas"]["VendorResponse"]> {
   return decodeVendorResponse(await post("/api/vendors", {
@@ -1240,6 +1254,7 @@ export const reasonMessages: Record<string, string> = {
   get vendor_not_proposed() { return translate("vendor_not_proposed"); },
   get approval_required() { return translate("approval_required"); },
   get tier_required() { return translate("tier_required"); },
+  get vendor_details_required() { return translate("vendor_details_required"); },
   get role_not_allowed() { return translate("role_not_allowed"); },
   get review_date_in_future() { return translate("review_date_in_future"); },
   get review_evidence_required() { return translate("review_evidence_required"); },

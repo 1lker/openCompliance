@@ -41,12 +41,6 @@ type ImplementationField = "actualDate" | "actualTime" | "outcome" | "notes";
 
 const UTC_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-const OUTCOME_DESCRIPTION_KEYS: Record<ChangeOutcome, string> = {
-  successful: "changes.successfulHelp",
-  rolled_back: "changes.rolledBackHelp",
-  failed: "changes.failedHelp",
-};
-
 function nowUtcParts(): { date: string; time: string } {
   const iso = new Date().toISOString();
   return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
@@ -424,15 +418,12 @@ export function ChangeImplementationDrawer({
             key={value}
             value={value}
             label={t(CHANGE_OUTCOME_LABEL_KEYS[value])}
-            description={t(OUTCOME_DESCRIPTION_KEYS[value])}
-            align="first-line"
           />
         ))}
       </RadioList>
 
       <TextArea
         label={t("changes.implementationNotes")}
-        labelTooltip={t("changes.implementationNotesHelp")}
         isOptional
         value={notes}
         rows={3}
@@ -450,7 +441,6 @@ export function ChangeImplementationDrawer({
       <FormSection title={t("changes.evidence")}>
         <TextInput
           label={t("changes.searchDocuments")}
-          labelTooltip={t("changes.searchDocumentsHelp")}
           type="search"
           startIcon="search"
           hasClear

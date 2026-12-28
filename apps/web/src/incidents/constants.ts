@@ -1,3 +1,4 @@
+import type { OcIconName } from "../ui/icons";
 import { translate } from "../i18n/incidents-actions-registers";
 import type {
   Art34ExemptionBasis,
@@ -59,6 +60,23 @@ export const TIMELINE_KIND_LABELS: Record<TimelineEntryKind, string> = {
   get state_change() { return translate("statusChange"); },
   get closure() { return translate("closure"); },
   get note() { return translate("note"); },
+};
+
+/** The sign of a timeline entry's kind on the incident's timeline. */
+export const TIMELINE_KIND_ICONS: Record<TimelineEntryKind, OcIconName> = {
+  detection: "oc:findings",
+  triage: "oc:factSeverity",
+  containment: "oc:controls",
+  investigation: "oc:inReview",
+  breach_assessment: "oc:risks",
+  notification: "oc:sent",
+  eradication: "oc:evidenceRetention",
+  recovery: "oc:factHealth",
+  communication: "oc:markChat",
+  correction: "oc:draft",
+  state_change: "oc:active",
+  closure: "oc:statusOn",
+  note: "oc:document",
 };
 
 export const PROCESSING_ROLE_LABELS: Record<BreachProcessingRole, string> = {

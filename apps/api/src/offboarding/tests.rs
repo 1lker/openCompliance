@@ -6,6 +6,10 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
+use open_compliance_connectors::{
+    connector_contract::Provider,
+    device_roster::{self, Device, DevicePosture, Platform, Roster},
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -208,6 +212,58 @@ impl Fixture {
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// One read of a device manager: Noor's laptop, and Priya's once she has one.
+    async fn read_laptops(&self, days_ago: i64, complete: bool, noor: bool, priya: Option<bool>) {
+        let as_of = Utc::now() - Duration::days(days_ago);
+        let laptops: Vec<_> = [("noor", Some(noor)), ("priya", priya)]
+            .into_iter()
+            .filter_map(|(name, encrypted)| Some((name, encrypted?)))
+            .collect();
+        let roster = Roster {
+            as_of,
+            complete,
+            devices: laptops
+                .iter()
+                .map(|(name, _)| Device {
+                    id: (*name).to_owned(),
+                    serial_number: None,
+                    hostname: Some(format!("{name}-laptop")),
+                    entra_device_id: None,
+                    platform: Platform::Macos,
+                    source_platform: Some("macOS".to_owned()),
+                })
+                .collect(),
+        };
+        let postures: Vec<_> = laptops
+            .iter()
+            .map(|(name, encrypted)| DevicePosture {
+                device_id: (*name).to_owned(),
+                user_email: Some(format!("{name}@example.com")),
+                disk_encrypted: Some(*encrypted),
+                screen_lock: None,
+                firewall: None,
+                antivirus: None,
+                reportable: Vec::new(),
+                outdated: Vec::new(),
+                needs_setup: Vec::new(),
+                left_out: Vec::new(),
+                os_version: None,
+                last_seen_at: Some(as_of),
+            })
+            .collect();
+        let mut tx = self.pool.begin().await.unwrap();
+        device_roster::record_with_postures(
+            &mut tx,
+            &self.workspace,
+            Provider::Intune,
+            &roster,
+            &postures,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn get(&self, path: &str, cookie: &str) -> (StatusCode, Value) {
@@ -666,8 +722,145 @@ async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["summary"]["leavers"], 2001);
 
+    a_recorded_vendor_joins_only_the_list_it_is_put_on(&fixture, &other, departure).await;
     new_hires_start_after_the_first_read_and_only_proof_completes_a_step(&fixture, &other).await;
     a_departure_closes_a_membership_only_for_who_manages_members(&fixture, &other).await;
+}
+
+/// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:
+/// a vendor is offered until it is on the list, joins no other leaver's, and stays inside its
+/// workspace.
+async fn a_recorded_vendor_joins_only_the_list_it_is_put_on(
+    fixture: &Fixture,
+    other: &Fixture,
+    departure: i64,
+) {
+    let mut ids = Vec::new();
+    for (workspace, name, status, catalog) in [
+        (&fixture.workspace, "Figma", "in_use", None),
+        (&fixture.workspace, "Trial tool", "proposed", None),
+        (&fixture.workspace, "Gone before", "ended", None),
+        (
+            &fixture.workspace,
+            "Google for our team",
+            "in_use",
+            Some("google-workspace"),
+        ),
+        (&other.workspace, "Foreign", "in_use", None),
+    ] {
+        let id: String = sqlx::query_scalar(
+            "WITH created AS (
+                 INSERT INTO vendors (workspace_id, created_by_member_id, request_id, catalog_vendor_id)
+                 VALUES ($1, 'priya', $2, $4) RETURNING id
+             )
+             INSERT INTO vendor_revisions
+                 (workspace_id, vendor_id, revision, change, name, service, owner_member_id,
+                  data_shared, processing_role, country, status, approved_by_member_id, approved_on,
+                  ended_on, data_disposition, disposition_confirmation,
+                  revised_by_member_id, request_id, request_digest)
+             SELECT $1, id, 1, 'created', $2, 'Tool', 'priya', 'none', 'none', 'Ireland',
+                    $3::vendor_status,
+                    CASE WHEN $3 = 'in_use' THEN 'priya' END,
+                    CASE WHEN $3 = 'in_use' THEN DATE '2026-01-01' END,
+                    CASE WHEN $3 = 'ended' THEN DATE '2026-01-02' END,
+                    CASE WHEN $3 = 'ended' THEN 'deleted'::vendor_data_disposition END,
+                    CASE WHEN $3 = 'ended' THEN 'Letter' END,
+                    'priya', $2, decode(repeat('00', 32), 'hex')
+             FROM created RETURNING vendor_id::text",
+        )
+        .bind(workspace)
+        .bind(name)
+        .bind(status)
+        .bind(catalog)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    fixture.run(at(today(), 1), false, &[]).await;
+    let second = fixture
+        .leaver("Eli Second", "3002", "eli@example.com", today())
+        .await;
+    let path = format!("{OFFBOARDING}/{departure}/vendors");
+    let offered = async || {
+        let (status, body) = fixture.get(&path, &fixture.priya).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let vendors = body["vendors"].as_array().unwrap().clone();
+        vendors
+            .iter()
+            .map(|vendor| vendor["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    // Neither one that ended before the last day nor the one its connector follows.
+    assert_eq!(offered().await, ["Figma", "Trial tool"]);
+    let (status, _) = other.get(&path, &other.priya).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let add = async |vendor: &str| {
+        let body = json!({ "vendorIds": [vendor] });
+        fixture.post(&path, &fixture.priya, "priya", body).await
+    };
+    for refused in [&ids[2], &ids[4]] {
+        assert_eq!(add(refused).await.0, StatusCode::NOT_FOUND);
+    }
+    let vendor_item = |record: &Value| {
+        let items = record["items"].as_array().unwrap().clone();
+        items.into_iter().find(|item| item["vendorId"] == *ids[0])
+    };
+    // Added twice, it stands there once, and one its connector follows by now is not added at all.
+    for vendor in [&ids[0], &ids[0], &ids[3]] {
+        let (status, body) = add(vendor).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["record"]["counts"]["systems"], 2, "{body}");
+    }
+    assert_eq!(offered().await, ["Trial tool"]);
+    assert!(vendor_item(&fixture.record(second).await).is_none());
+    let (_, page) = fixture.get(OFFBOARDING, &fixture.priya).await;
+    assert_eq!(page["systems"], json!([]));
+
+    let key = vendor_item(&fixture.record(departure).await).unwrap()["key"].clone();
+    let confirm = json!({ "itemKey": key, "removedOn": today().to_string(), "reference": "IT-7" });
+    let (status, _) = fixture
+        .post(
+            &format!("{OFFBOARDING}/{second}/confirmations"),
+            &fixture.priya,
+            "priya",
+            confirm.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let confirmations = format!("{OFFBOARDING}/{departure}/confirmations");
+    let (status, body) = fixture
+        .post(&confirmations, &fixture.priya, "priya", confirm)
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let confirmation = vendor_item(&body["record"]).unwrap()["confirmation"]["id"].clone();
+    // A confirmed removal is evidence: it is withdrawn before the vendor leaves the list.
+    let take_off = format!("{path}/{}/remove", ids[0]);
+    let post = async |path: &str| fixture.post(path, &fixture.priya, "priya", json!({})).await;
+    assert_eq!(post(&take_off).await.0, StatusCode::CONFLICT);
+    let withdraw = format!(
+        "{confirmations}/{}/withdraw",
+        confirmation.as_str().unwrap()
+    );
+    assert_eq!(post(&withdraw).await.0, StatusCode::OK);
+    let (status, body) = post(&take_off).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(vendor_item(&body["record"]).is_none());
+    // It leaves a trace of who put it there and who took it off.
+    let changes: Vec<_> = body["record"]["vendorChanges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|change| json!([change["name"], change["added"], change["by"]["id"]]))
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            json!(["Figma", false, "priya"]),
+            json!(["Figma", true, "priya"])
+        ]
+    );
+    assert_eq!(offered().await, ["Figma", "Trial tool"]);
 }
 
 /// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:
@@ -1209,7 +1402,8 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     f: &Fixture,
     other: &Fixture,
 ) {
-    let first_read = today() - Days::new(20);
+    let today = open_compliance_core::test_support::utc_today(&f.pool).await;
+    let first_read = today - Days::new(20);
     sqlx::query(
         "INSERT INTO people_source_first_reads (workspace_id, provider, first_read_on)
          VALUES ($1, 'rippling', $2)",
@@ -1228,15 +1422,10 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
             first_read - Days::new(1),
         ),
         ("2", "Started That Day", "same@example.com", first_read),
-        ("3", "Noor New", "noor@example.com", today() - Days::new(10)),
-        (
-            "4",
-            "Priya Shah",
-            "priya@example.com",
-            today() - Days::new(9),
-        ),
+        ("3", "Noor New", "noor@example.com", today - Days::new(10)),
+        ("4", "Priya Shah", "priya@example.com", today - Days::new(9)),
         // Added by hand without a start date before the source listed them: the day is a filler.
-        ("5", "No Start Date", "no-date@example.com", today()),
+        ("5", "No Start Date", "no-date@example.com", today),
     ] {
         sqlx::query(
             "INSERT INTO policy_directory_people
@@ -1314,7 +1503,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     assert!(queued.contains("Noor New"), "{work}");
     assert!(queued.contains("2 steps"), "{work}");
 
-    let done = |key: &str, reference: &str| json!({ "stepKey": key, "completedOn": today(), "reference": reference });
+    let done = |key: &str, reference: &str| json!({ "stepKey": key, "completedOn": today, "reference": reference });
     let confirmations = format!("{record}/confirmations");
     let foreign = other
         .post(
@@ -1382,12 +1571,12 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     .bind(&f.workspace)
     .bind(json!([{
         "workEmail": "noor@example.com", "status": "completed", "outcomeCategory": "refused",
-        "completedOn": today() - Days::new(12)
+        "completedOn": today - Days::new(12)
     }]))
     .execute(&f.pool)
     .await
     .unwrap();
-    f.sync_noor(today() - Days::new(11)).await;
+    f.sync_noor(today - Days::new(11)).await;
     f.get(NEW_HIRES, &f.priya).await;
     let (_, body) = f.get(&record, &f.priya).await;
     let step = |body: &Value, key: &str| {
@@ -1406,7 +1595,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     assert_eq!(body["record"]["state"], "overdue");
     assert_eq!(
         body["record"]["startOn"],
-        json!(today() - Days::new(11)),
+        json!(today - Days::new(11)),
         "{body}"
     );
     assert_eq!(body["record"]["dateChanges"].as_array().unwrap().len(), 1);
@@ -1416,7 +1605,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     f.sync_noor(first_read - Days::new(900)).await;
     let (_, page) = f.get(NEW_HIRES, &f.priya).await;
     assert_eq!(page["total"], 1, "{page}");
-    f.sync_noor(today() - Days::new(11)).await;
+    f.sync_noor(today - Days::new(11)).await;
     f.get(NEW_HIRES, &f.priya).await;
     let recorded: NaiveDate = sqlx::query_scalar(
         "SELECT joined_on FROM policy_directory_people
@@ -1426,7 +1615,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    assert_eq!(recorded, today() - Days::new(10));
+    assert_eq!(recorded, today - Days::new(10));
 
     // Whoever the background check test exempts is not asked for a screening.
     sqlx::query(
@@ -1465,6 +1654,47 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     assert_eq!(removed["state"], "not_required", "{body}");
     assert_eq!(removed["removal"]["removedBy"]["id"], "priya", "{body}");
     assert_eq!(body["record"]["state"], "completed_late", "{body}");
+
+    // Only a whole read after the due date shows a laptop late. Noor's was not encrypted at the last
+    // whole read before it, and the read after it failed; Priya's was seen unencrypted too late.
+    let (status, body) = f
+        .write(
+            Method::PUT,
+            &format!("{NEW_HIRES}/recorded-steps/device"),
+            &f.priya,
+            "priya",
+            json!({"tracked": true, "ownerMemberId": "priya", "dueOffsetDays": 5}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Priya's laptop is found by her email, which her account's own directory entry has too.
+    sqlx::query(
+        "UPDATE policy_directory_people SET email = NULL
+         WHERE workspace_id = $1 AND member_id = 'priya'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for (days_ago, complete, noor_encrypted, priya_encrypted) in [
+        (7, true, false, None),
+        (3, false, false, None),
+        (2, true, true, Some(false)),
+        (1, true, true, Some(true)),
+    ] {
+        f.read_laptops(days_ago, complete, noor_encrypted, priya_encrypted)
+            .await;
+        open_compliance_controls::new_hires::sweep_workspace(&f.pool, &f.workspace)
+            .await
+            .unwrap();
+    }
+    for (path, state) in [
+        (record.clone(), "done"),
+        (format!("{NEW_HIRES}/{own}"), "late"),
+    ] {
+        let (_, body) = f.get(&path, &f.priya).await;
+        assert_eq!(step(&body, "device")["state"], state, "{body}");
+    }
 
     // Someone who is not a new hire after all is not found again. It takes a reason, and nobody
     // takes their own checklist off the list.
@@ -1568,6 +1798,36 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
         assert_eq!(system["ownerEligible"], true);
         keys.push(format!("system:{}", system["id"].as_str().unwrap()));
     }
+    // Another deadline counts for who left already, so Activity keeps each change of it.
+    for removal_days in [5, 5, 1] {
+        let (status, body) = f
+            .write(
+                Method::PUT,
+                &format!("{OFFBOARDING}/settings"),
+                &f.priya,
+                "priya",
+                json!({ "removalDays": removal_days }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let changes: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT member_id, program_record ->> 'previousName', program_record ->> 'currentName'
+         FROM access_events
+         WHERE workspace_id = $1 AND kind = 'offboarding_removal_days_changed' ORDER BY id",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        changes,
+        [("1", "5"), ("5", "1")].map(|(from, to)| (
+            "priya".to_owned(),
+            from.to_owned(),
+            to.to_owned()
+        ))
+    );
     let path = format!("{OFFBOARDING}/{departure}/confirmations");
     let completion = |key: &str| json!({ "itemKey": key, "removedOn": today(), "reference": " " });
     // Nothing applies to the leaver, which is no proof of a removal on time.

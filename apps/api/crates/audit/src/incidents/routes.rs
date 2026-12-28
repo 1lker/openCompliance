@@ -29,13 +29,13 @@ use crate::{
 
 use super::{
     clock::notification_deadline,
-    constants::{MAX_SELECTIONS, TEXT_MAX, TITLE_MAX},
+    constants::{MAX_SELECTIONS, PAGE_SIZE, TEXT_MAX, TITLE_MAX},
     exercise::{normalize_schedule, require_closable, schedule_status, withdraw_approval},
     store::{
         Idempotency, ListFilters, Reader, append_system_timeline_entry, check_readable,
         compute_summary, db_now, list_activity, list_follow_ups, list_incidents, load_follow_up,
         load_incident_detail, load_settings, load_timeline_entry, load_timeline_page,
-        next_reference, owner_of, parse_follow_up_status, record_idempotency,
+        next_reference, owner_changed, owner_of, parse_follow_up_status, record_idempotency,
         record_incident_event, replace_links, save_settings, tell_owner,
     },
     types::{
@@ -55,7 +55,7 @@ use super::{
     },
 };
 
-async fn incident_member(
+pub(super) async fn incident_member(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member, Reader), AppError> {
@@ -152,6 +152,47 @@ pub async fn list(
 ) -> Result<Json<IncidentPage>, AppError> {
     let (mut tx, member, reader) = incident_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let now = db_now(&mut tx).await?;
+    let settings = load_settings(&mut tx, &member.workspace_id).await?;
+    let filters = list_filters(&query, PAGE_SIZE)?;
+    let due_soon_hours = settings.breach_due_soon_hours;
+    let summary = compute_summary(&mut tx, &member, reader, now, due_soon_hours).await?;
+    let (mut incidents, total, next_before, has_more) =
+        list_incidents(&mut tx, &member, reader, &filters, now, due_soon_hours).await?;
+    // The schedule reads every closed exercise of the workspace, so it is the operator's alone.
+    let exercise_schedule = if reader == Reader::Operator {
+        schedule_status(
+            &mut tx,
+            &member.workspace_id,
+            &settings.exercise_schedule,
+            now,
+            window.map(|Extension(window)| window),
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, &mut incidents);
+
+    Ok(Json(IncidentPage {
+        access: member,
+        as_of: now,
+        total,
+        next_before,
+        has_more,
+        summary,
+        settings,
+        exercise_schedule,
+        incidents,
+    }))
+}
+
+/// The list's filters, checked.
+pub(super) fn list_filters(
+    query: &ListIncidentsQuery,
+    page_size: usize,
+) -> Result<ListFilters<'_>, AppError> {
     let sort = query.sort.unwrap_or_default();
     let (before, offset) = page_start(query.before.as_deref(), query.page.as_deref())?;
     if before.is_some() && sort != IncidentSort::Newest {
@@ -187,10 +228,11 @@ pub async fn list(
         return Err(invalid());
     }
 
-    let filters = ListFilters {
+    Ok(ListFilters {
         before,
         sort,
         offset,
+        page_size,
         search,
         kinds,
         severities,
@@ -199,54 +241,7 @@ pub async fn list(
         breach_statuses,
         owner,
         engagement_id,
-    };
-
-    let now = db_now(&mut tx).await?;
-    let settings = load_settings(&mut tx, &member.workspace_id).await?;
-    let summary = compute_summary(
-        &mut tx,
-        &member,
-        reader,
-        now,
-        settings.breach_due_soon_hours,
-    )
-    .await?;
-    let (mut incidents, total, next_before, has_more) = list_incidents(
-        &mut tx,
-        &member,
-        reader,
-        &filters,
-        now,
-        settings.breach_due_soon_hours,
-    )
-    .await?;
-    // The schedule reads every closed exercise of the workspace, so it is the operator's alone.
-    let exercise_schedule = if reader == Reader::Operator {
-        schedule_status(
-            &mut tx,
-            &member.workspace_id,
-            &settings.exercise_schedule,
-            now,
-            window.map(|Extension(window)| window),
-        )
-        .await?
-    } else {
-        Vec::new()
-    };
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    people::as_seen_by(member.role, &mut incidents);
-
-    Ok(Json(IncidentPage {
-        access: member,
-        as_of: now,
-        total,
-        next_before,
-        has_more,
-        summary,
-        settings,
-        exercise_schedule,
-        incidents,
-    }))
+    })
 }
 
 #[utoipa::path(
@@ -419,7 +414,7 @@ pub async fn create(
 
     replace_links(
         &mut tx,
-        &member.workspace_id,
+        &member,
         incident_id,
         &scope_ids,
         &control_ids,
@@ -755,7 +750,16 @@ pub async fn update(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    tell_owner(&mut tx, &member, incident_id, Some(&previous_owner)).await?;
+    owner_changed(
+        &mut tx,
+        &member,
+        incident_id,
+        &previous_owner,
+        now,
+        &input.request_id,
+        &digest,
+    )
+    .await?;
 
     if input.kind.involves_personal_data() {
         sqlx::query(
@@ -774,7 +778,7 @@ pub async fn update(
 
     replace_links(
         &mut tx,
-        &member.workspace_id,
+        &member,
         incident_id,
         &scope_ids,
         &control_ids,
@@ -1116,7 +1120,16 @@ pub async fn change_owner(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    tell_owner(&mut tx, &member, incident_id, Some(&previous_owner)).await?;
+    owner_changed(
+        &mut tx,
+        &member,
+        incident_id,
+        &previous_owner,
+        now,
+        &input.request_id,
+        &digest,
+    )
+    .await?;
 
     record_incident_event(
         &mut tx,
@@ -1384,17 +1397,6 @@ pub async fn append_timeline(
     input.correction_of_entry_id = correction_of.map(|v| v.to_string());
     let digest = request_digest("append_timeline", &input)?;
 
-    // Ensure incident exists in this workspace before checking replay / inserting.
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
-
     let target = incident_id.to_string();
     if record_idempotency(
         &mut tx,
@@ -1439,6 +1441,18 @@ pub async fn append_timeline(
             }),
         ));
     }
+
+    // The receipt comes first and the incident second, as in every other change to an incident: two
+    // requests that take them in opposite order wait for each other until PostgreSQL ends one.
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(incident_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
 
     if let Some(target_entry_id) = correction_of {
         sqlx::query_scalar::<_, bool>(

@@ -11,7 +11,11 @@ import { ControlScopeError, requestControlPayload } from "./transport";
 export type EvidenceLink = components["schemas"]["EvidenceLink"];
 export type CheckSummary = components["schemas"]["CheckSummary"];
 export type CheckCursor = components["schemas"]["CheckCursor"];
-export type EvidencePreview = CheckSummary & { digest: string; selfReported?: SelfReportedSource };
+export type EvidencePreview = CheckSummary & {
+  digest: string;
+  selfReported?: SelfReportedSource;
+  source?: ReviewedEvidenceReceipt["evidence"]["source"];
+};
 export type PinnedEvidenceReceipt = ReviewedEvidenceReceipt;
 
 export class PinnedEvidenceIntegrityError extends Error {
@@ -36,6 +40,11 @@ function isOptionalNewerResult(value: unknown): value is components["schemas"]["
     && typeof value.replacesPass === "boolean");
 }
 
+function isOptionalCountedResult(value: unknown): value is components["schemas"]["CountedResult"] | undefined {
+  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt)
+    && isCheckStatus(value.runResult));
+}
+
 function isCheckSummary(value: unknown): value is CheckSummary {
   return isRecord(value) && id(value.id) && typeof value.title === "string"
     && typeof value.repository === "string" && isTimestamp(value.checkedAt)
@@ -48,7 +57,7 @@ function isLink(value: unknown): value is EvidenceLink {
     && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
     && isCheckStatus(value.result) && id(value.linkedByMemberId)
     && isPersonOf(value.linkedBy, value.linkedByMemberId) && isOptionalSelfReported(value.selfReported)
-    && isOptionalNewerResult(value.newerResult);
+    && isOptionalNewerResult(value.newerResult) && isOptionalCountedResult(value.counted);
 }
 
 function evidencePath(controlId: string) {
@@ -100,9 +109,10 @@ export async function listEvidenceChoices(
 export async function previewEvidence(access: WorkspaceAccess, checkId: string, signal: AbortSignal): Promise<EvidencePreview> {
   const review = await loadCheckReview(checkId, signal);
   if (!reviewMatchesAccess(review, access, checkId)) throw new ControlScopeError();
-  const { id, title, repository, checkedAt, status, selfReported } = review.evidence;
+  const { id, title, repository, checkedAt, status, selfReported, source } = review.evidence;
   return {
     id, title, repository, checkedAt, status, digest: review.evidenceRevisionDigest, ...(selfReported ? { selfReported } : {}),
+    ...(source ? { source } : {}),
   };
 }
 

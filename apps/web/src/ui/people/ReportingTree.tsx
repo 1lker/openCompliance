@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
+import { Text } from "@astryxdesign/core/Text";
 import { ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, Maximize, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -154,7 +155,10 @@ export function ReportingTree<T extends Entry>({
       ) : <p>{t("orgChart.start")}</p>}
       {unassigned.length > 0 && (
         <section className="org-unassigned" aria-label={t("orgChart.unassigned")}>
-          <strong>{t("orgChart.unassigned")} ({formatCount(unassigned.length)})</strong>
+          <div>
+            <strong>{t("orgChart.unassigned")}</strong>{" "}
+            <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(unassigned.length)}</Text>
+          </div>
           {unassigned.map(person => branch(person, -1))}
         </section>
       )}

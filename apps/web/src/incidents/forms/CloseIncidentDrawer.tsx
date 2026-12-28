@@ -322,7 +322,7 @@ export function CloseIncidentDrawer({
           status="warning"
           title={exerciseBlocker === "record" ? t("addTheExerciseRecordBeforeClosing") : t("aTargetHasNoMeasuredResult")}
           description={exerciseBlocker === "record"
-            ? t("theExerciseCannotCloseWithoutItsRecord")
+            ? undefined
             : t("enterTheResultOrWhyItWasNotMeasuredBeforeClosing")}
         />
       )}

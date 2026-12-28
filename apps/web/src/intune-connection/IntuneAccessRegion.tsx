@@ -19,7 +19,7 @@ import type { IntuneCredentialSource, IntunePermissionStatus } from "./transport
  */
 export default function IntuneAccessRegion({ permissions, description, clientId, credentialSource }: {
   permissions: readonly IntunePermissionStatus[];
-  description: string;
+  description?: string;
   clientId?: string | null;
   credentialSource?: IntuneCredentialSource | null;
 }) {

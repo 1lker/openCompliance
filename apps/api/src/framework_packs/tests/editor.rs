@@ -151,6 +151,48 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     .await;
     assert_eq!(linked["requirements"][0]["superseded"], true);
 
+    // A chosen level goes on in the next edition while that has requirements of it, and ends otherwise.
+    let mut levelled = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"levels-v1","revision":0,"publish":true,
+        "document":{"framework":"cis-controls","name":"Synthetic safeguards","edition":"v1",
+            "sourceNote":"Workspace exercise","licenceNote":"Internal use",
+            "items":[{"identifier":"1","title":"First","section":false,"controlIds":[],"details":{"level":"IG1,IG2"}},
+                     {"identifier":"2","title":"Second","section":false,"controlIds":[],"details":{"level":"IG2"}}]}
+    });
+    let mut publish = async |edition: &str, first_level: Value| {
+        levelled["requestId"] = json!(format!("levels-{edition}"));
+        levelled["document"]["edition"] = json!(edition);
+        levelled["document"]["items"][0]["details"] = first_level;
+        let (status, saved) = call(&app, EDITOR, Some(&operator), Some(levelled.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        levelled["revision"] = saved["revision"].clone();
+        levelled["baseEdition"] = json!(edition);
+        let path = format!("/api/framework-packs/custom/cis-controls/{edition}/requirements");
+        let (_, read) = call(&app, &path, Some(&operator), None).await;
+        (saved["levelEnded"].clone(), read["levels"].clone())
+    };
+    let (ended, levels) = publish("v1", json!({"level":"IG1,IG2"})).await;
+    assert_eq!(ended, false);
+    // Nothing belongs to the third group, so it is not offered.
+    let offered = levels["options"].as_array().unwrap();
+    assert_eq!(offered.len(), 2, "{levels}");
+    for (level, expected) in [("IG3", StatusCode::BAD_REQUEST), ("IG1", StatusCode::OK)] {
+        let (status, answer) = readiness::put_call(
+            &app,
+            "/api/framework-packs/custom/cis-controls/v1/level",
+            &operator,
+            json!({"level":level}),
+        )
+        .await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    let (ended, levels) = publish("v2", json!({"level":"IG1"})).await;
+    assert_eq!(ended, false);
+    assert_eq!(levels["chosen"]["level"], "IG1");
+    let (ended, levels) = publish("v3", json!({"level":"IG2"})).await;
+    assert_eq!(ended, true);
+    assert_eq!(levels.get("chosen"), None);
+
     let mut scratch = json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"typo","revision":0,"publish":false,
         "document":{"framework":"sampel","name":"Example","edition":"","sourceNote":"","licenceNote":"","items":[]}
@@ -195,12 +237,15 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             "framework_draft_saved",
             "framework_edition_published",
             "framework_edition_published",
+            "framework_edition_published",
+            "framework_edition_published",
+            "framework_edition_published",
             "framework_draft_saved",
             "framework_draft_discarded"
         ]
     );
-    // Moving from one edition to another. The new edition keeps A.1, rewords A.2, gives the words of A.3 to B.1 and
-    // the number A.3 to something else, divides A.6 and drops A.4.
+    // Moving from one edition to another. The new edition keeps A.1 and A.7, rewords A.2, gives the words of A.3 to
+    // B.1 and the number A.3 to something else, divides A.6 and drops A.4.
     let edition = |edition: &str, items: Value| {
         let requirements: Vec<Value> = items
             .as_array()
@@ -228,7 +273,8 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             ["A.3", "Yearly check", "A"],
             ["A.4", "Paper copies", "A"],
             ["A.5", "Unused", "A"],
-            ["A.6", "Backups", "A"]
+            ["A.6", "Backups", "A"],
+            ["A.7", "Shared accounts", "A"]
         ]),
     );
     let later = edition(
@@ -240,6 +286,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             ["A.3", "Alerts", "A"],
             ["A.6", "Backups", "A"],
             ["A.6.1", "Restore test", "A.6"],
+            ["A.7", "Shared accounts", "A"],
             ["B", "Reviews"],
             ["B.1", "Yearly check", "B"]
         ]),
@@ -278,6 +325,36 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     .execute(&pool)
     .await
     .unwrap();
+    // Two requirements that do not apply, and the level the workspace works towards.
+    for identifier in ["A.2", "A.7"] {
+        let (status, decided) = readiness::put_call(
+            &app,
+            &path("2024", &format!("requirements/{identifier}/applicability")),
+            &operator,
+            json!({"applies":false,"reason":"Nobody shares an account."}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{decided}");
+    }
+    // An imported framework names no levels, so A.7 gets one here in both editions.
+    sqlx::query(
+        "UPDATE framework_pack_requirements r SET details = '{\"level\":\"IG1\"}' FROM framework_packs p
+         WHERE (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+           AND p.workspace_id = $1 AND p.framework = 'moving' AND r.identifier = 'A.7'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_level_choices (workspace_id, pack_id, level, accepted, chosen_by_member_id)
+         SELECT workspace_id, id, 'IG1', '{IG1}', 'operator' FROM framework_packs
+         WHERE workspace_id = $1 AND framework = 'moving' AND edition = '2024'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let compare = path("2026", "comparison?from=2024");
     let (status, comparison) = call(&app, &compare, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{comparison}");
@@ -301,6 +378,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             ["changed", "A.2", "A.2", 1],
             ["new", null, "A.3", 0],
             ["new", null, "A.6.1", 0],
+            ["unchanged", "A.7", "A.7", 0],
             ["moved", "A.3", "B.1", 1],
             ["divided", "A", null, 1],
             ["removed", "A.4", null, 1],
@@ -523,11 +601,26 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     );
     let (_, later) = call(&app, &path("2026", "requirements"), Some(&operator), None).await;
     assert_eq!(later["earlierEditions"], json!(["2024"]));
+    // The unchanged requirement still does not apply; the one with new words counts until somebody decides again.
+    assert_eq!(
+        ["A.2", "A.7"].map(|identifier| requirement(&later, identifier)["state"].clone()),
+        ["mapped", "not_applicable"]
+    );
+    let level = sqlx::query_scalar::<_, String>(
+        "SELECT choice.level FROM framework_level_choices choice
+         JOIN framework_packs p ON (p.workspace_id, p.id) = (choice.workspace_id, choice.pack_id)
+         WHERE p.workspace_id = $1 AND p.framework = 'moving' AND p.edition = '2026'",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(level, ["IG1"]);
     // The earlier edition stays as it was judged, and takes no new mapping.
     let (_, kept) = call(&app, &path("2024", "requirements"), Some(&operator), None).await;
     assert_eq!(
         (&kept["superseded"], &kept["counts"]["mapped"]),
-        (&json!(true), &json!(4))
+        (&json!(true), &json!(3))
     );
 
     // A shipped edition that the product no longer ships stays listed, and moves to the one that ships.
@@ -635,7 +728,12 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         .collect();
     assert_eq!(
         json!(named),
-        json!(["iso-iec-27001 2022", "moving 2026", "sample v2"])
+        json!([
+            "cis-controls v3",
+            "iso-iec-27001 2022",
+            "moving 2026",
+            "sample v2"
+        ])
     );
     let recorded = sqlx::query_scalar::<_, Value>(
         "SELECT program_record->'displayName' FROM access_events

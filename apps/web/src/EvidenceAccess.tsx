@@ -152,7 +152,11 @@ function SamlSignIn({ workspace, returnTo, level }: { workspace: string | null; 
     <Region title={t("signIn.workAccount")} level={level}>
       <form onSubmit={submit}>
         <ContentStack>
-          {!workspace && <TextInput label={t("signIn.id")} isRequired status={missingStatus("workspace")} value={workspaceId} onChange={setWorkspaceId} />}
+          {!workspace && (
+            <FormLayout defaultOptionality="required">
+              <TextInput label={t("signIn.id")} isRequired status={missingStatus("workspace")} value={workspaceId} onChange={setWorkspaceId} />
+            </FormLayout>
+          )}
           {status === "failed" && <Notice status="error" title={t("signIn.samlFailed")}
             description={t("signIn.samlRetry")} />}
           <Actions>

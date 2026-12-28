@@ -39,7 +39,7 @@ export function DpiaStatusText({ status, stale = false }: { status: DpiaStatus; 
     case "required":
       return <StatusMark form="attention" label={t(dpiaStatusKeys.required)} />;
     case "not_required":
-      return <StatusMark form="plain" label={t(dpiaStatusKeys.not_required)} />;
+      return <StatusMark form="plain" icon="oc:notApplicable" label={t(dpiaStatusKeys.not_required)} />;
     case "unscreened":
       return <StatusMark form="plain" label={t(dpiaStatusKeys.unscreened)} />;
   }

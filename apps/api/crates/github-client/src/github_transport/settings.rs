@@ -19,8 +19,8 @@ use crate::github_refusal::{
 };
 
 use super::{
-    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, MAX_BODY, PAGE_SIZE,
-    SourceError, decode, next_page,
+    AppCredentials, GitHubTransport, InstallationToken, MAX_BODY, PAGE_SIZE, SourceError, decode,
+    next_page,
 };
 
 /// The installation as GitHub describes it: the account it is installed on and the
@@ -157,7 +157,8 @@ impl GitHubTransport {
 
     /// Every page of a settings listing narrowed by `query` (such as an organization's members
     /// filtered by their two-factor authentication), classifying documented 403 bodies separately
-    /// from real permission refusals.
+    /// from real permission refusals. A list of more than one page is checked with a second look at
+    /// all but its last page (see [`all_listed`]).
     pub async fn read_setting_pages_where(
         &self,
         token: &str,
@@ -168,58 +169,162 @@ impl GitHubTransport {
         let mut records = Vec::new();
         let mut last_page = None;
         let mut page = 0;
+        // The page that ended the list, once the pages before it are read again.
+        let mut ended = None;
         loop {
             page += 1;
-            let request = self
-                .client
-                .get(endpoint.clone())
-                .bearer_auth(token)
-                .query(query)
-                .query(&[("per_page", PAGE_SIZE), ("page", page)]);
-            let response = self
-                .send_request(request, true)
-                .await
-                .map_err(SettingsPageError::Source)?;
-            let rate_limited = Self::is_rate_limited(response.headers());
-            let status = response.status();
-            if status == StatusCode::TOO_MANY_REQUESTS
-                || (status == StatusCode::FORBIDDEN && rate_limited)
-            {
-                self.note_rate_limit(response.headers());
-                return Err(SettingsPageError::Source(SourceError::RateLimited));
-            }
-            match status {
-                StatusCode::OK => {}
-                status if status.is_success() => {
-                    return Err(SettingsPageError::Source(SourceError::InvalidResponse));
-                }
-                StatusCode::UNAUTHORIZED => {
-                    return Err(SettingsPageError::Source(SourceError::Authentication));
-                }
-                StatusCode::FORBIDDEN => {
-                    return match classify_forbidden(response)
-                        .await
-                        .map_err(SettingsPageError::Source)?
-                    {
-                        Some(reason) => Err(SettingsPageError::Forbidden(reason)),
-                        None => Err(SettingsPageError::Source(SourceError::ScopeDenied)),
-                    };
-                }
-                StatusCode::NOT_FOUND => {
-                    return Err(SettingsPageError::Source(SourceError::ScopeDenied));
-                }
-                _ => return Err(SettingsPageError::Source(SourceError::Unavailable)),
-            }
-            let next = next_page(response.headers(), &endpoint, page, &mut last_page);
-            let batch: Vec<Value> = decode(response).await.map_err(SettingsPageError::Source)?;
+            let (headers, batch) = self.setting_page(token, &endpoint, query, page).await?;
+            let next = next_page(&headers, &endpoint, page, &mut last_page);
             let oversized_page = batch.len() > PAGE_SIZE;
-            records.extend(batch);
-            if oversized_page || next.is_err() {
+            let missed = ended.is_some() && !all_listed(&records, &batch);
+            if ended.is_none() {
+                records.extend(batch);
+            }
+            if missed || oversized_page || next.is_err() {
                 return Err(SettingsPageError::Source(SourceError::InvalidResponse));
             }
-            if next == Ok(false) {
+            if next == Ok(false) && ended.is_none() {
+                ended = Some(page);
+                page = 0;
+            }
+            if ended.is_some_and(|ended| page + 1 >= ended) {
                 return Ok(records);
             }
+        }
+    }
+
+    /// One page of a settings listing with the headers that name the next one.
+    async fn setting_page(
+        &self,
+        token: &str,
+        endpoint: &Url,
+        query: &[(&str, &str)],
+        page: usize,
+    ) -> Result<(header::HeaderMap, Vec<Value>), SettingsPageError> {
+        let request = self
+            .client
+            .get(endpoint.clone())
+            .bearer_auth(token)
+            .query(query)
+            .query(&[("per_page", PAGE_SIZE), ("page", page)]);
+        let response = self
+            .send_request(request, true)
+            .await
+            .map_err(SettingsPageError::Source)?;
+        let rate_limited = Self::is_rate_limited(response.headers());
+        let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS
+            || (status == StatusCode::FORBIDDEN && rate_limited)
+        {
+            self.note_rate_limit(response.headers());
+            return Err(SettingsPageError::Source(SourceError::RateLimited));
+        }
+        match status {
+            StatusCode::OK => {}
+            status if status.is_success() => {
+                return Err(SettingsPageError::Source(SourceError::InvalidResponse));
+            }
+            StatusCode::UNAUTHORIZED => {
+                return Err(SettingsPageError::Source(SourceError::Authentication));
+            }
+            StatusCode::FORBIDDEN => {
+                return match classify_forbidden(response)
+                    .await
+                    .map_err(SettingsPageError::Source)?
+                {
+                    Some(reason) => Err(SettingsPageError::Forbidden(reason)),
+                    None => Err(SettingsPageError::Source(SourceError::ScopeDenied)),
+                };
+            }
+            StatusCode::NOT_FOUND => {
+                return Err(SettingsPageError::Source(SourceError::ScopeDenied));
+            }
+            _ => return Err(SettingsPageError::Source(SourceError::Unavailable)),
+        }
+        let headers = response.headers().clone();
+        let batch = decode(response).await.map_err(SettingsPageError::Source)?;
+        Ok((headers, batch))
+    }
+
+    /// The pages of a listing that grows at its top while it is read, up to and including the page
+    /// with a row `last` accepts, or every page when it accepts none. What was read before `deadline`
+    /// or a failure is returned beside the reason the rest is missing. The caller decides whether
+    /// a row that moved to the top meanwhile needs a second look; none is taken here.
+    pub async fn read_growing_pages(
+        &self,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+        last: impl Fn(&Value) -> bool,
+        deadline: tokio::time::Instant,
+    ) -> (Vec<Value>, Option<SettingsPageError>) {
+        let endpoint = self.url(segments);
+        let mut records = Vec::new();
+        for page in 1.. {
+            let read =
+                tokio::time::timeout_at(deadline, self.setting_page(token, &endpoint, query, page))
+                    .await
+                    .unwrap_or(Err(SettingsPageError::Source(SourceError::Unavailable)));
+            let (headers, batch) = match read {
+                Ok(read) => read,
+                Err(error) => return (records, Some(error)),
+            };
+            let oversized = batch.len() > PAGE_SIZE;
+            let ended = batch.iter().any(&last);
+            records.extend(batch);
+            // The number of the last page grows with the listing, so it is not held against the
+            // one an earlier page named.
+            match next_page(&headers, &endpoint, page, &mut None) {
+                _ if oversized => break,
+                Ok(true) if !ended => {}
+                Ok(_) => return (records, None),
+                Err(_) => break,
+            }
+        }
+        (
+            records,
+            Some(SettingsPageError::Source(SourceError::InvalidResponse)),
+        )
+    }
+
+    /// The one alert at `segments`, by its number.
+    /// https://docs.github.com/en/rest/dependabot/alerts#get-a-dependabot-alert
+    pub async fn read_alert(&self, token: &str, segments: &[&str]) -> Result<Value, Unlisted> {
+        let request = self.client.get(self.url(segments)).bearer_auth(token);
+        let response = self
+            .send_request(request, true)
+            .await
+            .map_err(Unlisted::Failed)?;
+        let response = self.alert_response(response).await?;
+        decode(response).await.map_err(Unlisted::Failed)
+    }
+
+    /// `response` when GitHub answered 200, or why it holds no alerts.
+    async fn alert_response(&self, response: Response) -> Result<Response, Unlisted> {
+        let rate_limited = Self::is_rate_limited(response.headers());
+        let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS
+            || (status == StatusCode::FORBIDDEN && rate_limited)
+        {
+            self.note_rate_limit(response.headers());
+            return Err(Unlisted::Failed(SourceError::RateLimited));
+        }
+        match status {
+            StatusCode::OK => Ok(response),
+            status if status.is_success() => Err(Unlisted::Failed(SourceError::InvalidResponse)),
+            StatusCode::UNAUTHORIZED => Err(Unlisted::Failed(SourceError::Authentication)),
+            StatusCode::FORBIDDEN => Err(
+                match classify_forbidden(response)
+                    .await
+                    .map_err(Unlisted::Failed)?
+                {
+                    Some(reason) => Unlisted::Forbidden(reason),
+                    None => Unlisted::Failed(SourceError::ScopeDenied),
+                },
+            ),
+            StatusCode::NOT_FOUND => Err(Unlisted::NotFound),
+            StatusCode::GONE => Err(Unlisted::Gone),
+            _ => Err(Unlisted::Failed(SourceError::Unavailable)),
         }
     }
 
@@ -251,52 +356,48 @@ impl GitHubTransport {
         }
         let mut records = Vec::new();
         let mut seen = BTreeSet::from([url.to_string()]);
+        let mut pages = vec![url.clone()];
+        // The pages still to be read again, once the list has ended.
+        let mut again: Option<std::vec::IntoIter<Url>> = None;
         loop {
             let request = self.client.get(url.clone()).bearer_auth(token);
             let response = self
                 .send_request(request, true)
                 .await
                 .map_err(Unlisted::Failed)?;
-            let rate_limited = Self::is_rate_limited(response.headers());
-            let status = response.status();
-            if status == StatusCode::TOO_MANY_REQUESTS
-                || (status == StatusCode::FORBIDDEN && rate_limited)
-            {
-                self.note_rate_limit(response.headers());
-                return Err(Unlisted::Failed(SourceError::RateLimited));
-            }
-            match status {
-                StatusCode::OK => {}
-                status if status.is_success() => return Err(invalid),
-                StatusCode::UNAUTHORIZED => {
-                    return Err(Unlisted::Failed(SourceError::Authentication));
-                }
-                StatusCode::FORBIDDEN => {
-                    return match classify_forbidden(response)
-                        .await
-                        .map_err(Unlisted::Failed)?
-                    {
-                        Some(reason) => Err(Unlisted::Forbidden(reason)),
-                        None => Err(Unlisted::Failed(SourceError::ScopeDenied)),
-                    };
-                }
-                StatusCode::NOT_FOUND => return Err(Unlisted::NotFound),
-                StatusCode::GONE => return Err(Unlisted::Gone),
-                _ => return Err(Unlisted::Failed(SourceError::Unavailable)),
-            }
+            let response = self.alert_response(response).await?;
             let linked = next_link(response.headers(), &url, paging);
             let batch: Vec<Value> = decode(response).await.map_err(Unlisted::Failed)?;
             if batch.len() > PAGE_SIZE {
                 return Err(invalid);
             }
-            records.extend(batch);
-            let Some(next) = linked.map_err(Unlisted::Failed)? else {
-                return Ok(records);
-            };
-            if !seen.insert(next.to_string()) {
-                return Err(invalid);
+            if again.is_some() {
+                if !all_listed(&records, &batch) {
+                    return Err(invalid);
+                }
+            } else {
+                records.extend(batch);
+                if let Some(next) = linked.map_err(Unlisted::Failed)? {
+                    if !seen.insert(next.to_string()) {
+                        return Err(invalid);
+                    }
+                    pages.push(next.clone());
+                    url = next;
+                    continue;
+                }
+                // A cursor skips nothing when a record leaves the list; a page number does.
+                pages.pop();
+                if url.query_pairs().any(|(key, _)| key == "after") {
+                    pages.clear();
+                }
             }
-            url = next;
+            match again
+                .get_or_insert_with(|| std::mem::take(&mut pages).into_iter())
+                .next()
+            {
+                Some(next) => url = next,
+                None => return Ok(records),
+            }
         }
     }
 
@@ -310,7 +411,7 @@ impl GitHubTransport {
         const QUERY: &str = "query($login: String!) { organization(login: $login) { requiresTwoFactorAuthentication } }";
         let request = self
             .client
-            .post(self.url(&[GRAPHQL_PATH]))
+            .post(self.server.graphql.clone())
             .bearer_auth(token)
             .json(&json!({ "query": QUERY, "variables": { "login": login } }));
         let body: Value = decode(self.send(request, true).await?).await?;
@@ -318,6 +419,20 @@ impl GitHubTransport {
             .pointer("/data/organization/requiresTwoFactorAuthentication")
             .and_then(Value::as_bool))
     }
+}
+
+/// Whether every row of `page`, read a second time, is among `records`. GitHub states no total: a
+/// record that left the list while its pages were read moved one that was not read yet onto an
+/// earlier page, where only this second look finds it.
+fn all_listed(records: &[Value], page: &[Value]) -> bool {
+    // An alert has a number and no ID. Rows with neither, such as the rules of a branch, are
+    // compared whole.
+    let key = |row: &Value| {
+        let id = row.get("id").or_else(|| row.get("number"));
+        id.unwrap_or(row).to_string()
+    };
+    let listed: BTreeSet<String> = records.iter().map(key).collect();
+    page.iter().all(|row| listed.contains(&key(row)))
 }
 
 /// How GitHub names the next page of a listing.
@@ -490,37 +605,6 @@ pub struct CreatedAppOwner {
     pub login: String,
 }
 
-/// Validates that a GitHub App's `html_url` uses the strict `https://github.com` origin and
-/// points to a GitHub App page (`/apps/<slug>`), returning the canonical URL without a trailing
-/// slash.
-pub fn valid_github_app_html_url(raw: &str) -> Option<String> {
-    if raw.contains("..") {
-        return None;
-    }
-    let parsed = Url::parse(raw).ok()?;
-    if parsed.scheme() != "https"
-        || parsed.host_str() != Some("github.com")
-        || parsed.port().is_some()
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.query().is_some()
-        || parsed.fragment().is_some()
-    {
-        return None;
-    }
-    let path = parsed.path().strip_suffix('/').unwrap_or(parsed.path());
-    let slug = path.strip_prefix("/apps/")?;
-    if slug.is_empty()
-        || slug.contains('/')
-        || !slug
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    {
-        return None;
-    }
-    Some(format!("https://github.com/apps/{slug}"))
-}
-
 impl GitHubTransport {
     /// Exchanges the temporary code GitHub returns after an App is registered from a
     /// manifest. The code is valid for one hour and one exchange; the call needs no token.
@@ -530,7 +614,7 @@ impl GitHubTransport {
             .client
             .post(self.url(&["app-manifests", code, "conversions"]));
         let mut created: CreatedApp = decode(self.send(request, false).await?).await?;
-        let Some(html_url) = valid_github_app_html_url(&created.html_url) else {
+        let Some(html_url) = self.server.app_page(&created.html_url) else {
             return Err(SourceError::InvalidResponse);
         };
         if created.pem.is_empty() || created.slug.is_empty() {
@@ -569,7 +653,7 @@ impl GitHubTransport {
         decode(self.send(request, true).await?).await
     }
 
-    /// The App's own page on GitHub (`https://github.com/apps/<slug>`), read as the App, so
+    /// The App's own page on its GitHub (`https://github.com/apps/<slug>`), read as the App, so
     /// the page can link to its install page from any browser.
     /// https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app
     pub async fn app_page(&self, app_id: NonZeroU64, pem: &[u8]) -> Result<String, SourceError> {
@@ -583,7 +667,9 @@ impl GitHubTransport {
             .get(self.url(&["app"]))
             .bearer_auth(credentials.assertion()?);
         let app: App = decode(self.send(request, true).await?).await?;
-        valid_github_app_html_url(&app.html_url).ok_or(SourceError::InvalidResponse)
+        self.server
+            .app_page(&app.html_url)
+            .ok_or(SourceError::InvalidResponse)
     }
 }
 
@@ -591,6 +677,7 @@ impl GitHubTransport {
 mod tests {
 
     use super::*;
+    use crate::github_transport::GitHubServer;
 
     const ENDPOINT: &str =
         "https://api.github.com/repos/northwind/payments-api/secret-scanning/alerts";
@@ -790,13 +877,14 @@ mod tests {
     }
 
     #[test]
-    fn github_app_html_url_requires_strict_https_github_origin() {
+    fn github_app_html_url_requires_the_origin_of_its_github() {
+        let app_page = |raw| GitHubServer::github_com().app_page(raw);
         assert_eq!(
-            valid_github_app_html_url("https://github.com/apps/open-compliance-northwind"),
+            app_page("https://github.com/apps/open-compliance-northwind"),
             Some("https://github.com/apps/open-compliance-northwind".to_owned())
         );
         assert_eq!(
-            valid_github_app_html_url("https://github.com/apps/open_compliance_1/"),
+            app_page("https://github.com/apps/open_compliance_1/"),
             Some("https://github.com/apps/open_compliance_1".to_owned())
         );
         for bad in [
@@ -814,10 +902,50 @@ mod tests {
             "javascript:alert(1)",
             "",
         ] {
+            assert_eq!(app_page(bad), None, "expected {bad:?} to be rejected");
+        }
+        let own = GitHubServer::parse("https://github.example.com").unwrap();
+        let page = "https://github.example.com/github-apps/open-compliance";
+        assert_eq!(own.app_page(page), Some(page.to_owned()));
+        assert_eq!(
+            own.app_page("https://github.com/apps/open-compliance"),
+            None
+        );
+        for elsewhere in [
+            "http://github.example.com",
+            "https://user@github.example.com",
+            "https://github.example.com/api/v3",
+            "https://api.github.com",
+            "https://github.com.",
+            "https://ghe.com",
+            "https://api.northwind.ghe.com",
+            "https://127.0.0.1",
+            "https://169.254.169.254",
+            "https://[::1]",
+        ] {
+            assert_eq!(GitHubServer::parse(elsewhere), None, "{elsewhere}");
+        }
+        for (address, api, graphql) in [
+            (
+                "https://github.com/",
+                "https://api.github.com/",
+                "https://api.github.com/graphql",
+            ),
+            (
+                "https://northwind.ghe.com",
+                "https://api.northwind.ghe.com/",
+                "https://api.northwind.ghe.com/graphql",
+            ),
+            (
+                "https://github.example.com:8443",
+                "https://github.example.com:8443/api/v3/",
+                "https://github.example.com:8443/api/graphql",
+            ),
+        ] {
+            let server = GitHubServer::parse(address).unwrap();
             assert_eq!(
-                valid_github_app_html_url(bad),
-                None,
-                "expected {bad:?} to be rejected"
+                (server.api.as_str(), server.graphql.as_str()),
+                (api, graphql)
             );
         }
     }

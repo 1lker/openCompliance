@@ -386,6 +386,36 @@ pub(super) async fn report(
     .unwrap();
 }
 
+/// A remediation task of the finding whose fix is verified now.
+pub(super) async fn verified_fix(pool: &PgPool, workspace: &str, finding_id: &str) {
+    sqlx::query(
+        "WITH document AS (
+             INSERT INTO evidence_documents
+                 (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+             VALUES ($1,'Fix proof','internal','priya-shah','priya-shah','fix-'||$2) RETURNING id
+         ), version AS (
+             INSERT INTO evidence_document_versions
+                 (workspace_id,document_id,version,content_digest,size_bytes,content_type,file_name,
+                  uploaded_by_member_id,request_id)
+             SELECT $1,id,1,repeat('c',64),12,'application/pdf','fix.pdf','priya-shah','fix-'||$2
+             FROM document RETURNING document_id
+         )
+         INSERT INTO remediation_tasks
+             (workspace_id,source_kind,source_id,owner_member_id,opened_by,assigned_by,severity,
+              default_due_on,due_on,fix_document_id,fix_document_version,fixed_by,fixed_at,
+              verified_by,verified_at)
+         SELECT $1,'external_finding',$2,'priya-shah','priya-shah','priya-shah','high',
+                CURRENT_DATE,CURRENT_DATE,document_id,1,'priya-shah',statement_timestamp(),
+                'priya-shah',statement_timestamp()
+         FROM version",
+    )
+    .bind(workspace)
+    .bind(finding_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// A published policy revision assigned to a participant. Returns the assignment ID.
 pub(super) async fn acknowledgement(
     pool: &PgPool,

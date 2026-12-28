@@ -15,8 +15,12 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_core::workspace_logo::{self, StoredLogo};
+use open_compliance_core::{
+    file_turns,
+    workspace_logo::{self, StoredLogo},
+};
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 
 pub use direction::isolated;
@@ -31,8 +35,12 @@ pub(crate) use render::{
 pub(super) use render::{Document, render};
 
 use super::{
-    PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,
-    require_policy, revision, revision_number, second_text::whole, summary,
+    PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT,
+    comparison::state_label,
+    pictures::{self, FILE_PICTURES_BYTES_MAX, Pictures},
+    require_policy, revision, revision_number,
+    second_text::whole,
+    summary,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, control_register::positive_id, errors,
@@ -132,8 +140,13 @@ fn approved(saved: &PolicyRevision) -> bool {
         .is_some_and(|review| review.decision == PolicyReviewDecision::Approved)
 }
 
-/// The revision as printed: its owner, author, approval record and dates before its text.
-pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Document {
+/// The revision as printed: its owner, author, approval record and dates before its text, which
+/// shows its `pictures`.
+pub(super) fn revision_document(
+    owner: &PersonRef,
+    saved: &PolicyRevision,
+    pictures: Pictures,
+) -> Document {
     let mut facts = vec![
         ("Revision", saved.revision.to_string()),
         ("State", state_label(saved.state).to_owned()),
@@ -182,29 +195,64 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
         title,
         facts,
         content,
+        pictures,
+        link_addresses: true,
     }
 }
 
-/// Writes the documents as one PDF away from the request threads and sends it as an attachment.
+/// The pictures of a revision's texts.
+pub(super) async fn revision_pictures(
+    connection: &mut PgConnection,
+    workspace: &str,
+    saved: &PolicyRevision,
+) -> Result<Pictures, AppError> {
+    let second = saved.second_text.as_ref().map(|text| text.content.as_str());
+    pictures::load(
+        connection,
+        workspace,
+        [saved.content.as_str()].into_iter().chain(second),
+    )
+    .await
+}
+
+/// Writes the documents as one PDF away from the request threads and sends it as an attachment. The
+/// writing holds `turn` until it ends.
 pub(super) async fn respond(
     title: String,
     documents: Vec<Document>,
     file_name: &str,
     logo: Option<StoredLogo>,
     query: &PdfQuery,
+    turn: impl Send + 'static,
 ) -> Result<Response, AppError> {
+    let bytes = written_in_turn(title, documents, logo, query, turn).await?;
+    Ok(attachment(file_name, bytes))
+}
+
+/// The PDF's bytes. The writing itself holds `turn` until it ends, also when the reader has left by
+/// then.
+async fn written_in_turn(
+    title: String,
+    documents: Vec<Document>,
+    logo: Option<StoredLogo>,
+    query: &PdfQuery,
+    turn: impl Send + 'static,
+) -> Result<Vec<u8>, AppError> {
     // The logo is decoded here too: the caller's transaction has ended.
-    let bytes = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let logo = logo.and_then(StoredLogo::decode);
         render::render(&title, &documents, logo.as_ref())
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
-    .accepted(query.allow_missing_characters)?;
-    Ok(open_compliance_core::attachment::response(
-        PDF, file_name, bytes,
-    ))
+    .accepted(query.allow_missing_characters)
+}
+
+/// `bytes` as a PDF attachment.
+pub fn attachment(file_name: &str, bytes: impl Into<axum::body::Body>) -> Response {
+    open_compliance_core::attachment::response(PDF, file_name, bytes)
 }
 
 /// A report of another feature, laid out as a policy is: its title, facts and Markdown text.
@@ -217,8 +265,8 @@ pub struct Report {
 }
 
 /// The bytes of `report` as a PDF, written away from the request threads. A character no bundled
-/// face carries prints as U+FFFD.
-pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
+/// face carries prints as U+FFFD. The writing holds `turn` until it ends.
+pub async fn report_bytes(report: Report, turn: impl Send + 'static) -> Result<Vec<u8>, AppError> {
     let Report {
         title,
         facts,
@@ -226,11 +274,14 @@ pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
         footer,
     } = report;
     tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let document = Document {
             title: title.clone(),
             facts,
             content,
+            pictures: Pictures::default(),
             footer,
+            link_addresses: true,
         };
         render::render(&title, &[document], None)
     })
@@ -241,12 +292,14 @@ pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
 }
 
 /// Sends `report` as a PDF attachment named `file_name`, with the workspace's logo when it has one.
-/// A report with characters the PDF cannot show is refused unless `allow_missing_characters`.
+/// A report with characters the PDF cannot show is refused unless `allow_missing_characters`. The
+/// writing holds `turn` until it ends.
 pub async fn report_response(
     report: Report,
     file_name: &str,
     logo: Option<StoredLogo>,
     allow_missing_characters: bool,
+    turn: impl Send + 'static,
 ) -> Result<Response, AppError> {
     let Report {
         title,
@@ -258,12 +311,43 @@ pub async fn report_response(
         title: title.clone(),
         facts,
         content,
+        pictures: Pictures::default(),
         footer,
+        link_addresses: true,
     };
     let query = PdfQuery {
         allow_missing_characters,
     };
-    respond(title, vec![document], file_name, logo, &query).await
+    respond(title, vec![document], file_name, logo, &query, turn).await
+}
+
+/// The bytes of `report` as a PDF for a reader outside the workspace: the `pictures` its text names
+/// are in it, links print their text only, and a character the PDF cannot show prints as a
+/// mark. The writing holds `turn` until it ends.
+pub async fn public_report_bytes(
+    report: Report,
+    pictures: Pictures,
+    logo: Option<StoredLogo>,
+    turn: impl Send + 'static,
+) -> Result<Vec<u8>, AppError> {
+    let Report {
+        title,
+        facts,
+        content,
+        footer,
+    } = report;
+    let document = Document {
+        title: title.clone(),
+        facts,
+        content,
+        pictures,
+        footer,
+        link_addresses: false,
+    };
+    let query = PdfQuery {
+        allow_missing_characters: true,
+    };
+    written_in_turn(title, vec![document], logo, &query, turn).await
 }
 
 #[utoipa::path(
@@ -276,7 +360,8 @@ pub async fn report_response(
         (status=404,description="Policy or revision unavailable in this scope",body=ApiError),
         (status=409,description="Revision not approved",body=ApiError),
         (status=422,description="The PDF cannot show some characters of the text",body=MissingCharacters),
-        (status=500,description="Revision could not be read or written as PDF",body=ApiError)
+        (status=500,description="Revision could not be read or written as PDF",body=ApiError),
+        (status=503,description="Other documents are being written (`server_busy`); try again shortly",body=ApiError)
     )
 )]
 pub async fn revision_pdf(
@@ -285,6 +370,7 @@ pub async fn revision_pdf(
     query: Result<Query<PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| super::invalid())?;
     let id = positive_id(&id)?;
@@ -292,6 +378,7 @@ pub async fn revision_pdf(
     require_policy(&mut tx, &member, id, false).await?;
     let saved = revision(&mut tx, &member, id, number).await?;
     let policy = summary(&mut tx, &member, id).await?;
+    let pictures = revision_pictures(&mut tx, &member.workspace_id, &saved).await?;
     let logo = workspace_logo::load(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
@@ -299,13 +386,14 @@ pub async fn revision_pdf(
     if !approved(&saved) {
         return Err(errors::conflict(ErrorCode::RevisionNotApproved));
     }
-    let document = revision_document(&policy.owner, &saved);
+    let document = revision_document(&policy.owner, &saved, pictures);
     respond(
         saved.title,
         vec![document],
         &format!("policy-{id}-revision-{number}.pdf"),
         logo,
         &query,
+        turn,
     )
     .await
 }
@@ -315,9 +403,10 @@ pub async fn revision_pdf(
     responses(
         (status=200,description="One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",content_type="application/pdf",body=Vec<u8>),
         (status=401,description="Sign-in required",body=ApiError),
-        (status=409,description="No policy has a revision in force",body=ApiError),
-        (status=422,description="The PDF cannot show some characters of the texts",body=MissingCharacters),
-        (status=500,description="Policies could not be read or written as PDF",body=ApiError)
+        (status=409,description="No policy has a revision in force, or another download of the member is being prepared (`download_in_progress`)",body=ApiError),
+        (status=422,description="The PDF cannot show some characters of the texts, or the policies hold more than 32 MiB of pictures (`export_too_large`, without `characters`)",body=MissingCharacters),
+        (status=500,description="Policies could not be read or written as PDF",body=ApiError),
+        (status=503,description="Other downloads are being put together (`server_busy`); try again shortly",body=ApiError)
     )
 )]
 pub async fn in_force_pdf(
@@ -325,6 +414,7 @@ pub async fn in_force_pdf(
     query: Result<Query<PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::large_download(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| super::invalid())?;
     let policies: Vec<PolicySummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -335,6 +425,7 @@ pub async fn in_force_pdf(
     .await
     .map_err(errors::database_unavailable)?;
     let mut documents = Vec::with_capacity(policies.len());
+    let mut picture_bytes = 0;
     for policy in &policies {
         let Some(number) = policy.in_force_revision else {
             continue;
@@ -344,10 +435,15 @@ pub async fn in_force_pdf(
             .parse::<i64>()
             .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
         let saved = revision(&mut tx, &member, id, number).await?;
+        let pictures = revision_pictures(&mut tx, &member.workspace_id, &saved).await?;
+        picture_bytes += pictures.size();
+        if picture_bytes > FILE_PICTURES_BYTES_MAX {
+            return Err(errors::unprocessable(ErrorCode::ExportTooLarge));
+        }
         documents.push((
             saved.title.to_lowercase(),
             id,
-            revision_document(&policy.owner, &saved),
+            revision_document(&policy.owner, &saved, pictures),
         ));
     }
     let logo = workspace_logo::load(&mut tx, &member.workspace_id)
@@ -359,15 +455,17 @@ pub async fn in_force_pdf(
     }
     documents.sort_by(|left, right| (&left.0, left.1).cmp(&(&right.0, right.1)));
     let today = Utc::now().date_naive();
-    respond(
+    let documents = documents
+        .into_iter()
+        .map(|(_, _, document)| document)
+        .collect();
+    let bytes = written_in_turn(
         "Policies in force".to_owned(),
-        documents
-            .into_iter()
-            .map(|(_, _, document)| document)
-            .collect(),
-        &format!("policies-in-force-{today}.pdf"),
+        documents,
         logo,
         &query,
+        turn,
     )
-    .await
+    .await?;
+    Ok(attachment(&format!("policies-in-force-{today}.pdf"), bytes))
 }

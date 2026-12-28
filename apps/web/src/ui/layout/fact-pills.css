@@ -1,0 +1,181 @@
+/* A record's facts under its title, on a phone and wherever they have no room beside the content (`FactPills`). */
+.oc-fact-pills {
+  --oc-fact-pill-size: var(--spacing-8);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.oc-fact-pills-row,
+.oc-lead-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-1-5);
+  min-inline-size: 0;
+}
+/* The control after the pills wraps with them, as one more pill of the same line. */
+.oc-lead-facts {
+  display: contents;
+}
+.oc-fact-pills :is(dl, dt, dd) {
+  margin: 0;
+}
+.oc-fact-pills :is(dt, dd) {
+  min-inline-size: 0;
+  font-size: var(--text-body-size, 0.875rem);
+  line-height: var(--spacing-6);
+  overflow-wrap: anywhere;
+}
+.oc-fact-pills dt {
+  color: var(--color-text-secondary);
+}
+.oc-lead-facts > div,
+.oc-fact-pills-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--spacing-1-5);
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--oc-fact-pill-size);
+  padding: var(--spacing-1) var(--spacing-3);
+  /* Half of one line's height: a value that takes more lines keeps the same corner. */
+  border-radius: calc(var(--oc-fact-pill-size) / 2);
+  background: var(--oc-surface-soft);
+}
+/* The state names itself, and so does a person who owns the record. An owner nobody has taken keeps the word. */
+.oc-lead-facts > div:is([data-fact="status"], [data-fact="owner"]:has(.oc-person-text)) > dt {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.oc-lead-facts > div:has(> dd:empty) {
+  display: none;
+}
+/* A state that draws its own chip is its own pill. */
+.oc-lead-facts > [data-fact="status"]:has(.oc-status-badge) {
+  align-items: center;
+  padding-inline: 0;
+  background: none;
+}
+/* A menu, a link or a person picker in a pill adds no edge or height to it; its touch target reaches past it. */
+.oc-lead-facts .astryx-button,
+.oc-lead-facts .oc-owner-field {
+  position: relative;
+  block-size: auto;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: var(--font-weight-normal);
+}
+/* The pull that starts a link's label on the content line answers the button padding that a pill takes away. */
+.oc-lead-facts .oc-action-flush {
+  margin-inline-start: 0;
+}
+.oc-lead-facts :is(button, a[href]) {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.oc-lead-facts .oc-owner-field > button {
+  padding: 0;
+}
+.oc-lead-facts .oc-owner-field .oc-person {
+  padding-block: calc(var(--spacing-0-5) / 2);
+}
+.oc-fact-pills-more {
+  position: relative;
+  align-items: center;
+  gap: var(--spacing-1);
+  border: 0;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-body-size, 0.875rem);
+  line-height: var(--spacing-6);
+  cursor: pointer;
+}
+.oc-fact-pills-more[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+@media (hover: hover) {
+  .oc-fact-pills-more:hover,
+  .oc-lead-facts > div:has(button:hover) {
+    background: var(--oc-surface-soft-hover, var(--color-overlay-hover));
+  }
+}
+@media (pointer: coarse), (width < 40rem) {
+  .oc-fact-pills-more::after,
+  .oc-lead-facts :is(button, a[href])::after {
+    content: "";
+    position: absolute;
+    inset-inline: calc(-1 * var(--spacing-1));
+    /* Past the pill's own padding, to halfway between two rows: the areas of two rows meet and never overlap. */
+    inset-block: calc(-1 * var(--spacing-2));
+  }
+  .oc-fact-pills-more::after {
+    inset-block: calc(-1 * var(--spacing-1));
+  }
+  /* An arrow alone is narrow: it takes a finger's width, on the height of the pill's one line. */
+  .oc-lead-facts .oc-inline-row > .astryx-button[aria-label] {
+    min-inline-size: var(--spacing-11);
+    block-size: var(--spacing-6);
+    min-block-size: 0;
+  }
+}
+/* On a phone the main action takes the width its menu and Copy link leave. */
+.oc-pill-actions {
+  flex-wrap: wrap;
+  margin-block-start: var(--spacing-1);
+}
+.oc-pill-actions > .oc-header-line-item {
+  flex: 1 1 min-content;
+}
+.oc-pill-actions > .oc-header-line-item > .astryx-button {
+  inline-size: 100%;
+}
+/* A second line of a value reads on beside the first while there is room. */
+.oc-lead-facts dd > :is(.astryx-stack, .oc-fact-lines):not(.oc-person) {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0 var(--spacing-2);
+}
+.oc-lead-facts .oc-fact-lines > span + span {
+  font-size: inherit;
+  line-height: inherit;
+}
+.oc-lead-facts .oc-person {
+  flex-wrap: nowrap;
+  align-items: start;
+  min-inline-size: 0;
+}
+/* A long name wraps in the opened part; it is never cut. */
+.oc-fact-pills .oc-person-text,
+.oc-fact-pills .oc-person-name {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.oc-fact-pills-rest {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  gap: var(--spacing-2) var(--spacing-5);
+}
+.oc-fact-pills-rest[hidden] {
+  display: none;
+}
+.oc-fact-pills-rest > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+}

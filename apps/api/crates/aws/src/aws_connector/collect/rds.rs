@@ -11,6 +11,11 @@ use std::collections::HashMap;
 
 use tokio::time::Instant;
 
+use open_compliance_posture::database::{
+    Backups, backups, encrypted_at_rest, encrypted_by_cluster,
+};
+pub(crate) use open_compliance_posture::database::{DOCUMENTDB, NEPTUNE};
+
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
 use crate::{
     aws_connector::{
@@ -30,18 +35,6 @@ const CLUSTER_SNAPSHOTS_CALL: &str = "RDS DescribeDBClusterSnapshots";
 /// The restore attribute value that lets every AWS account copy or restore a manual snapshot.
 /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBSnapshotAttributes.html
 const EVERY_ACCOUNT: &str = "all";
-/// The engine of Amazon DocumentDB clusters and their snapshots, as the engine filter takes
-/// it and as the RDS API reports it.
-/// https://docs.aws.amazon.com/documentdb/latest/developerguide/API_DescribeDBClusters.html
-pub(crate) const DOCUMENTDB: &str = "docdb";
-/// The engine of Amazon Neptune clusters and their snapshots.
-/// https://docs.aws.amazon.com/neptune/latest/apiref/API_DescribeDBClusters.html
-pub(crate) const NEPTUNE: &str = "neptune";
-/// The start of every Amazon Aurora engine the RDS API reports: aurora-mysql, aurora-postgresql
-/// and the first aurora.
-/// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html
-const AURORA: &str = "aurora";
-
 /// DB instances and DB clusters as the asset inventory names them.
 const INSTANCES: &str = "RDS";
 const CLUSTERS: &str = "RDS cluster";
@@ -128,10 +121,23 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
             .collect();
         let tested_instances = instances.clone().map(|mut listed| {
             listed.retain(|instance| {
-                !instance
+                let Some(cluster) = instance
                     .cluster
                     .as_ref()
-                    .is_some_and(|cluster| skipped.contains(cluster))
+                    .filter(|cluster| skipped.contains(cluster))
+                else {
+                    return true;
+                };
+                let name = instance_name(instance);
+                for name in [name_in_cluster(&name, cluster), name] {
+                    left_out.belongs(
+                        &[rules::RDS_ENCRYPTED, rules::RDS_BACKUPS],
+                        (CLUSTERS, region),
+                        cluster,
+                        &format!("rds/{region}/{name}"),
+                    );
+                }
+                false
             });
             listed
         });
@@ -295,21 +301,12 @@ fn named(kind: &str, id: &str, engine: Option<&str>) -> String {
     format!("{kind} {id} ({engine})")
 }
 
-/// Whether RDS says a resource is encrypted at rest. `StorageEncryptionType` is read first:
-/// a resource encrypted with an AWS owned key reports `StorageEncrypted` false and
-/// `StorageEncryptionType` sse-rds, and its data at rest is still encrypted. Without the type,
-/// `StorageEncrypted` (`Encrypted` for a DB snapshot) decides. A type RDS does not document,
-/// or neither field, is unknown: the error says why.
-/// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html
+fn instance_name(instance: &DbInstance) -> String {
+    named("DB instance", &instance.id, instance.engine.as_deref())
+}
+
 fn encrypted(state: &AtRest) -> Result<bool, String> {
-    match state.encryption_type.as_deref() {
-        Some("sse-kms" | "sse-rds") => Ok(true),
-        Some("none") => Ok(false),
-        Some(other) => Err(format!("an encryption type RDS does not document: {other}")),
-        None => state
-            .encrypted
-            .ok_or_else(|| "no encryption state".to_owned()),
-    }
+    encrypted_at_rest(state.encryption_type.as_deref(), state.encrypted)
 }
 
 /// Sorts resources by their encryption at rest into the Region's findings: each one not
@@ -336,26 +333,12 @@ fn at_rest(findings: &mut Findings, call: &str, resources: Vec<(String, Result<&
     }
 }
 
-/// Whether AWS makes the DB cluster the owner of the encryption of the DB instances in it.
-/// Aurora says each DB instance of the cluster shares its storage and its KMS key; DocumentDB
-/// says storage encryption is enabled cluster-wide and applied to every instance; Neptune
-/// documents `StorageEncrypted` of a DB instance as not supported because the DB cluster
-/// manages it.
-/// https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Overview.Encryption.html
-/// https://docs.aws.amazon.com/documentdb/latest/developerguide/encryption-at-rest.html
-/// https://docs.aws.amazon.com/neptune/latest/apiref/API_DBInstance.html
-fn cluster_managed(engine: Option<&str>) -> bool {
-    engine.is_some_and(|engine| {
-        engine == DOCUMENTDB || engine == NEPTUNE || engine.starts_with(AURORA)
-    })
-}
-
 /// The DB cluster whose encryption an instance has, when it has one.
 fn cluster_of(instance: &DbInstance) -> Option<&str> {
     instance
         .cluster
         .as_deref()
-        .filter(|cluster| !cluster.is_empty() && cluster_managed(instance.engine.as_deref()))
+        .filter(|cluster| !cluster.is_empty() && encrypted_by_cluster(instance.engine.as_deref()))
 }
 
 /// How the encryption of one DB instance is judged.
@@ -371,12 +354,17 @@ enum Judged<'a> {
     Deferred,
 }
 
+/// What a failure calls an instance that is judged by its DB cluster.
+fn name_in_cluster(instance: &str, cluster: &str) -> String {
+    format!("{instance} of DB cluster {cluster}")
+}
+
 /// Decides how a DB instance is judged. An instance of an Aurora, DocumentDB or Neptune
 /// cluster is judged by its DB cluster's state, read from the cluster listing of the same test,
 /// and its own field is never read in its place. Any other instance, or one with no cluster
 /// identifier, an empty one included, is judged by its own.
 fn judged<'a>(instance: &'a DbInstance, clusters: &'a Read<Vec<DbResource>>) -> Judged<'a> {
-    let name = named("DB instance", &instance.id, instance.engine.as_deref());
+    let name = instance_name(instance);
     let Some(cluster) = cluster_of(instance) else {
         return Judged::Own(name, &instance.at_rest);
     };
@@ -384,7 +372,7 @@ fn judged<'a>(instance: &'a DbInstance, clusters: &'a Read<Vec<DbResource>>) -> 
         return Judged::Deferred;
     };
     match listed.iter().find(|candidate| candidate.id == cluster) {
-        Some(found) => Judged::Cluster(format!("{name} of DB cluster {cluster}"), &found.at_rest),
+        Some(found) => Judged::Cluster(name_in_cluster(&name, cluster), &found.at_rest),
         None => Judged::Unplaced(
             name,
             format!("its DB cluster {cluster} was not among the DB clusters read"),
@@ -490,8 +478,7 @@ pub(crate) fn instances_not_public(reads: &Reads) -> Evaluation {
     for region in &reads.0 {
         let mut findings = Findings::in_region(&region.region);
         let instances = findings.listed(INSTANCES_CALL, &region.instances);
-        let describe =
-            |instance: &DbInstance| named("DB instance", &instance.id, instance.engine.as_deref());
+        let describe = instance_name;
         let public: Vec<String> = instances
             .iter()
             .filter(|instance| instance.publicly_accessible == Some(true))
@@ -597,7 +584,7 @@ pub(crate) fn backups_enabled(reads: &Reads, settings: &Settings) -> Evaluation 
         let mut unplaced = Vec::new();
         let mut databases = Vec::new();
         for instance in &instances {
-            let name = named("DB instance", &instance.id, instance.engine.as_deref());
+            let name = instance_name(instance);
             if let Some(cluster) = instance.cluster.as_deref() {
                 // A cluster listing that failed is already a gap.
                 if region.clusters.is_ok() && !clusters.iter().any(|found| found.id == cluster) {
@@ -627,16 +614,18 @@ pub(crate) fn backups_enabled(reads: &Reads, settings: &Settings) -> Evaluation 
             };
             facts.databases += 1;
             facts.shortest_days = Some(facts.shortest_days.map_or(days, |least| least.min(days)));
-            if days == 0 {
-                findings.fail(&name, format!("Automated backups are off: {name}."));
-            } else if days < least {
-                findings.fail(
+            match backups(days, least) {
+                Backups::Off => {
+                    findings.fail(&name, format!("Automated backups are off: {name}."));
+                }
+                Backups::TooShort => findings.fail(
                     &name,
                     format!(
                         "Automated backups kept for {}, fewer than {least}: {name}.",
                         counted(days as usize, "day")
                     ),
-                );
+                ),
+                Backups::LongEnough => {}
             }
         }
         if !unplaced.is_empty() {

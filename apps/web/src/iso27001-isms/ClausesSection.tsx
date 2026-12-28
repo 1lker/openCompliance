@@ -1,6 +1,5 @@
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { Link } from "@astryxdesign/core/Link";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -8,10 +7,13 @@ import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { isOneOf } from "../shared/decoders";
-import { TightStack, Facts, FoldedRows, InlineFacts, InlineRow, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
+import { Facts, ListRow, RowGoEnd, Rows, TightStack } from "../ui/layout";
+import { AsideSection, AsideSections } from "../ui/layout/AsideSection";
 import { ParentViewLink } from "../ui/layout/ArrivalBackLink";
+import { TextLink } from "../ui/layout/TextLink";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ReadinessText } from "../ui/status/ReadinessText";
+import { StatusMark } from "../ui/status/StatusMark";
 import Objectives, { OBJECTIVES_HEADING_ID } from "./Objectives";
 import { ismsObjectivesQuery } from "./queries";
 import { kinds, registers, type Kind } from "./registerApi";
@@ -33,7 +35,7 @@ const otherRegisters = kinds.filter(kind => !Object.values(REGISTER_CLAUSES).som
 
 const roleMetrics = new Set(["role_operators", "role_reviewers", "role_testers", "role_participants"]);
 
-/** Counts of work that waits on someone: shown under the clause's title while they are not zero, never folded away. */
+/** Counts of work that waits on someone: marked and first among the clause's facts while they are not zero. */
 const ACTION_METRICS = new Set([
   "required_policies_missing",
   "treatment_items_open",
@@ -95,6 +97,24 @@ function clauseLinkHref(clause: string, link: ClauseRegisterLink): string {
 /** The cleared register state a view of the tab opens with, so one register's search never follows into the next. */
 function viewRoute(register: string | null) {
   return { section: "clauses" as const, register, page: 0, peek: null, q: null, state: null };
+}
+
+/** What a zero says for the links whose count leaves records out, such as retired ones or a draft. */
+const EMPTY_LINK_WORDS: Record<string, "clauseNoneActive" | "clauseNoneApproved" | "clauseNoSnapshot" | "clauseNoMitigation"> = {
+  "program-scope": "clauseNoneActive",
+  policies: "clauseNoneActive",
+  controls: "clauseNoneActive",
+  "risk-register": "clauseNoneActive",
+  "iso27001-register": "clauseNoneActive",
+  "iso27001-isms:soa": "clauseNoneApproved",
+  "iso27001-isms:risks": "clauseNoSnapshot",
+  "iso27001-isms:traceability": "clauseNoMitigation",
+};
+
+/** A link's count; a zero says in words what was counted, so it never reads as an all-clear or as "nothing exists". */
+function linkCount(link: ClauseRegisterLink | undefined): number | string | undefined {
+  if (link?.count !== 0) return link?.count;
+  return translate(EMPTY_LINK_WORDS[link.view] ?? EMPTY_LINK_WORDS[`${link.view}:${link.section}`] ?? "clauseNoneYet");
 }
 
 function rowId(clause: string, view: string) {
@@ -171,7 +191,7 @@ export default function ClausesSection({
         title={registers[kind].label}
         href={iso27001Href(viewRoute(kind))}
         onActivate={() => open(kind, id)}
-        status={<RowGoEnd count={links.find(link => link.view === "iso27001-register" && link.section === kind)?.count} />}
+        status={<RowGoEnd count={linkCount(links.find(link => link.view === "iso27001-register" && link.section === kind))} />}
       />
     );
   }
@@ -185,7 +205,7 @@ export default function ClausesSection({
           title={t(`link_${link.label}`, { defaultValue: link.label })}
           href={clauseLinkHref(clause.clause, link)}
           onActivate={section ? () => onNavigate({ section }) : undefined}
-          status={<RowGoEnd count={link.count} />}
+          status={<RowGoEnd count={linkCount(link)} />}
         />
       );
     });
@@ -201,7 +221,7 @@ export default function ClausesSection({
           title={t("informationSecurityObjectives62")}
           href={iso27001Href(viewRoute(OBJECTIVES_VIEW))}
           onActivate={() => open(OBJECTIVES_VIEW, id)}
-          status={<RowGoEnd count={objectivesQuery.data?.length} />}
+          status={<RowGoEnd count={objectivesQuery.data?.length === 0 ? t("clauseNoneYet") : objectivesQuery.data?.length} />}
         />,
       );
     }
@@ -209,48 +229,44 @@ export default function ClausesSection({
   }
 
   return (
-    <>
+    <AsideSections>
       {clauses.map((clause) => {
         const title = t("clause", { clause: clause.clause, title: t(`clause${clause.clause}`, { defaultValue: clause.title }) });
         const rows = clauseRows(clause);
         const pending = clauseMetricFacts(clause.metrics.filter(needsAction));
         const facts = clauseMetricFacts(clause.metrics.filter(metric => !needsAction(metric)));
         return (
-          <Region
+          <AsideSection
             key={clause.clause}
             title={title}
-            meta={clause.readinessState ? (
-              <InlineRow as="span">
-                <ReadinessText state={clause.readinessState} size="supporting" />
+            state={clause.readinessState ? (
+              <>
+                <ReadinessText state={clause.readinessState} />
                 {clause.readinessState === "not_met" && (
-                  <Link
+                  <TextLink
                     href={packHref(ISO27001_PACK_KEY, clause.clause)}
-                    type="inherit"
-                    color="inherit"
                     label={t("viewRequirementOfClause", { clause: clause.clause })}
                   >
-                    {t("viewRequirement")}</Link>
+                    {t("viewRequirement")}</TextLink>
                 )}
-              </InlineRow>
+              </>
             ) : undefined}
-            description={pending.length > 0 ? (
-              <InlineFacts items={pending.map(fact => `${fact.label}: ${fact.value}`)} />
+            facts={pending.length + facts.length > 0 ? (
+              <Facts placement="peek" aria-label={t("clauseLiveMetrics", { clause: clause.clause })} items={[
+                ...pending.map(({ label, value }) => ({ label, value: <StatusMark form="attention" label={value} /> })),
+                ...facts,
+              ]} />
             ) : undefined}
           >
-            {facts.length > 0 && (
-              <FoldedRows label={t("liveMetrics")}>
-                <Facts placement="peek" aria-label={t("clauseLiveMetrics", { clause: clause.clause })} items={facts} />
-              </FoldedRows>
-            )}
             {rows.length > 0 && <Rows kind="links" aria-label={t("clauseRecords", { clause: clause.clause })}>{rows}</Rows>}
-          </Region>
+          </AsideSection>
         );
       })}
       {canManageObjectives && otherRegisters.length > 0 && (
-        <Region title={t("annexARegisters")}>
+        <AsideSection title={t("annexARegisters")}>
           <Rows kind="links" aria-label={t("annexARegisters")}>{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
-        </Region>
+        </AsideSection>
       )}
-    </>
+    </AsideSections>
   );
 }

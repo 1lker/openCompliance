@@ -588,7 +588,6 @@ function DpiaRecordDrawer({
             value={draft.measures}
             rows={4}
             isDisabled={busy}
-            labelTooltip={t("processing.mitigationHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, measures: value }));
               clearError("measures");

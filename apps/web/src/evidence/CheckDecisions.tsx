@@ -6,7 +6,7 @@ import { ConfirmationEntry } from "../people-register/ConfirmationEntry";
 import { checkBasisKey, hasUnanswerableGap, readCheckBasis, type Applicability, type CheckBasis } from "../test-catalog/applicability";
 import { LeftOutResources } from "../test-catalog/LeftOutResources";
 import { MarkNotApplicable, TestApplicability } from "../test-catalog/TestApplicability";
-import { DividerRows, PageFailure, Region } from "../ui/layout";
+import { Timeline, PageFailure, Region } from "../ui/layout";
 
 /**
  * The members' decisions a check's result stands on: whether its test applies, which resources were left out of it, and
@@ -27,11 +27,11 @@ export function CheckBasisHistory({ basis, ...deciding }: {
       <LeftOutResources resources={leftOut} access={deciding.access} />
       {peopleList && (
         <Region title={t("applicability.peopleList")}>
-          <DividerRows as="ol">
+          <Timeline aria-label={t("applicability.peopleList")}>
             {[peopleList.confirmation, ...peopleList.others].map((item) => (
               <ConfirmationEntry key={item.id} confirmation={item} title={t("applicability.listConfirmed")} />
             ))}
-          </DividerRows>
+          </Timeline>
         </Region>
       )}
     </>

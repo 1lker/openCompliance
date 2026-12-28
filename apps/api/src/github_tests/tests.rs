@@ -115,6 +115,8 @@ fn facts(
             code_scanning: Some(Ok(Vec::new())),
             secret_scanning: Some(Ok(Vec::new())),
         },
+        unfixed_dependabot: None,
+        archived: false,
         visibility: Some("private".to_owned()),
         has_issues: Some(true),
         security_issues: None,
@@ -267,6 +269,8 @@ struct GitHub {
     outside_collaborators: Vec<(u64, &'static str, &'static str)>,
     /// Whether the listings return every account whatever the filter, as an ignored filter would.
     ignore_filters: bool,
+    /// The member who leaves once the first page of all members was read.
+    leaving_member: Option<u64>,
     /// How many accounts each page of a listing holds.
     accounts_per_page: usize,
     /// The permissions of the newest installation token, which the endpoints that need one
@@ -307,6 +311,8 @@ struct GitHub {
     has_issues: Option<bool>,
     /// Repository issues (`GET /repos/{owner}/{name}/issues`), including any pull requests for filtering tests.
     issues: Vec<Value>,
+    /// The merged pull requests, and GitHub's evaluation of the branch's rules for each push.
+    history: merged_checks::History,
 }
 
 #[derive(Clone)]
@@ -353,6 +359,7 @@ impl Synthetic {
             visibility: "private",
             owners: vec![(1, "priya-shah")],
             has_issues: Some(true),
+            history: merged_checks::green(),
             ..GitHub::default()
         })))
     }
@@ -400,6 +407,10 @@ impl Synthetic {
                 get(dependabot_alerts),
             )
             .route(
+                "/repos/{owner}/{name}/dependabot/alerts/{number}",
+                get(dependabot_alert),
+            )
+            .route(
                 "/repos/{owner}/{name}/code-scanning/alerts",
                 get(code_scanning_alerts),
             )
@@ -417,6 +428,10 @@ impl Synthetic {
             )
             .route("/repos/{owner}/{name}/issues", get(repository_issues))
             .route("/repositories/{id}/issues", get(repository_issues_by_id))
+            .route(
+                "/repos/{owner}/{name}/labels/{label}",
+                get(repository_label),
+            )
             .route("/orgs/{org}", get(organization))
             .route("/orgs/{org}/{listing}", get(organization_accounts))
             .route(
@@ -431,6 +446,16 @@ impl Synthetic {
                 "/orgs/{org}/code-security/configurations/{id}/repositories",
                 get(code_security_repositories),
             )
+            .route("/repos/{owner}/{name}/pulls", get(merged_checks::pulls))
+            .route(
+                "/repos/{owner}/{name}/rulesets/rule-suites",
+                get(merged_checks::suites),
+            )
+            .route(
+                "/repos/{owner}/{name}/rulesets/rule-suites/{id}",
+                get(merged_checks::one_suite),
+            )
+            .route("/repos/{owner}/{name}/commits", get(merged_checks::commits))
             .route("/graphql", post(graphql))
             .route("/app-manifests/{code}/conversions", post(conversion))
             .fallback(|| async { StatusCode::NOT_FOUND })
@@ -699,8 +724,16 @@ async fn dependabot_alerts(
     if let Some(refused) = not_accessible(&source, "vulnerability_alerts") {
         return refused;
     }
-    let (alerts, broken) =
-        source.with(|github| (github.dependabot_open.clone(), github.broken_cursor));
+    let (alerts, broken) = source.with(|github| {
+        // An alert that names no state is open.
+        let mut alerts = github.dependabot_open.clone();
+        alerts.retain(|alert| {
+            state
+                .split(',')
+                .any(|asked| asked == alert["state"].as_str().unwrap_or("open"))
+        });
+        (alerts, github.broken_cursor)
+    });
     let start: usize = after
         .strip_prefix('c')
         .and_then(|start| start.parse().ok())
@@ -722,6 +755,32 @@ async fn dependabot_alerts(
             .insert(header::LINK, link.parse().unwrap());
     }
     response
+}
+
+async fn dependabot_alert(
+    State(source): State<Synthetic>,
+    Path((owner, name, number)): Path<(String, String, u64)>,
+) -> Response {
+    if let Some(response) =
+        source.answer_response(format!("/repos/{owner}/{name}/dependabot/alerts/{number}"))
+    {
+        return response;
+    }
+    if let Some(refused) = not_accessible(&source, "vulnerability_alerts") {
+        return refused;
+    }
+    source
+        .with(|github| {
+            github
+                .dependabot_open
+                .iter()
+                .find(|alert| alert["number"] == number)
+                .cloned()
+        })
+        .map_or_else(
+            || StatusCode::NOT_FOUND.into_response(),
+            |alert| Json(alert).into_response(),
+        )
 }
 
 /// One page of `alerts`, two to a page, with the link to the next page by page number or, with
@@ -935,6 +994,13 @@ async fn organization_accounts(
             "outside_collaborators" => github.outside_collaborators.clone(),
             _ => Vec::new(),
         };
+        if listing == "members"
+            && filter == "all"
+            && page == 1
+            && let Some(leaving) = github.leaving_member.take()
+        {
+            github.members.retain(|member| member.0 != leaving);
+        }
         (accounts, github.ignore_filters, github.accounts_per_page)
     });
     let listed: Vec<Value> = accounts
@@ -1072,6 +1138,16 @@ async fn code_security_repositories(
         &format!("/orgs/{org}/code-security/configurations/{id}/repositories"),
         true,
     )
+}
+
+/// Every label exists, unless its path is refused.
+async fn repository_label(
+    State(source): State<Synthetic>,
+    Path((owner, name, label)): Path<(String, String, String)>,
+) -> Response {
+    source
+        .answer_response(format!("/repos/{owner}/{name}/labels/{label}"))
+        .unwrap_or_else(|| Json(json!({"name": label})).into_response())
 }
 
 async fn repository_issues_by_id(
@@ -1322,7 +1398,7 @@ const ALL: [&str; 6] = [
 ];
 
 /// Every permission the GitHub rules read with, the alert listings' and issues' included.
-const EVERY: [&str; 9] = [
+const EVERY: [&str; 10] = [
     "metadata",
     ADMINISTRATION,
     CONTENTS,
@@ -1332,6 +1408,7 @@ const EVERY: [&str; 9] = [
     rules::VULNERABILITY_ALERTS,
     rules::SECRET_SCANNING_ALERTS,
     rules::ISSUES,
+    rules::PULL_REQUESTS,
 ];
 
 async fn read(
@@ -1479,6 +1556,8 @@ async fn refused_rate_limited_and_unprotected_answers_keep_their_meaning() {
         repository,
         Err(Gap::because(CoverageReason::MissingPermission))
     );
+
+    merged_checks::a_merge_passes_only_with_the_evaluation_github_states_for_it().await;
 }
 
 /// The secret scanning statuses read for a repository that shows `shown` in its own
@@ -1701,6 +1780,16 @@ async fn the_two_factor_listings_read_every_page_of_each_filter_with_a_members_t
         evaluate::two_factor_accounts(&read[0]).gaps,
         vec![Gap::because(CoverageReason::RateLimit)]
     );
+
+    // A member leaves after the first page was read: the third moves onto it, unread.
+    source.with(|github| {
+        github.refused.clear();
+        github.members[1].2 = "enabled";
+        github.leaving_member = Some(1);
+    });
+    let read = read_accounts(&source).await;
+    assert!(read[0].all.is_err());
+    assert_eq!(account_outcomes(&read)[0], InsufficientEvidence);
 }
 
 #[tokio::test]
@@ -2038,7 +2127,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         .map(|item| item["permission"].as_str().unwrap())
         .collect();
     assert!(missing.contains(&ADMINISTRATION), "{report}");
-    // Exercise all thirteen checks through collection, export and offline replay. Metadata
+    // Exercise all fourteen checks through collection, export and offline replay. Metadata
     // shows a public repository, but the operator has not set the approved list yet.
     let org = &report["organization"];
     let repo = repository;
@@ -2064,6 +2153,11 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         (repo, rules::CODE_SCANNING_CRITICAL_HIGH, scanning),
         (repo, rules::SECRET_ALERTS_RESOLVED, secrets),
         (repo, rules::SECURITY_ISSUES_RESOLVED, Some(rules::ISSUES)),
+        (
+            repo,
+            rules::MERGED_WITH_PASSING_CHECKS,
+            Some(ADMINISTRATION),
+        ),
     ] {
         assert_insufficient_receipt(&test, target, rule.id, permission).await;
     }
@@ -2101,10 +2195,46 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
                 .insert(permission.to_owned(), "read".to_owned());
         }
     });
+    // The run before could not read the merges, so the repository still waits for its turn.
+    let mut database = test.pool.acquire().await.unwrap();
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    assert!(turns.await.unwrap().is_empty());
     let (status, report) = test
         .run_now(&test.operator, "operator", &test.workspace)
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    let turns = turns.await.unwrap();
+    let last = &turns[&REPOSITORY.to_string()];
+    assert!(last.rules.is_some() && last.counts);
+    // Connecting again ends every pass, so a run that does not reach the repository may not keep it.
+    sqlx::query(
+        "INSERT INTO connector_settings_removals (workspace_id, provider, restored_at)
+         VALUES ($1, 'github', clock_timestamp())",
+    )
+    .bind(&test.workspace)
+    .execute(&mut *database)
+    .await
+    .unwrap();
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    assert!(!turns.await.unwrap()[&REPOSITORY.to_string()].counts);
+    // GitHub fails while the next run reads: it was the repository's turn, but the run after it goes
+    // back to the reading that was finished.
+    let suites = "/repos/northwind/payments-api/rulesets/rule-suites";
+    source.with(|github| {
+        github
+            .refused
+            .insert(suites.to_owned(), StatusCode::BAD_GATEWAY)
+    });
+    let (status, _) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    let stopped = &turns.await.unwrap()[&REPOSITORY.to_string()];
+    assert!(stopped.read_at > last.read_at && last.read_to.is_some() && !stopped.cut_short);
+    assert_eq!(stopped.read_to, last.read_to);
+    drop(database);
     let outcomes = outcome_by_rule(&report["repositories"][0]);
     assert_eq!(
         outcomes[rules::SECURITY_ISSUES_RESOLVED.id],
@@ -2119,6 +2249,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         "{report}"
     );
     assert_eq!(report["missingPermissions"], json!([]));
+    dependabot_feed::only_a_full_reading_closes(&source, &test).await;
     test.server.abort();
 }
 
@@ -2641,7 +2772,9 @@ async fn github_inventory_health(router: &Router, cookie: &str) -> (String, Valu
 
 mod alerts;
 mod code_security;
+mod dependabot_feed;
 mod linked_people;
+mod merged_checks;
 mod owners;
 mod plan_limits;
 mod security_issues;

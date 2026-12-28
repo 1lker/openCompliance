@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { readQuestionnaire, type QuestionnaireDetail, type SecurityQuestionnaireStatus } from "./transport";
+import { readAnswerImport, readQuestionnaire, type QuestionnaireDetail, type SecurityQuestionnaireStatus } from "./transport";
 
 /** Query keys of security questionnaires and the answer library, all scoped to the signed-in session. */
 export const questionnaireKeys = {
@@ -14,12 +14,23 @@ export const questionnaireKeys = {
   answerSearch: (access: WorkspaceAccess, q: string) => [...questionnaireKeys.answers(access), "list", q] as const,
   /** One page of library answers for the answer drawer's picker; a plain query, so it never shares the paged list's key. */
   answerPick: (access: WorkspaceAccess, q: string) => [...questionnaireKeys.answers(access), "pick", q] as const,
+  answerImport: (access: WorkspaceAccess, id: string) => [...questionnaireKeys.answers(access), "import", id] as const,
 };
 
 export function questionnaireQuery(access: WorkspaceAccess, id: string) {
   return queryOptions({
     queryKey: questionnaireKeys.detail(access, id),
     queryFn: ({ signal }) => readQuestionnaire(access, id, withRequestTimeout(signal)),
+  });
+}
+
+/** An import into the library and what undoing it would do; read anew each time, because every edit of an answer changes that. */
+export function answerImportQuery(access: WorkspaceAccess, id: string) {
+  return queryOptions({
+    queryKey: questionnaireKeys.answerImport(access, id),
+    queryFn: ({ signal }) => readAnswerImport(access, id, withRequestTimeout(signal)),
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 
@@ -39,4 +50,9 @@ export function rememberQuestionnaire(queryClient: QueryClient, access: Workspac
 /** The library changed: every search of it may now list different answers. */
 export function refreshAnswers(queryClient: QueryClient, access: WorkspaceAccess) {
   void queryClient.invalidateQueries({ queryKey: questionnaireKeys.answers(access) });
+}
+
+/** Where answers came from was corrected: open questionnaires that took one show it. */
+export function refreshQuestionnaires(queryClient: QueryClient, access: WorkspaceAccess) {
+  void queryClient.invalidateQueries({ queryKey: [...questionnaireKeys.all(access), "detail"] });
 }

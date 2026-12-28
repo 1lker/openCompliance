@@ -248,7 +248,9 @@ const EXACT_PERMISSION_KEYS: Record<string, string> = {
 const AWS_SERVICES: Record<string, string> = {
   "access-analyzer": "IAM Access Analyzer",
   account: "AWS Account",
+  acm: "Certificate Manager",
   backup: "AWS Backup",
+  cloudfront: "CloudFront",
   cloudtrail: "CloudTrail",
   cloudwatch: "CloudWatch",
   config: "AWS Config",
@@ -351,6 +353,7 @@ const ACRONYMS = new Map<string, string>([
   ["vm", "VM"],
   ["vms", "VMs"],
   ["vpc", "VPC"],
+  ["vpcs", "VPCs"],
   ["waf", "WAF"],
 ]);
 

@@ -3,7 +3,7 @@
 //! Inventory, run collection windows, configure schedule, decide project scope, and record
 //! server-stamped retrospective approvals for emergency merge requests.
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::{fmt, sync::Arc};
 
 use axum::{
@@ -19,7 +19,7 @@ use tokio::time::Instant;
 use utoipa::ToSchema;
 
 use super::{
-    Config,
+    Config, TOKEN_FILE_SETTING,
     client::{
         ConfigError, DEFAULT_BASE_URL, GitLabClient, MAX_TOKEN_EXPIRY_WARNING_DAYS, REQUIRED_SCOPE,
         SourceError,
@@ -43,6 +43,7 @@ use crate::{
     http_defaults::REQUEST_TIMEOUT,
     limits::FOLLOW_UP_TEXT_LIMIT,
     people::PersonRef,
+    validation,
 };
 
 type GitlabConfig = Option<Extension<Arc<Config>>>;
@@ -213,6 +214,7 @@ pub(crate) fn map_source_error(error: SourceError) -> AppError {
         SourceError::PlanUnavailable => errors::conflict(ErrorCode::GitlabPlanUnavailable),
         SourceError::RateLimited => AppError::too_many_requests(ErrorCode::GitlabRateLimited),
         SourceError::PaginationGap
+        | SourceError::BranchNotFound
         | SourceError::Unavailable
         | SourceError::InvalidResponse
         | SourceError::ResponseTooLarge => AppError::bad_gateway(ErrorCode::GitlabUnavailable),
@@ -442,6 +444,9 @@ pub struct RetrospectiveApprovalRequest {
     #[schema(value_type = String, required = true)]
     pub approver_gitlab_username: Option<String>,
     pub reason: String,
+    /// The `https` address of the comment or ticket where the approver gave the approval.
+    #[serde(default)]
+    pub approval_url: Option<String>,
 }
 
 async fn view(
@@ -658,7 +663,7 @@ pub async fn connect(
 
     // Pre-flight check with no transaction held across HTTP: fail fast on active target switch
     // and capture inventory change timestamp to detect mid-flight disconnects.
-    let inv_changed_before = {
+    let (inv_changed_before, saved_before) = {
         let mut conn = state
             .pool
             .acquire()
@@ -696,9 +701,14 @@ pub async fn connect(
                 return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
             }
         }
-        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Gitlab)
+        let changed =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Gitlab)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let saved = saved_settings::saved_at(&mut *conn, Provider::Gitlab, TOKEN_FILE_SETTING)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (changed, saved)
     };
 
     // The token comes from the server's settings, never from the request, and is read after the
@@ -756,6 +766,14 @@ pub async fn connect(
         let _ = tx.rollback().await;
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };
+    // A token can be deleted while nothing is connected, which leaves the inventory as it was.
+    if saved_settings::saved_at(&mut *tx, Provider::Gitlab, TOKEN_FILE_SETTING)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
 
     match store::save_connection(
         &mut tx,
@@ -822,7 +840,7 @@ pub async fn connect(
     path = "/api/connectors/gitlab/disconnect",
     operation_id = "disconnectGitlab",
     responses(
-        (status = 200, description = "GitLab disconnected, sealed token wiped, and collection stopped", body = GitlabConnectionStatus),
+        (status = 200, description = "GitLab disconnected, sealed token and the settings saved in the app wiped, and collection stopped", body = GitlabConnectionStatus),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access required", body = ApiError),
         (status = 404, description = "GitLab is not connected", body = ApiError)
@@ -880,9 +898,19 @@ pub async fn disconnect(
     if !removed {
         return Err(errors::not_found());
     }
-    let configured = configured_for(&config, &member.workspace_id).is_some();
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::Gitlab,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let configured =
+        !forgotten.unconfigured && configured_for(&config, &member.workspace_id).is_some();
     let status = view(&mut tx, member, configured).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(status))
 }
 
@@ -1168,7 +1196,7 @@ pub async fn decide_project(
     request_body = RetrospectiveApprovalRequest,
     responses(
         (status = 200, description = "Server-stamped retrospective approval recorded or replaced for emergency merge request", body = RetrospectiveApprovalReceipt),
-        (status = 400, description = "Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username", body = RetrospectiveApprovalBadRequestResponse),
+        (status = 400, description = "Invalid project ID, merge request IID, reason, link, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username", body = RetrospectiveApprovalBadRequestResponse),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access required", body = ApiError),
         (status = 404, description = "GitLab is not connected", body = ApiError),
@@ -1195,6 +1223,8 @@ pub async fn record_retrospective_approval(
             ErrorCode::InvalidRetrospectiveApproval,
         ));
     }
+
+    let approval_url = validation::approval_link(request.approval_url.as_deref())?;
 
     // 325-48: Provider approver ID is required and must be a well-formed GitLab username.
     let raw_approver = request
@@ -1281,6 +1311,7 @@ pub async fn record_retrospective_approval(
         request.merge_request_iid,
         &canonical_username,
         trimmed_reason,
+        approval_url.as_deref(),
     )
     .await
     .map_err(errors::database_input)?;

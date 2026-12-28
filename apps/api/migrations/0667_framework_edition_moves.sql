@@ -25,7 +25,7 @@ BEGIN
     WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
     EXECUTE format(
-        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind = %L)',
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind = %L) NOT VALID',
         installed, 'framework_edition_moved'
     );
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
@@ -36,7 +36,7 @@ BEGIN
              CASE WHEN kind = %L
                  THEN program_record IS NOT NULL AND jsonb_typeof(program_record) = ''object''
                  ELSE (%s)
-             END)',
+             END) NOT VALID',
         'framework_edition_moved', installed
     );
 END $$;

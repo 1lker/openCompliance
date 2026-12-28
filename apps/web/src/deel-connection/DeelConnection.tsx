@@ -278,7 +278,6 @@ export default function DeelConnection({ access }: {
       connected: t("providers.deel.deelIsConnectedAgain"),
       reconnectFailed: t("providers.deel.deelCouldNotBeReconnectedTryAgain"),
       menu: t("providers.deel.deelConnectionActions"),
-      subtitle: t("providers.deel.scheduledRunsReadDeelAtThisIntervalIn"),
       confirm: t("providers.deel.disconnectDeel"),
       hint: t("providers.deel.noNewRunStartsIncludingScheduledRunsAnd2"),
       runAgain: t("providers.common.runAgain"),
@@ -320,7 +319,6 @@ export default function DeelConnection({ access }: {
         provider="deel"
         setup={{
           access,
-          consequence: t("providers.deel.theDeelPeopleRosterCheckAndDownstreamOffboarding"),
           permissions: (
             <DeelAccessRegion scopes={connection.scopes} configured={false} />
           ),
@@ -330,7 +328,6 @@ export default function DeelConnection({ access }: {
   }
 
   const { running, disconnected, schedule } = connection;
-  const runLabel = connection.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = catalogState !== "forbidden" && testsQuery.isRefetchError;
@@ -386,7 +383,6 @@ export default function DeelConnection({ access }: {
         rosterDescription={t("providers.deel.eachPersonSStatusStartAndCompletionDates")}
         roster={connection.roster}
         latestRun={connection.latestRun}
-        runLabel={runLabel}
         connectionQueryKey={connectionQueryKey}
         joinersAndLeaversQueryKey={joinersAndLeaversQueryKey}
         loadJoinersAndLeavers={loadPeriod}

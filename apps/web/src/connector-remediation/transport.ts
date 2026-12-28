@@ -247,17 +247,20 @@ function decodeTask(value: unknown): RemediationTask {
   };
 }
 
+/** A check's tasks, and whether the check can take a new one now; undefined for a member who opens none. */
+export type CheckTasks = { tasks: RemediationTask[]; takesTask: boolean | undefined };
+
 /**
  * The tasks of a check's subject: the open task first, then closed ones, newest first. A later
  * failing run of the same rule and target shows the same task as the run it was assigned on.
  */
-export async function loadCheckTasks(checkId: string, signal?: AbortSignal): Promise<RemediationTask[]> {
+export async function loadCheckTasks(checkId: string, signal?: AbortSignal): Promise<CheckTasks> {
   return withRequestTimeout(signal, REMEDIATION_LOOKUP_TIMEOUT_MS, undefined, async (fetchSignal) => {
     const body = await json(await fetch(`${tasksPath}?${new URLSearchParams({ checkId })}`, {
       signal: fetchSignal, cache: "no-store",
     }));
     if (!isRecord(body) || !Array.isArray(body.tasks)) throw new ApiError(500);
-    return body.tasks.map(decodeTask);
+    return { tasks: body.tasks.map(decodeTask), takesTask: typeof body.takesTask === "boolean" ? body.takesTask : undefined };
   });
 }
 

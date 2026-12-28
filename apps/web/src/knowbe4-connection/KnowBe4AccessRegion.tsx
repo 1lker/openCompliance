@@ -15,7 +15,7 @@ export default function KnowBe4AccessRegion({
   description,
 }: {
   scopes: readonly Knowbe4Scope[];
-  description: string;
+  description?: string;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();

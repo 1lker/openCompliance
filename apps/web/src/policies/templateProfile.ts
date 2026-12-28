@@ -1,7 +1,9 @@
 import { i18n, type Language } from "../i18n";
 import { ANSWER_LISTS } from "../program-profile/options";
-import type { ProgramAnswers } from "../program-profile/transport";
-import type { PolicyTemplate } from "./templatesTransport";
+import { EMPTY_ANSWERS, type ProgramAnswers } from "../program-profile/transport";
+import { renderTemplateText, valuesInMarkdown } from "./templatePlaceholders";
+import { templateIn, type PolicyTemplate } from "./templatesTransport";
+import { normalizePolicyDraft, type PolicyDraft, type TemplateStart } from "./transport";
 
 /** The words the profile's facts are written with: the language of the policy text, not of the editor's interface. */
 function draftWords(language: Language) {
@@ -34,11 +36,9 @@ function names(keys: readonly string[], labels: Record<string, string>) {
  * What the company profile fills in `template`, whose texts are in `language`. `shipped` is the same template in
  * English, which names the placeholders the profile knows.
  */
-export function profileFill({ template, shipped, language, answers, workspaceName }: {
+export function profileFill({ template, shipped, language, answers = EMPTY_ANSWERS, workspaceName }: {
   template: PolicyTemplate; shipped: PolicyTemplate; language: Language; answers?: ProgramAnswers; workspaceName?: string;
 }) {
-  if (!answers || !Object.values(answers).some((answer) => Array.isArray(answer) ? answer.length : answer)) return;
-
   const { label, headcounts, models, markets, dataKinds } = draftWords(language);
   const tokenIn = (english: string) => template.placeholders[shipped.placeholders.indexOf(english)];
   const values: Record<string, string> = {};
@@ -70,9 +70,23 @@ export function profileFill({ template, shipped, language, answers, workspaceNam
   return { values, fields, content: lines.join("\n"), label };
 }
 
+/**
+ * The draft a template starts without anyone editing it: its text in `language` where it is translated, with the
+ * company's name and profile filled in. Placeholders the profile does not know stay in the text, and the server
+ * refuses to submit the draft until a person has filled them.
+ */
+export function startingDraft({ shipped, language, answers, workspaceName }: {
+  shipped: PolicyTemplate; language: Language; answers?: ProgramAnswers; workspaceName: string;
+}): { draft: PolicyDraft; template: TemplateStart } | undefined {
+  const { template, language: written } = templateIn(shipped, language);
+  const fill = profileFill({ template, shipped, language: written, answers, workspaceName });
+  const render = (text: string, values: Record<string, string>) => renderTemplateText(text, template.placeholders, values).text;
+  const draft = normalizePolicyDraft(render(template.title, fill.values), render(fill.content, valuesInMarkdown(fill.values)));
+  return draft && { draft, template: { id: shipped.id, version: shipped.version, language: written } };
+}
+
 // Restore profile facts locally before review. The provider never receives the profile answers.
 export function retainProfileFields(text: string, fill: ReturnType<typeof profileFill>, values: Record<string, string>) {
-  if (!fill) return text;
   const missing = [];
   for (const { key, value, placeholder } of fill.fields) {
     const current = placeholder ? values[placeholder] : value;

@@ -21,5 +21,7 @@ export const AUDIT_REQUEST_READINESS_FORMS: Record<AuditRequestReadiness, Readin
 
 export function AuditRequestReadinessText({ readiness, size }: { readiness: AuditRequestReadiness; size?: StatusTextSize }) {
   const { label, form } = formOf(AUDIT_REQUEST_READINESS_FORMS, readiness);
-  return <StatusMark form={form} label={label} size={size} />;
+  return readiness === "not_applicable"
+    ? <StatusMark form="plain" icon="oc:notApplicable" label={label} size={size} />
+    : <StatusMark form={form} label={label} size={size} />;
 }

@@ -48,9 +48,6 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ConnectorTestList } from "../connectors/ConnectorResults";
 import { summarizeTargets } from "../connectors/targetResults";
 
-const consequenceText = () => connectorText("providers.googleCloud.googleCloudTestsCannotRunUntilAnAdministrator");
-const scheduleSubtitleText = (isPartLeftOut: boolean) => connectorText(isPartLeftOut
-  ? "providers.googleCloud.leftOut.scheduleHint" : "providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
 
 /** A project's own result of a test; one that no longer counts keeps its day and its check. */
 function projectTest(test: Connection["tests"][number], project: GoogleCloudProject): ConnectorTestRow {
@@ -149,7 +146,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={CREDENTIAL_TITLES[verification.credential]}
-        description={<><Trans ns="evidence-connectors" i18nKey="providers.googleCloud.serverHealth" components={{ part0: <TextLink href={serverHealthHref}>{t("providers.googleCloud.openWorkspaceSettings")}</TextLink> }} /></>}
+        description={<><Trans ns="evidence-connectors" i18nKey="providers.googleCloud.serverHealth" components={{ part0: <TextLink href={serverHealthHref}>{t("providers.googleCloud.openServerHealth")}</TextLink> }} /></>}
       />
     );
   }
@@ -276,7 +273,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     return (
       <ConnectorScreen
         provider="google_cloud"
-        setup={{ access, consequence: consequenceText() }}
+        setup={{ access }}
       />
     );
   }
@@ -362,7 +359,6 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           intervalHours={intervalHours}
           busy={action === "schedule"}
           error={scheduleError}
-          subtitle={scheduleSubtitleText(isPartLeftOut)}
           onSave={(hours) => void changeSchedule({ intervalHours: hours, enabled: true }, true).then((saved) => saved && setEditingSchedule(false))}
           onClose={() => setEditingSchedule(false)}
         />
@@ -414,7 +410,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       {projects.length > 1 && projects.some((project) => project.tests.length > 0) && <ConnectorFindingScope rows={projects.flatMap((project) => project.tests)}>
         <Region
           title={t("providers.googleCloud.projects2")}
-          meta={t("providers.googleCloud.projectsCount", { count: projects.length, amount: connectorCount(projects.length) })}
+          meta={connectorCount(projects.length)}
         >
           <ContentStack>
             {projects.map((project) => (
@@ -436,7 +432,6 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.googleCloud.aReadOnlyServiceAccountReadsEachProject")}
         actions={(
           <Button
             label={t("providers.common.verifyConnection")}

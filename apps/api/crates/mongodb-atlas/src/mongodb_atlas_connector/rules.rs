@@ -4,6 +4,7 @@
 mod access_rules;
 pub(crate) mod catalog;
 mod platform_rules;
+mod untested;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1610,7 +1611,7 @@ fn evaluate_all_with_versions(
         started_at,
         finished_at,
     };
-    vec![
+    let results = vec![
         access_rules::eval_org_mfa_required(&ctx, versions.org_mfa_v1),
         access_rules::eval_org_owners_bounded(&ctx),
         access_rules::eval_leavers_removed(&ctx),
@@ -1636,7 +1637,8 @@ fn evaluate_all_with_versions(
         platform_rules::eval_cluster_hardening_process_args(&ctx),
         platform_rules::eval_cmk_private_networking(&ctx),
         platform_rules::eval_project_ai_and_data_explorer_settings(&ctx),
-    ]
+    ];
+    untested::note(inputs, results)
 }
 
 pub(crate) struct EvalCtx<'a> {

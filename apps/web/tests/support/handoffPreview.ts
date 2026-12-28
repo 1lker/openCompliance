@@ -34,6 +34,7 @@ const EMPTY_SECTIONS: HandoffPreviewSections = {
   riskSnapshots: 0,
   iso27001Soa: 0,
   applicabilityStatement: 0,
+  requirementsNotApplicable: 0,
   githubWindowSample: 0,
   githubRepositories: 0,
   governanceRecords: 0,

@@ -629,7 +629,7 @@ pub(super) fn droplet_backups_enabled(
     let mut failures = super::Failures::default();
 
     for droplet in &inputs.droplets {
-        if !droplet.status.eq_ignore_ascii_case("active") {
+        if !droplet.is_active() {
             continue;
         }
         let is_worker = droplet
@@ -1005,7 +1005,7 @@ pub(super) fn monitoring_alert_policies_active(
     }
 
     for droplet in &inputs.droplets {
-        if !droplet.status.eq_ignore_ascii_case("active") {
+        if !droplet.is_active() {
             continue;
         }
         let id_str = droplet.id.to_string();

@@ -1572,6 +1572,36 @@ async fn a_token_tracks_administration_from_a_custom_role() {
     .execute(&pool)
     .await
     .unwrap();
+    // They connect Slack for members they may manage, never for one with more permissions.
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role, presets) VALUES
+            ($1, 'helper', 'operator', ARRAY['contributor']::member_preset[]),
+            ($1, 'lead', 'operator', ARRAY['administrator']::member_preset[])",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (mapped, refused) in [("lead", true), ("helper", false)] {
+        let connection = json!({"team": "T1", "secret": "synthetic-signing-secret",
+            "users": [{"remote": "U1", "memberId": mapped}]});
+        let answer = send(
+            &app,
+            Method::PUT,
+            "/api/task-sync-settings/slack",
+            Credentials::Session(&cookie),
+            Some(connection),
+        )
+        .await;
+        if refused {
+            assert_eq!(answer.status, StatusCode::CONFLICT);
+            assert_eq!(answer.error(), "member_has_more_rights");
+        } else if answer.status != StatusCode::OK {
+            // The fixture need not have a server encryption secret. This check follows permission.
+            assert_eq!(answer.status, StatusCode::CONFLICT);
+            assert_eq!(answer.error(), "encryption_not_configured");
+        }
+    }
     let (_, value) = create(&app, &cookie, "Operations").await;
     let token = Credentials::Token(&value);
     let response = send(&app, Method::GET, STATUS, token, None).await;
@@ -1762,6 +1792,228 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(sibling.status, StatusCode::BAD_REQUEST);
+    // A refused write names the field to correct and never repeats what was sent.
+    let control = json!({
+        "title": "Access", "objective": "Review access", "scope": "Production",
+        "ownerMemberId": "admin", "applicability": "applicable", "nextReviewOn": "2030-03-01"
+    });
+    let vendor = json!({
+        "name": "Hosting", "service": "Static hosting", "ownerMemberId": "admin",
+        "country": "US", "dataShared": "none", "processingRole": "none"
+    });
+    let risk = json!({
+        "title": "Restore", "riskStatement": "Backups may fail", "ownerMemberId": "admin"
+    });
+    let evidence = json!({
+        "controlId": id, "requestId": "refused", "expectedRevision": 1, "title": "Access review",
+        "evidenceOn": "2026-01-01", "documentReference": "ref-2"
+    });
+    let run = json!({"connector": "github"});
+    let task = json!({
+        "title": "Review", "ownerMemberId": "admin", "dueOn": "2099-01-01", "repeat": "none"
+    });
+    for (scope, valid, key, value, field, problem) in [
+        (
+            "create_evidence",
+            &evidence,
+            "coversFrom",
+            Some(json!("s3cret")),
+            "coversFrom",
+            "invalid",
+        ),
+        (
+            "create_evidence",
+            &evidence,
+            "coversFrom",
+            Some(json!("2026-01-01")),
+            "coversTo",
+            "missing",
+        ),
+        (
+            "create_evidence",
+            &evidence,
+            "title",
+            Some(json!("a".repeat(5000))),
+            "title",
+            "invalid",
+        ),
+        (
+            "create_evidence",
+            &evidence,
+            "documentDigest",
+            Some(json!("s3cret")),
+            "documentDigest",
+            "invalid",
+        ),
+        (
+            "run_connector_check",
+            &run,
+            "connector",
+            Some(json!("s3cret")),
+            "connector",
+            "invalid",
+        ),
+        (
+            "run_connector_check",
+            &run,
+            "connector",
+            Some(json!(7)),
+            "connector",
+            "invalid",
+        ),
+        (
+            "write_controls",
+            &control,
+            "title",
+            None,
+            "title",
+            "missing",
+        ),
+        (
+            "write_controls",
+            &control,
+            "secretField",
+            Some(json!("s3cret")),
+            "secretField",
+            "unknown",
+        ),
+        (
+            "write_controls",
+            &control,
+            "applicability",
+            Some(json!("s3cret")),
+            "applicability",
+            "invalid",
+        ),
+        (
+            "write_controls",
+            &control,
+            "nextReviewOn",
+            Some(json!("s3cret")),
+            "nextReviewOn",
+            "invalid",
+        ),
+        (
+            "write_controls",
+            &control,
+            "evidenceInterval",
+            Some(json!("monthly")),
+            "evidenceInterval",
+            "invalid",
+        ),
+        (
+            "write_risks",
+            &risk,
+            "impactScore",
+            Some(json!(9)),
+            "impactScore",
+            "invalid",
+        ),
+        (
+            "write_risks",
+            &risk,
+            "impact",
+            Some(json!("s3cret")),
+            "impact",
+            "invalid",
+        ),
+        (
+            "write_risks",
+            &risk,
+            "treatment",
+            Some(json!({"strategy": "accept"})),
+            "treatment.rationale",
+            "missing",
+        ),
+        (
+            "write_risks",
+            &risk,
+            "treatment",
+            Some(json!({"strategy": "s3cret", "rationale": "R"})),
+            "treatment.strategy",
+            "invalid",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "website",
+            Some(json!("http://s3cret")),
+            "website",
+            "invalid",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "dataShared",
+            Some(json!("s3cret")),
+            "dataShared",
+            "invalid",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "dpaReference",
+            Some(json!("s3cret")),
+            "dpaSignedOn",
+            "missing",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "risk",
+            Some(json!({"inherent": "s3cret"})),
+            "risk.inherent",
+            "invalid",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "risk",
+            Some(json!({"inherentScores": {"likelihood": 3, "impact": 9}})),
+            "risk.inherentScores.impact",
+            "invalid",
+        ),
+        (
+            "write_tasks",
+            &task,
+            "dueOn",
+            Some(json!("+12030-01-01")),
+            "dueOn",
+            "invalid",
+        ),
+    ] {
+        let at = routes.iter().position(|route| route.0 == scope).unwrap();
+        let mut body = valid.clone();
+        match value {
+            Some(value) => body[key] = value,
+            None => {
+                body.as_object_mut().unwrap().remove(key);
+            }
+        }
+        let refused = send_with_key(
+            &app,
+            Method::POST,
+            routes[at].2,
+            Credentials::Token(&values[at]),
+            Some(body),
+            Some("names-the-field"),
+        )
+        .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{field}");
+        assert_eq!(
+            refused.body,
+            json!({"error": "invalid_request", "field": field, "problem": problem})
+        );
+    }
+    let at = routes
+        .iter()
+        .position(|route| route.0 == "create_evidence")
+        .unwrap();
+    let mut large = evidence.clone();
+    large["title"] = json!("a".repeat(open_compliance_core::limits::BODY_LIMIT_8K));
+    let token = Credentials::Token(&values[at]);
+    let refused = send(&app, Method::POST, routes[at].2, token, Some(large)).await;
+    assert_eq!(refused.status, StatusCode::PAYLOAD_TOO_LARGE);
     // A control's manual evidence reads through the token, and only in its own workspace.
     let evidence_path = format!("/api/v1/records?kind=evidence&controlId={id}");
     let listed = send(&app, Method::GET, &evidence_path, read, None).await;
@@ -1955,6 +2207,23 @@ async fn newer_lists_stay(pool: &PgPool, app: &Router, w: &str, admin: &str, ori
         kept,
         (vec![origin.into()], vec!["governance".into()], "T1".into())
     );
+    // Activity names the area that was switched, and the refused save left none.
+    let page = send(
+        app,
+        Method::GET,
+        "/api/workspace/activity?kind=workspace_areas_changed",
+        Credentials::Session(admin),
+        None,
+    )
+    .await;
+    let changes: Vec<_> = page.body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "workspace_areas_changed")
+        .map(|event| event["areasChange"].clone())
+        .collect();
+    assert_eq!(changes, [json!({"hidden":["governance"],"shown":[]})]);
 }
 
 async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
@@ -2560,6 +2829,19 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                     (
                         Method::POST,
                         format!("/api/trust-center/documents/{request}/withdraw"),
+                        actor.clone(),
+                    ),
+                    (
+                        Method::PUT,
+                        "/api/trust-center/policies/1".to_owned(),
+                        json!({
+                            "workspaceId": w, "memberId": manager,
+                            "revision": 1, "automaticUpdates": true
+                        }),
+                    ),
+                    (
+                        Method::POST,
+                        "/api/trust-center/policies/1/withdraw".to_owned(),
                         actor,
                     ),
                     (
@@ -2854,20 +3136,27 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     let other = sign_in(pool, &app, &access::random_token().unwrap(), "other").await;
     let personal = webhook_token(&app, &other, false).await;
     let foreign = Credentials::Token(&personal);
-    for bad in [
-        json!({"url":"http://127.0.0.1"}),
-        json!({"recordEvents":["unknown"]}),
+    for (bad, answer) in [
+        (
+            json!({"url":"http://127.0.0.1"}),
+            json!({"error":"invalid_endpoint_url"}),
+        ),
+        (
+            json!({"recordEvents":["s3cret"]}),
+            json!({"error":"invalid_request","field":"recordEvents","problem":"invalid"}),
+        ),
+        (
+            json!({"events":["failed_checks", 7]}),
+            json!({"error":"invalid_request","field":"events[1]","problem":"invalid"}),
+        ),
     ] {
         let mut body = webhook_input();
         body.as_object_mut()
             .unwrap()
             .extend(bad.as_object().unwrap().clone());
-        assert_eq!(
-            send(&app, Method::POST, HOOKS, auth, Some(body))
-                .await
-                .status,
-            StatusCode::BAD_REQUEST
-        );
+        let refused = send(&app, Method::POST, HOOKS, auth, Some(body)).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+        assert_eq!(refused.body, answer);
     }
     let slack = send(&app, Method::POST, "/api/notifications/destinations", Credentials::Session(admin),
         Some(json!({"kind":"slack","name":"Alerts","url":"https://hooks.slack.com/services/T1/B2/test","events":["failed_checks"]}))).await;

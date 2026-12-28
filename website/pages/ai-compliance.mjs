@@ -11,11 +11,11 @@ export default guide({
   eyebrow: "AI compliance",
   h1: "AI compliance: the EU AI Act and NIST AI RMF",
   lead: "If you build or use AI systems, AI compliance is quickly becoming part of every security review. Here is how the EU AI Act classifies systems, when each duty applies, and how the NIST AI RMF and ISO/IEC 42001 fit in.",
-  updated: "2026-12-14",
+  updated: "2026-12-25",
   facts: [
     ["EU AI Act", "Regulation (EU) 2024/1689, amended by Regulation (EU) 2026/1744"],
     ["Approach", "Duties depend on the risk class and on your role (provider, deployer, importer, distributor)"],
-    ["Already in force", "Prohibited practices and AI literacy (since 2 February 2025), general-purpose AI model duties (since 2 August 2025)"],
+    ["Already in force", "Prohibited practices and AI literacy (since 2 February 2025), general-purpose AI model duties (since 2 August 2025), transparency duties (since 2 August 2026)"],
     ["High-risk systems", "From 2 December 2027 (Annex III use cases) and 2 August 2028 (products under Annex I)"],
     ["Maximum fine", "€35 million or 7% of worldwide annual turnover for prohibited practices"],
     ["Voluntary frameworks", "NIST AI RMF 1.0 (US) and ISO/IEC 42001:2023 (certifiable)"],
@@ -74,6 +74,7 @@ export default guide({
     intro: `<p>Open Compliance ships the EU AI Act (as amended in 2026) and the NIST AI RMF as framework packs, alongside your security and privacy frameworks, so AI risk is part of the same program instead of a separate spreadsheet.</p>`,
     points: [
       "See every EU AI Act requirement with the role it applies to, its risk class and the date it applies from.",
+      "List the AI systems you build or use, each with an owner.",
       "Map NIST AI RMF outcomes to the controls you already run for ISO 27001 or SOC 2.",
       "Record AI risks such as bias, data leakage and misuse in the risk register with owners and treatment.",
       "Review AI vendors and model providers in the vendor register.",

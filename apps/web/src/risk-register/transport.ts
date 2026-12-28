@@ -1,6 +1,8 @@
+import { translate as commonText } from "../i18n/common";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { formatNumber, i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
+import { ASSET_KINDS, type AssetKind } from "../assets/transport";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import { isCheckId } from "../evidence/exceptionRoute";
@@ -72,6 +74,7 @@ export type RiskReviewSchedule = Omit<components["schemas"]["RiskReviewSchedule"
 export type RiskReviewKind = components["schemas"]["RiskReviewKind"];
 export type RiskReviewRecord = OptionalPeople<components["schemas"]["RiskReviewRecord"], "recordedBy">;
 export type RiskRevisionHandover = components["schemas"]["RiskRevisionHandover"];
+export type RiskAssetLinkEvent = components["schemas"]["RiskAssetLinkEvent"] & { kind: AssetKind };
 export type RiskLifecycleEventKind = components["schemas"]["RiskLifecycleEventKind"];
 export type RiskLifecycleEvent = OptionalPeople<components["schemas"]["RiskLifecycleEvent"], "recordedBy">;
 export type RiskTreatmentItem = OptionalPeople<
@@ -243,7 +246,7 @@ export const treatmentStrategies: Record<TreatmentStrategy, string> = {
   get transfer() { return translate("risks.transfer"); },
 };
 export const treatmentItemStatuses: Record<RiskTreatmentItemStatus, string> = {
-  get open() { return translate("risks.open"); },
+  get open() { return commonText("lifecycle.treatment_item.open"); },
   get in_progress() { return translate("risks.inProgress"); },
   get completed() { return translate("risks.completed"); },
 };
@@ -511,6 +514,17 @@ function decodeLastReview(value: unknown): NonNullable<RiskReviewSchedule["lastR
   return { reviewedAt, reviewedByMemberId, note, ...(reviewedBy ? { reviewedBy } : {}) };
 }
 
+function decodeAssetLink(value: unknown): RiskAssetLinkEvent {
+  const raw = record(value);
+  if (!isProgramRecordId(raw.id) || !isProgramRecordId(raw.assetId) || typeof raw.linked !== "boolean" || typeof raw.name !== "string"
+    || !isOneOf(ASSET_KINDS, raw.kind)
+    || !isTimestamp(raw.recordedAt) || !isRecord(raw.recordedBy) || typeof raw.recordedBy.id !== "string"
+    || !personOf(raw.recordedBy, raw.recordedBy.id)) {
+    throw new ControlScopeError();
+  }
+  return raw as unknown as RiskAssetLinkEvent;
+}
+
 function decodeReviewRecord(value: unknown): RiskReviewRecord {
   const raw = record(value);
   const { id, riskRevision, kind, note, nextReviewOn, recordedAt, recordedByMemberId, withRevision } = raw;
@@ -599,7 +613,8 @@ function decodeRisk(value: unknown): Risk {
     || !decodedScore(raw.residualLikelihoodScore, residualLikelihood)
     || !decodedScore(raw.residualImpactScore, residualImpact)
     || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX
-    || (raw.draft !== undefined && typeof raw.draft !== "boolean")) {
+    || (raw.draft !== undefined && typeof raw.draft !== "boolean")
+    || (raw.suggested !== undefined && typeof raw.suggested !== "boolean")) {
     throw new ControlScopeError();
   }
   const scenarios: unknown = raw.scenarios === undefined ? [] : raw.scenarios;
@@ -632,10 +647,24 @@ function decodeRisk(value: unknown): Risk {
     treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
     ...(raw.draft === true ? { draft: true } : {}),
+    ...(raw.suggested === true ? { suggested: true } : {}),
     ...(review ? { review } : {}),
     acceptance: decodeAcceptance(raw.acceptance, revision),
     ownerAcceptance: decodeOwnerAcceptance(raw.ownerAcceptance, revision),
   };
+}
+
+/** The list's filters and order, as its address and the CSV download name them. */
+export function riskListParams(filters: RiskListFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  const trimmed = filters.q?.trim() ?? "";
+  if (trimmed) params.set("q", trimmed);
+  if (filters.owner) params.set("owner", filters.owner);
+  if (filters.treatment) params.set("treatment", filters.treatment);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.rating) params.set("rating", filters.rating);
+  if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
+  return params;
 }
 
 export async function listRisks(
@@ -648,15 +677,8 @@ export async function listRisks(
   const filters: RiskListFilters = typeof filtersOrQuery === "string"
     ? { q: filtersOrQuery }
     : filtersOrQuery;
-  const params = new URLSearchParams();
-  const trimmed = filters.q?.trim() ?? "";
-  if (trimmed) params.set("q", trimmed);
-  if (filters.owner) params.set("owner", filters.owner);
-  if (filters.treatment) params.set("treatment", filters.treatment);
-  if (filters.status) params.set("status", filters.status);
-  if (filters.rating) params.set("rating", filters.rating);
-  const sort = filters.sort && filters.sort !== "newest" ? filters.sort : undefined;
-  if (sort) params.set("sort", sort);
+  const params = riskListParams(filters);
+  const sort = params.get("sort");
   if (typeof pageParam === "string") {
     params.set("before", pageParam);
   } else if (typeof pageParam === "number" && pageParam > 1) {
@@ -840,7 +862,9 @@ export async function listRiskRevisions(access: WorkspaceAccess, current: Risk, 
       : (() => { throw new ControlScopeError(); })();
   if (payload.reviews !== undefined && !Array.isArray(payload.reviews)) throw new ControlScopeError();
   const reviews = (payload.reviews ?? []).map(decodeReviewRecord);
-  return { revisions: snapshots, nextBefore, lifecycleEvents, handovers, reviews };
+  if (payload.assetLinks !== undefined && !Array.isArray(payload.assetLinks)) throw new ControlScopeError();
+  const assetLinks = (payload.assetLinks ?? []).map(decodeAssetLink);
+  return { revisions: snapshots, nextBefore, lifecycleEvents, handovers, reviews, assetLinks };
 }
 
 export async function closeRisk(

@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -6,7 +7,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { DividerRows, Region, TimelineEntry } from "../ui/layout";
+import { Region, Timeline, TimelineEntry } from "../ui/layout";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/Person";
@@ -94,23 +95,24 @@ export function TestApplicability({ applicability, ...props }: Partial<Omit<Deci
       title={t("applicability.title")}
       actions={canTakeBack ? <Button label={t("applicability.takeBack")} variant="secondary" onClick={() => setOpen(true)} /> : undefined}
     >
-      <DividerRows as="ol">
+      <Timeline aria-label={t("applicability.title")}>
         {applicability.decisions.map((decision) => (
           <TimelineEntry
             key={decision.id}
+            icon={decision.applies ? "oc:withdrawn" : "oc:notApplicable"}
             title={t(decision.applies ? "applicability.takenBack" : "applicability.marked")}
-            meta={[
-              personName(decision.decidedBy),
-              <DateText key="at" value={decision.decidedAt} />,
-              decision.answeredAt && (
-                <Trans key="end" ns="security-operations" i18nKey="applicability.answered" components={{ date: <DateText value={decision.answeredAt} /> }} />
-              ),
-            ]}
+            at={<DateText value={decision.decidedAt} />}
+            by={[personName(decision.decidedBy)]}
           >
             {decision.reason && <WrittenText as="p">{decision.reason}</WrittenText>}
+            {decision.answeredAt && (
+              <Text as="p" color="secondary">
+                <Trans ns="security-operations" i18nKey="applicability.answered" components={{ date: <DateText value={decision.answeredAt} /> }} />
+              </Text>
+            )}
           </TimelineEntry>
         ))}
-      </DividerRows>
+      </Timeline>
       <OverlayPresence value={isOpen || null}>
         {canTakeBack && (
           <TakeBackDialog access={access} ruleId={ruleId} onChanged={onChanged} onAccessChange={onAccessChange} onClose={() => setOpen(false)} />

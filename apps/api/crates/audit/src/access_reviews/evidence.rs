@@ -12,8 +12,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AccessDecision, AccessReview, AccessReviewDetail, EarlierAccessDecision, bound_to_session,
-    read_detail,
+    AccessDecision, AccessReview, AccessReviewDeparture, AccessReviewDetail, AccessReviewSource,
+    EarlierAccessDecision, bound_to_session, read_detail,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -34,7 +34,7 @@ use crate::{
 };
 use open_compliance_core::{
     attachment::CSV_BOM,
-    csv_export::{CRLF, write_row},
+    csv_export::{CRLF, CsvSeparator, write_row},
 };
 
 /// The file every signed-off review is stored as.
@@ -167,8 +167,30 @@ pub(super) async fn suggested(
     })
 }
 
+/// How the review names a member who has no display name, as its page does.
+const NAME_NOT_SET: &str = "Name not set";
+
+/// A person's name. The cell stays empty only when no person is on record.
+fn name(person: &PersonRef) -> &str {
+    match person.display_name.trim() {
+        "" => NAME_NOT_SET,
+        name => name,
+    }
+}
+
 fn person(person: Option<&PersonRef>) -> String {
-    person.map_or_else(String::new, |person| person.display_name.clone())
+    person.map_or_else(String::new, |person| name(person).to_owned())
+}
+
+/// Where the reviewed accounts came from. A list a person supplied never reads like one a
+/// connector read.
+fn source_word(source: AccessReviewSource) -> &'static str {
+    match source {
+        AccessReviewSource::WorkspaceMembers => "workspace members",
+        AccessReviewSource::PastedList => "pasted list",
+        AccessReviewSource::Connected => "connected systems",
+        AccessReviewSource::Csv => "uploaded CSV file",
+    }
 }
 
 fn text(value: Option<&str>) -> String {
@@ -201,12 +223,22 @@ fn earlier_decision(earlier: &EarlierAccessDecision) -> String {
         .reason
         .as_ref()
         .map_or_else(String::new, |reason| format!(": {reason}"));
+    let left = match earlier.departure.as_ref().map(left) {
+        Some(left) if !left.is_empty() => format!(" ({left})"),
+        _ => String::new(),
+    };
     format!(
-        "{} by {} at {}{reason}",
+        "{} by {} at {}{left}{reason}",
         decision_word(earlier.decision),
-        earlier.decided_by.display_name,
+        name(&earlier.decided_by),
         earlier.decided_at.to_rfc3339()
     )
+}
+
+/// That the account's person had left when it was decided. Control owners and auditors read the file,
+/// and on screen they would see neither the day nor what only the HR system said.
+fn left(departure: &AccessReviewDeparture) -> &'static str {
+    if departure.hr_only { "" } else { "left" }
 }
 
 /// The signed-off review as CSV: one line for each account, each naming the review it belongs to.
@@ -219,7 +251,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
         .iter()
         .map(|former| {
             let day = former.ended_at.date_naive();
-            format!("{} ({day})", former.person.display_name)
+            format!("{} ({day})", name(&former.person))
         })
         .collect::<Vec<_>>()
         .join("; ");
@@ -241,6 +273,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "reviewer",
             "decided_by",
             "decided_at",
+            "person_when_decided",
             "removed_on",
             "removal_reference",
             "removal_recorded_by",
@@ -257,7 +290,10 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "decided_by_signer",
             "uninvolved_managers_who_lost_the_role_during_the_review",
             "earlier_decisions",
+            "account_list_source",
+            "account_list_source_note",
         ],
+        CsvSeparator::Comma,
         CRLF,
     )
     .map_err(|_| unavailable())?;
@@ -294,6 +330,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                 person(Some(reviewer)),
                 person(account.decided_by.as_ref()),
                 instant(account.decided_at),
+                account.departure.as_ref().map_or("", left).to_owned(),
                 day(account.removed_on),
                 text(account.removal_reference.as_deref()),
                 person(account.removal_recorded_by.as_ref()),
@@ -323,7 +360,10 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                     .map(earlier_decision)
                     .collect::<Vec<_>>()
                     .join("; "),
+                source_word(review.source).to_owned(),
+                text(review.source_note.as_deref()),
             ],
+            CsvSeparator::Comma,
             CRLF,
         )
         .map_err(|_| unavailable())?;

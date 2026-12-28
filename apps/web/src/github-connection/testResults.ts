@@ -1,6 +1,7 @@
 import { connectorText } from "../connectors/connectorText";
 import { isCoverageReasons } from "../api";
 import type { components } from "../generated/schema";
+import { isVulnerabilityFeed, type VulnerabilityFeed } from "../connectors/vulnerabilityFeed";
 import { isIsoTimestamp, isNonEmptyString, isRecord } from "../shared/decoders";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { connectorRequest } from "./request";
@@ -29,10 +30,14 @@ export type MissingPermission = { permission: string; tests: string[] };
 
 export type SettingsReport = RepositoryScope & {
   installationId: string;
+  /** The GitHub the App is installed on, such as `https://github.com`. */
+  githubUrl: string;
   repositories: TestTarget[];
   organization: TestTarget | null;
   missingPermissions: MissingPermission[];
   lastRunAt: string | null;
+  /** Whether Dependabot's alerts enter the vulnerability register. */
+  dependabotFeed: VulnerabilityFeed;
 };
 
 /** GitHub's names for the permissions the tests read, as its App settings page shows them. */
@@ -95,18 +100,21 @@ function decodeMissing(value: unknown): MissingPermission {
 
 function decodeReport(payload: unknown, scope: RepositoryScope): SettingsReport {
   if (!isRecord(payload) || payload.workspaceId !== scope.workspaceId || payload.memberId !== scope.memberId
-    || !isNonEmptyString(payload.installationId) || !Array.isArray(payload.repositories)
-    || !Array.isArray(payload.missingPermissions)
+    || !isNonEmptyString(payload.installationId)
+    || !isNonEmptyString(payload.githubUrl) || !payload.githubUrl.startsWith("https://") || !Array.isArray(payload.repositories)
+    || !Array.isArray(payload.missingPermissions) || !isVulnerabilityFeed(payload.dependabotFeed)
     || (payload.lastRunAt !== null && !isIsoTimestamp(payload.lastRunAt))) {
     throw new Error("Invalid GitHub settings tests");
   }
   return {
     ...scope,
     installationId: payload.installationId,
+    githubUrl: payload.githubUrl,
     repositories: payload.repositories.map(decodeTarget),
     organization: payload.organization === null || payload.organization === undefined ? null : decodeTarget(payload.organization),
     missingPermissions: payload.missingPermissions.map(decodeMissing),
     lastRunAt: payload.lastRunAt,
+    dependabotFeed: payload.dependabotFeed,
   };
 }
 
@@ -122,10 +130,20 @@ export async function runSettingsTests(scope: RepositoryScope, signal: AbortSign
   }), scope);
 }
 
+/** Lets Dependabot's alerts into the vulnerability register from the next run on, or stops adding them. */
+export async function setDependabotFeed(scope: RepositoryScope, enabled: boolean, signal: AbortSignal): Promise<VulnerabilityFeed> {
+  const body = { workspaceId: scope.workspaceId, memberId: scope.memberId, enabled };
+  const saved = await connectorRequest("/api/connectors/github/dependabot-feed", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  if (!isVulnerabilityFeed(saved)) throw new Error("Invalid Dependabot setting");
+  return saved;
+}
+
 /** Where the organization's owner accepts the App's new permissions. */
 export function installationUrl(report: SettingsReport): string {
   const owner = report.organization?.name;
   return owner
-    ? `https://github.com/organizations/${encodeURIComponent(owner)}/settings/installations/${report.installationId}`
-    : `https://github.com/settings/installations/${report.installationId}`;
+    ? `${report.githubUrl}/organizations/${encodeURIComponent(owner)}/settings/installations/${report.installationId}`
+    : `${report.githubUrl}/settings/installations/${report.installationId}`;
 }

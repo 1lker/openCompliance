@@ -16,7 +16,7 @@ const rows = [
 
 const questions = [
   ["Is open-source compliance software good enough for a real audit?", "<p>Auditors care about your controls and evidence, not which tool holds them. What matters is that evidence is complete, timestamped and traceable to the system it came from. Open Compliance records what each check observed and which rule version judged it, and exports packages auditors can verify offline.</p>"],
-  ["What do I give up by self-hosting?", "<p>Someone on your team runs the server: upgrades, backups and monitoring. The one-step installs for Google Cloud, AWS and Oracle Cloud set up HTTPS and nightly backups, and upgrades are a single command, but it is still your server. If you have no one to own that, a hosted tool may suit you better.</p>"],
+  ["What do I give up by self-hosting?", "<p>Someone on your team runs the server: upgrades, backups and monitoring. The one-step installs for Google Cloud, AWS and Oracle Cloud set up HTTPS and nightly backups and update with a single command. With Docker Compose, one command turns on HTTPS and another a nightly backup. It is still your server. If you have no one to own that, a hosted tool may suit you better.</p>"],
   ["Can I migrate from a SaaS compliance tool?", markup`<p>Yes. Open Compliance can import controls, evidence, policies and framework mappings from another platform's exports. See <a href="${site.repo}/blob/main/docs/migrations.md">import from another platform</a>.</p>`],
 ];
 

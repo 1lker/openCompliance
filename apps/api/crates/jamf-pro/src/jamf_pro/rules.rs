@@ -403,6 +403,10 @@ pub struct Computer {
     pub group_ids: Vec<String>,
     #[schema(required = true)]
     pub applications: Option<Vec<Application>>,
+    /// `SECURITY.firewallEnabled`; absent when Jamf Pro did not state it and in receipts recorded
+    /// before it was read. No test judges it; the device register shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firewall_enabled: Option<bool>,
 }
 
 /// Everything one Jamf Pro run observed, plus the operator parameters it ran with.
@@ -1927,27 +1931,91 @@ pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
 }
 
 /// What the Jamf Pro run read about each managed Mac of [`device_roster`]: its assigned user,
-/// FileVault state of the boot partition and last inventory report. A FileVault state that is
-/// changing or unknown reports no encryption.
+/// FileVault state of the boot partition, firewall, approved anti-malware application and last
+/// inventory report. A FileVault state that is changing or unknown reports no encryption. Jamf Pro's
+/// inventory does not state the screen lock.
 pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
     latest_by_id(&inputs.computers)
         .into_iter()
-        .map(|computer| device_roster::DevicePosture {
-            device_id: computer.id.clone(),
-            user_email: computer.user_email.clone(),
-            disk_encrypted: match filevault_standing(
-                computer,
-                &inputs.filevault_parameters,
-                inputs.observed_at,
-            )
-            .0
-            {
-                FileVaultStanding::Encrypted => Some(true),
-                FileVaultStanding::NotEncrypted => Some(false),
-                _ => None,
-            },
-            last_seen_at: computer.report_date,
-            ..Default::default()
+        .map(|computer| {
+            let antimalware =
+                antimalware_standing(computer, &inputs.antimalware_parameters, inputs.observed_at)
+                    .0;
+            let window = inputs.filevault_parameters.max_days_since_inventory_report;
+            device_roster::DevicePosture {
+                device_id: computer.id.clone(),
+                user_email: computer.user_email.clone(),
+                disk_encrypted: match filevault_standing(
+                    computer,
+                    &inputs.filevault_parameters,
+                    inputs.observed_at,
+                )
+                .0
+                {
+                    FileVaultStanding::Encrypted => Some(true),
+                    FileVaultStanding::NotEncrypted => Some(false),
+                    _ => None,
+                },
+                firewall: computer.firewall_enabled.filter(|_| {
+                    device_roster::reported_within(computer.report_date, inputs.observed_at, window)
+                }),
+                antivirus: match antimalware {
+                    AntimalwareStanding::Installed => Some(true),
+                    AntimalwareStanding::Missing => Some(false),
+                    _ => None,
+                },
+                reportable: vec![
+                    device_roster::Setting::Firewall,
+                    device_roster::Setting::Antivirus,
+                ],
+                outdated: [
+                    computer
+                        .firewall_enabled
+                        .filter(|_| {
+                            device_roster::reported_before(
+                                computer.report_date,
+                                inputs.observed_at,
+                                window,
+                            )
+                        })
+                        .map(|_| device_roster::Setting::Firewall),
+                    computer
+                        .applications
+                        .as_ref()
+                        .filter(|_| antimalware == AntimalwareStanding::InventoryStale)
+                        .filter(|_| {
+                            device_roster::reported_before(
+                                computer.report_date,
+                                inputs.observed_at,
+                                inputs
+                                    .antimalware_parameters
+                                    .max_days_since_inventory_report,
+                            )
+                        })
+                        .map(|_| device_roster::Setting::Antivirus),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                needs_setup: [
+                    (window.is_none() && computer.firewall_enabled.is_some())
+                        .then_some(device_roster::Setting::Firewall),
+                    (antimalware == AntimalwareStanding::NotDecided)
+                        .then_some(device_roster::Setting::Antivirus),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                left_out: excluded_by_group(
+                    computer,
+                    &inputs.antimalware_parameters.excluded_computer_group_ids,
+                )
+                .then_some(device_roster::Setting::Antivirus)
+                .into_iter()
+                .collect(),
+                last_seen_at: computer.report_date,
+                ..Default::default()
+            }
         })
         .collect()
 }

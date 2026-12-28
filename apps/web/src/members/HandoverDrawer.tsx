@@ -234,6 +234,7 @@ export default function HandoverDrawer({
         return (
           <FormSection key={group.kind} title={t(`members.handover.group.${group.kind}`)}>
             {ownerPicker(group.kind, group.kind, t(`members.handover.owner.${group.kind}`))}
+            {group.kind === "remediation_task" && <Text color="secondary">{t("myWork.ownerSeesFinding")}</Text>}
             <FoldedRows
               key={itemGone ? "open" : "folded"}
               defaultIsOpen={itemGone}

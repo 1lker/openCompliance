@@ -4,6 +4,7 @@
 //! sequential offset pagination, tolerant REST v4 wire DTOs, and explicit error classification.
 
 use std::{
+    collections::BTreeSet,
     fmt,
     net::{IpAddr, SocketAddr},
 };
@@ -145,6 +146,8 @@ pub(crate) enum SourceError {
     ScopeDenied,
     /// HTTP 403/404 when reading a selected project: token cannot reach that project.
     ProjectUnreachable,
+    /// The project has no branch of the name set as its production branch.
+    BranchNotFound,
     /// Premium/Ultimate-only approval endpoint unavailable on GitLab Free or CE.
     PlanUnavailable,
     /// HTTP 429: GitLab rate limit reached.
@@ -168,6 +171,9 @@ impl fmt::Display for SourceError {
             }
             Self::ProjectUnreachable => {
                 "the selected GitLab project is unreachable with this token"
+            }
+            Self::BranchNotFound => {
+                "the branch set as the production branch does not exist in the project"
             }
             Self::PlanUnavailable => "approval rules not available on this plan",
             Self::RateLimited => "GitLab rate limited requests",
@@ -708,6 +714,13 @@ impl GitLabClient {
     /// Lists merge requests merged into `target_branch` updated at or after `window_from`
     /// (`GET /api/v4/projects/:id/merge_requests`, `https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests`).
     /// Callers filter `merged_at` strictly to `[from, until)`.
+    ///
+    /// Ordered by creation, which never changes. In the order of the last update, a comment on a
+    /// merge request already read moves it to the end and another one onto a page already read,
+    /// so that one is never seen. One that enters the listing meanwhile only repeats a row.
+    ///
+    /// An empty listing only means something for a branch that exists: GitLab answers a misspelled
+    /// one with an empty list too, so the branch is looked up then.
     pub(crate) async fn list_merged_merge_requests(
         &self,
         token: &AccessToken,
@@ -727,26 +740,54 @@ impl GitLabClient {
             ("state", "merged".to_owned()),
             ("target_branch", target_branch.to_owned()),
             ("updated_after", window_from.to_rfc3339()),
-            ("order_by", "updated_at".to_owned()),
+            ("order_by", "created_at".to_owned()),
             ("sort", "asc".to_owned()),
         ];
         let raw: Listing<RawMergeRequest> = self
-            .get_paginated(
+            .get_counted(
                 token,
                 &["projects", &id, "merge_requests"],
                 &query,
                 EndpointKind::Project,
                 deadline,
+                Some(|read: &Vec<RawMergeRequest>| {
+                    read.iter().map(|mr| mr.iid).collect::<BTreeSet<_>>().len()
+                }),
             )
             .await;
+        let mut error = raw.error;
+        if raw.items.is_empty() && error.is_none() {
+            error = self
+                .require_branch(token, &id, target_branch, deadline)
+                .await
+                .err();
+        }
+        let mut seen = BTreeSet::new();
         Listing {
             items: raw
                 .items
                 .into_iter()
+                .filter(|mr| seen.insert(mr.iid))
                 .map(GitLabMergeRequest::from)
                 .collect(),
-            error: raw.error,
+            error,
         }
+    }
+
+    /// Fails unless the project has the branch
+    /// (`GET /api/v4/projects/:id/repository/branches/:branch`,
+    /// `https://docs.gitlab.com/api/branches/#get-single-repository-branch`).
+    async fn require_branch(
+        &self,
+        token: &AccessToken,
+        project_id: &str,
+        branch: &str,
+        deadline: Option<Instant>,
+    ) -> Result<(), SourceError> {
+        let url = self.api_url(&["projects", project_id, "repository", "branches", branch])?;
+        self.send_get(token, url, EndpointKind::Branch, deadline)
+            .await
+            .map(|_| ())
     }
 
     /// Reads merge request approvals (available on all tiers including Free:
@@ -854,12 +895,15 @@ impl GitLabClient {
             ("sort", "asc".to_owned()),
         ];
         let raw: Listing<RawMrNote> = self
-            .get_paginated(
+            .get_counted(
                 token,
                 &["projects", &pid, "merge_requests", &iid, "notes"],
                 &query,
                 EndpointKind::Project,
                 deadline,
+                // GitLab counts the notes before it leaves out those the token may not read, such
+                // as a mention in a private project, so its total proves nothing here.
+                None,
             )
             .await;
         Listing {
@@ -977,6 +1021,23 @@ impl GitLabClient {
         kind: EndpointKind,
         deadline: Option<Instant>,
     ) -> Listing<T> {
+        self.get_counted(token, segments, extra_query, kind, deadline, Some(Vec::len))
+            .await
+    }
+
+    /// Lists every page and compares what `count` finds with the largest total GitLab stated
+    /// (`x-total`, left out above 10,000 records). A record deleted between two pages moves one
+    /// not read yet onto a page already read, and the number of pages may stay the same.
+    async fn get_counted<T: DeserializeOwned>(
+        &self,
+        token: &AccessToken,
+        segments: &[&str],
+        extra_query: &[(&str, String)],
+        kind: EndpointKind,
+        deadline: Option<Instant>,
+        count: Option<fn(&Vec<T>) -> usize>,
+    ) -> Listing<T> {
+        let mut stated_total: Option<usize> = None;
         let mut items = Vec::new();
         let mut page: usize = 1;
         loop {
@@ -1032,6 +1093,11 @@ impl GitLabClient {
                 }
             };
             items.extend(page_items);
+            stated_total = stated_total.max(
+                headers
+                    .get("x-total")
+                    .and_then(|value| value.to_str().ok()?.trim().parse().ok()),
+            );
 
             match next_page_number(&headers, &self.origin, page) {
                 Ok(Some(next)) if next <= MAX_PAGES => page = next,
@@ -1041,7 +1107,15 @@ impl GitLabClient {
                         error: Some(SourceError::PaginationGap),
                     };
                 }
-                Ok(None) => return Listing { items, error: None },
+                Ok(None) => {
+                    let missed = count
+                        .zip(stated_total)
+                        .is_some_and(|(count, total)| count(&items) < total);
+                    return Listing {
+                        items,
+                        error: missed.then_some(SourceError::PaginationGap),
+                    };
+                }
                 Err(()) => {
                     return Listing {
                         items,
@@ -1131,6 +1205,7 @@ async fn read_capped_body(
 enum EndpointKind {
     General,
     Project,
+    Branch,
     ProtectedBranches,
     ApprovalFeature,
 }
@@ -1163,7 +1238,9 @@ fn classify_http_error(status: StatusCode, body: &str, kind: EndpointKind) -> So
                         SourceError::ScopeDenied
                     }
                 }
-                EndpointKind::ProtectedBranches | EndpointKind::General => SourceError::ScopeDenied,
+                EndpointKind::ProtectedBranches | EndpointKind::Branch | EndpointKind::General => {
+                    SourceError::ScopeDenied
+                }
                 EndpointKind::Project => SourceError::ProjectUnreachable,
             }
         }
@@ -1172,6 +1249,7 @@ fn classify_http_error(status: StatusCode, body: &str, kind: EndpointKind) -> So
             EndpointKind::Project | EndpointKind::ProtectedBranches => {
                 SourceError::ProjectUnreachable
             }
+            EndpointKind::Branch => SourceError::BranchNotFound,
             EndpointKind::General => SourceError::Unavailable,
         },
         _ => SourceError::Unavailable,

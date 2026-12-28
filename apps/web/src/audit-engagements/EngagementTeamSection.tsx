@@ -83,7 +83,7 @@ export function EngagementTeamSection({
     >
       {ordered.length === 0 ? (
         <EmptyState variant="first-use">
-          {canManage ? auditT("noReviewersYetInviteTheAuditFirmSReviewers") : auditT("noReviewersYet")}
+          {auditT("noReviewersYet")}
         </EmptyState>
       ) : (
         <Rows aria-labelledby="audit-team-heading">

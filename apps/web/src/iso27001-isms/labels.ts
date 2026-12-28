@@ -1,7 +1,9 @@
-import { translate } from "../i18n/incidents-actions-registers";
+import { formatDate, translate } from "../i18n/incidents-actions-registers";
 import type {
   ImplementationStatus,
+  IsmsGap,
   IsmsGapKind,
+  IsmsGapReason,
   IsmsObjectiveStatus,
   IsmsReviewerTargetKind,
   RiskTreatmentStrategy,
@@ -56,6 +58,39 @@ export const GAP_KIND_LABELS: Record<IsmsGapKind, string> = {
   get risk_accepted_unapproved() { return translate("unapprovedAcceptedRisk"); },
   get treatment_item_overdue() { return translate("overdueTreatmentItem"); },
 };
+
+const GAP_REASON_KEYS = {
+  no_control_mapped: "isoGapReason.noControlMapped",
+  evidence_item_missing: "isoGapReason.evidenceItemMissing",
+  evidence_item_stale: "isoGapReason.evidenceItemStale",
+  evidence_not_defined: "isoGapReason.evidenceNotDefined",
+  evidence_never_provided: "isoGapReason.evidenceNeverProvided",
+  evidence_stale: "isoGapReason.evidenceStale",
+  evidence_not_collected: "isoGapReason.evidenceNotCollected",
+  check_failed: "isoGapReason.checkFailed",
+  check_insufficient_evidence: "isoGapReason.checkInsufficientEvidence",
+  check_not_reported: "isoGapReason.checkNotReported",
+  control_not_adopted: "isoGapReason.controlNotAdopted",
+  no_policy_linked: "isoGapReason.noPolicyLinked",
+  policy_not_in_force: "isoGapReason.policyNotInForce",
+  no_treatment: "isoGapReason.noTreatment",
+  acceptance_not_proposed: "isoGapReason.acceptanceNotProposed",
+  acceptance_pending: "isoGapReason.acceptancePending",
+  acceptance_rejected: "isoGapReason.acceptanceRejected",
+  acceptance_withdrawn: "isoGapReason.acceptanceWithdrawn",
+  acceptance_lapsed: "isoGapReason.acceptanceLapsed",
+  acceptance_superseded: "isoGapReason.acceptanceSuperseded",
+  acceptance_review_due: "isoGapReason.acceptanceReviewDue",
+  treatment_item_overdue: "isoGapReason.treatmentItemOverdue",
+} as const satisfies Record<IsmsGapReason, string>;
+
+/** Why the record is a gap, with the requirements it holds back. */
+export function gapReason({ reason, requirements, dueOn }: IsmsGap): string {
+  const sentence = translate(GAP_REASON_KEYS[reason], { date: dueOn ? formatDate(dueOn) : "" });
+  return requirements.length > 0
+    ? translate("isoGapReasonFor", { reason: sentence, requirements: requirements.join(", ") })
+    : sentence;
+}
 
 export const REVIEWER_TARGET_KIND_LABELS: Record<IsmsReviewerTargetKind, string> = {
   get iso27001_soa() { return translate("iso27001StatementOfApplicability"); },

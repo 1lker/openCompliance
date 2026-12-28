@@ -1,6 +1,4 @@
-import { Icon } from "@astryxdesign/core/Icon";
 import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
-import { useIsNarrow } from "../ui/breakpoints";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { withoutTitleHeading } from "../ui/forms/markdownSource";
 import { BackLink } from "../ui/layout/BackLink";
@@ -19,7 +17,8 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -31,15 +30,17 @@ import { ContentStack, ProseMeasure, Region, Facts, InlineFacts, Page, PageHeade
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, reachesSection } from "../workspace-session/capabilities";
+import { trustCenterHref } from "../trust-center/admin/route";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
 import TemplateComparison from "./TemplateComparison";
 import PolicyControls from "./PolicyControls";
+import PolicyExceptions, { isOpenException, usePolicyExceptions } from "./PolicyExceptions";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import { RevisionSelector } from "./RevisionSelector";
 import PolicyDraftForm from "./PolicyDraftForm";
@@ -62,6 +63,7 @@ import { AwaitingAcknowledgements } from "./AwaitingAcknowledgements";
 import { inForceAcknowledgements, PolicyOutcome } from "./PolicyOutcome";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
+import { TRUST_CENTER_FACT } from "./trustCenterEffect";
 import {
   downloadPolicyRevision,
   hasNewerTemplate,
@@ -71,6 +73,7 @@ import {
 } from "./transport";
 import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 export type { PolicyRecordTab };
 type ViewModel = PolicyRecordController;
@@ -128,7 +131,6 @@ export default function PolicyRecord({
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
-  const narrow = useIsNarrow();
   const { t } = useTranslation("policies-risks-checks");
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
@@ -243,10 +245,20 @@ export default function PolicyRecord({
     policyLinkKeys.policyControls(access, policy.id),
     (signal) => listPolicyControls(access, policy.id, signal),
   );
+  const canSeeExceptions = reachesSection(access, "policyExceptions");
+  const exceptions = usePolicyExceptions(access, policy.id, undefined, canSeeExceptions).page;
+  // Open exceptions come first, so the count is whole unless they fill the page and go on.
+  const openExceptions = exceptions?.items.filter((exception) => isOpenException(exception, policy)).length ?? 0;
+  const isCountWhole = !exceptions?.nextBefore || openExceptions < exceptions.items.length;
+  const queryClient = useQueryClient();
   const distributionRead = useLinkQuery(
     [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],
     (signal) => getPolicyDistribution(access, policy.id, signal),
   );
+  const refreshDistribution = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: [...policyLinkKeys.all(access), "distribution", policy.id] });
+    void queryClient.invalidateQueries({ queryKey: [...policyLinkKeys.all(access), "awaiting", policy.id] });
+  }, [access, policy.id, queryClient]);
   const distribution = distributionRead.data;
   const acknowledgements = inForceAcknowledgements(policy.inForceRevision, distributionRead);
   const waitingPeople = acknowledgements.status === "ready" ? acknowledgements.counts.overdue + acknowledgements.counts.pending : 0;
@@ -319,12 +331,12 @@ export default function PolicyRecord({
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadPolicyRevision(currentRevision, format, withRequestTimeout(), allowMissingCharacters);
+      const file = await downloadPolicyRevision(currentRevision, format, withRequestTimeout(undefined, LARGE_DOWNLOAD_TIMEOUT_MS), allowMissingCharacters);
       saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) vm.rejectScope(failure);
       else if (!incompletePdf.offer(failure, () => void download(format, true))) {
-        toast.failed(t("policies.couldNotDownloadThePolicyTryAgain"), { retry: () => void download(format) });
+        toast.failed(downloadFailureText(failure, t("policies.couldNotDownloadThePolicyTryAgain")), { retry: () => void download(format) });
       }
     } finally {
       setDownloading(false);
@@ -374,6 +386,12 @@ export default function PolicyRecord({
         onClick: () => openMenuDialog(() => setMarkReviewedOpen(true)),
       });
     }
+  }
+  if (inForceRevision !== null && !retired && meets(access, "program_management:workspace")) {
+    items.push({
+      label: t(policy.trustCenter ? "policies.trustCenter.change" : "policies.trustCenter.open"),
+      href: trustCenterHref({ section: "policies", q: inForceRevision.title }),
+    });
   }
   if (approved) {
     items.push(
@@ -453,7 +471,8 @@ export default function PolicyRecord({
             ),
           })),
           // Nothing in force yet is what the header's Draft chip already says, so the fact is left out until a revision is.
-          ...(policy.inForceRevision === null ? [] : [{
+          // On the Revision tab the panel at its top says since when.
+          ...(policy.inForceRevision === null || (tab === "revision" && !historical && sameAsInForce) ? [] : [{
             label: sameAsInForce ? t("policies.effectiveFrom") : t("policies.inForce"),
             value:
               sameAsInForce ? (
@@ -472,6 +491,10 @@ export default function PolicyRecord({
               value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery]} />,
             }]
             : reviewEvery ? [{ label: t("policies.reviewInterval"), value: reviewEvery }] : []),
+          ...(policy.trustCenter && policy.inForceRevision !== null && !retired ? [{
+            label: t("policies.trustCenter.name"),
+            value: t(TRUST_CENTER_FACT[policy.trustCenter], { value: formatInlineCount(policy.inForceRevision) }),
+          }] : []),
           // The Revision tab's section title names the latest revision while it is open, so the fact would say it twice.
           ...(tab === "revision" && !historical ? [] : [
             { label: t("policies.latestRevision"), value: <Text as="span" hasTabularNumbers>{t("policies.numberedRevision", { value: formatInlineCount(currentRevision.revision) })}</Text> },
@@ -497,6 +520,10 @@ export default function PolicyRecord({
         endContent={<TabCount value={recipients || undefined} />}
       />
       <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length || undefined} />} />
+      {canSeeExceptions && (
+        <Tab id={tabId("exceptions")} panelId={panelId("exceptions")} value="exceptions" label={t("policyExceptions.title")}
+          endContent={<TabCount value={isCountWhole ? openExceptions || undefined : undefined} />} />
+      )}
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("policies.history")} />
       <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount hideZero access={access} kind="policy" recordId={policy.id} />} />
     </TabList>
@@ -680,7 +707,7 @@ export default function PolicyRecord({
           <PeekBlock isFramed>
             {/* The page title is the first text's, so the other text brings its own. */}
             {text.title !== shown.title && <Heading level={2}>{text.title}</Heading>}
-            <MarkdownText text={withoutTitleHeading(text.content, text.title)} placeholders={placeholders} />
+            <MarkdownText text={withoutTitleHeading(text.content, text.title, { plainTemplateTitle: true })} placeholders={placeholders} />
           </PeekBlock>
         </ContentStack>
       </ProseMeasure>
@@ -710,18 +737,11 @@ export default function PolicyRecord({
             <Button
               data-create-action={main.action === "revise" && !isAssignMain ? "true" : undefined}
               label={isAssignMain ? t("policies.assignPolicy") : main.label}
-              data-record-action-row={narrow && main.action === "revise" ? "true" : undefined}
-              isIconOnly={narrow && main.action === "revise" && !isAssignMain}
-              icon={narrow && main.action === "revise" && !isAssignMain ? <Icon icon="oc:add" /> : undefined}
-              tooltip={narrow && main.action === "revise" && !isAssignMain ? main.label : undefined}
               variant="primary"
               isDisabled={disabled}
               isLoading={isMainPending}
               onClick={(event) => (isAssignMain ? openAssign(event) : run(main.action, event))}
-            >
-              {/* On a phone the button shares its line with the status, so it says only the verb; its name stays whole. */}
-              {narrow && isAssignMain ? t("policies.assignShort") : undefined}
-            </Button>
+            />
           )}
         </>
       )}
@@ -785,6 +805,7 @@ export default function PolicyRecord({
           canManage={canManage}
           onAssign={showAssign && !isAssignMain && !disabled ? openAssign : undefined}
           refreshKey={distributionVersion}
+          onChanged={refreshDistribution}
           preferredRoundId={preferredRoundId}
           onPreferredRoundApplied={() => setPreferredRoundId(undefined)}
           onScopeError={vm.rejectScope}
@@ -799,6 +820,9 @@ export default function PolicyRecord({
           onAccessError={vm.rejectScope}
           onAccessChange={onAccessChange}
         />
+      )}
+      {tab === "exceptions" && canSeeExceptions && (
+        <PolicyExceptions access={access} policy={policy} canWrite={!disabled} onAccessError={vm.rejectScope} />
       )}
       {tab === "history" && (
         <PolicyHistory
@@ -870,6 +894,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         if (activeAction === "review") {
           return (
             <PolicyReviewForm
+              policy={policy}
               revision={currentRevision}
               busy={writing}
               error={error}
@@ -883,6 +908,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         }
         return (
           <PolicyPublishConfirmation
+            policy={policy}
             revision={currentRevision}
             busy={writing}
             error={error}

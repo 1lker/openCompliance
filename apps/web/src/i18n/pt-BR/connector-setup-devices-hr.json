@@ -18,6 +18,14 @@
     "scope": "Em Access rights, selecione Read only para Employees (personio:persons:read). Em Readable employee attributes, selecione os campos de ID da pessoa, e-mail profissional, status da pessoa e do vínculo empregatício, datas de início e término do vínculo, data de rescisão e ID do supervisor.",
     "connect": "Copie o Client ID e o API secret. Escolha “Conectar Personio”, cole-os em “ID do cliente” e “Segredo do cliente” e escolha “Salvar e conectar”."
   },
+  "hibob": {
+    "admin": "Você precisa de uma conta de administrador do HiBob.",
+    "serviceUser": "Acesse Settings > Integrations > Service users e crie um usuário de serviço. Dê o nome Open Compliance. Copie o ID e o token. O HiBob mostra o token apenas uma vez.",
+    "group": "Acesse Settings > Account > Permission groups e crie um grupo para usuários de serviço. Adicione o novo usuário de serviço.",
+    "leavers": "Em Access data for, selecione as pessoas por condição e remova a condição Lifecycle status equals Employed. Caso contrário, o HiBob oculta quem já saiu.",
+    "fields": "Em People’s data, permita apenas View e somente para Email, Start date, Lifecycle status e Termination date. Não permita campos de salário, saúde ou outros.",
+    "connect": "Escolha “Conectar HiBob”, informe os valores em “ID do usuário de serviço” e “Token do usuário de serviço” e escolha “Salvar e conectar”."
+  },
   "rippling": {
     "owner": "Sua empresa precisa do SKU de API da Rippling e, para a verificação de dispositivos, do Rippling IT. Entre com uma conta que tenha Create and manage API Tokens e possa ver todos os trabalhadores, departamentos e dispositivos. O ideal é uma conta de administração de serviço dedicada. A Rippling revoga o token quando o proprietário sai da empresa.",
     "token": "Acesse Developer > API credentials > New API token. Preencha Name, Unique identifier e API version. Selecione somente estes escopos de leitura:",
@@ -39,7 +47,7 @@
     "admin": "Entre no Kandji (Iru) como um administrador de serviço dedicado: excluir um administrador exclui os tokens dele.",
     "api": "O acesso à API precisa estar ativo no seu tenant. Se a primeira leitura responder 404, peça ao suporte do Kandji (Iru) para ativá-lo.",
     "token": "Abra Settings > Access. Escolha Add API Token para o primeiro token ou Add Token para outro. Dê a ele o nome Open Compliance, informe uma descrição e escolha Create. Escolha Copy Token na hora. Você só pode vê-lo uma vez.",
-    "permissions": "Escolha Next e depois Configure em Manage API Permissions. Em Prism, conceda somente acesso de leitura a Device information e FileVault. Nunca conceda permissões de chave de recuperação, de código de bypass ou de gravação. Escolha Save e copie a URL da API da sua organização.",
+    "permissions": "Escolha Next e depois Configure em Manage API Permissions. Em Prism, conceda somente acesso de leitura a Device information, FileVault e, para mostrar o firewall de cada Mac, Application firewall. Nunca conceda permissões de chave de recuperação, de código de bypass ou de gravação. Escolha Save e copie a URL da API da sua organização.",
     "connect": "Escolha “Conectar Kandji (Iru)”, cole a URL da API e o token e escolha “Salvar e conectar”."
   },
   "fleet": {

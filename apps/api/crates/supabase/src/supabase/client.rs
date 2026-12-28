@@ -770,6 +770,7 @@ impl Supabase {
         }
         let mut offset = 0usize;
         let mut items = Vec::new();
+        let mut expected_total = 0usize;
         for page_index in 0..MAX_PAGES {
             let mut url = self.endpoint(&format!("/v1/organizations/{slug}/projects"));
             url.query_pairs_mut()
@@ -845,7 +846,10 @@ impl Supabase {
                             error: Some(SourceError::PaginationGap),
                         };
                     };
-                    if next_offset >= envelope.pagination.count {
+                    // The largest total stands: a record deleted between pages lowers the next one and
+                    // moves a record not read yet onto a page already read.
+                    expected_total = expected_total.max(envelope.pagination.count);
+                    if next_offset >= expected_total {
                         return Listing { items, error: None };
                     }
                     if page_len == 0 {

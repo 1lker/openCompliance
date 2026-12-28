@@ -56,7 +56,7 @@ export function ChangeOutcome({ record, hasNoApprover, onSelectTab }: {
       key: "implemented", label: t("changes.implemented"), state: "done", date: record.actualAt ?? record.implementedAt,
       note: by(record.implementedBy), target: implementation,
     }]
-    : state === "rejected" ? []
+    : state === "rejected" || state === "not_carried_out" ? []
       : isClosed ? [{ key: "implemented", label: t("changes.implemented"), state: "todo", note: t("changes.notRecorded"), target: implementation }]
         : [{
           key: "implemented", label: t("changes.implemented"), state: state === "approved" ? "now" : "todo",
@@ -64,7 +64,9 @@ export function ChangeOutcome({ record, hasNoApprover, onSelectTab }: {
         }];
   const closed: OutcomeStep[] = isClosed
     ? [{ key: "closed", label: t("changes.closed"), state: "done", date: record.closedAt, note: by(record.closedBy), target: approval }]
-    : state === "rejected" ? [] : [{ key: "closed", label: t("changes.closed"), state: "todo" }];
+    : state === "not_carried_out"
+      ? [{ key: "not_carried_out", label: t("changes.notCarriedOut"), state: "done", date: record.closedAt, note: by(record.closedBy), target: approval }]
+      : state === "rejected" ? [] : [{ key: "closed", label: t("changes.closed"), state: "todo" }];
 
   const decidedAt = record.approvedAt ?? record.rejectedAt;
   const isApprovedAfter = record.changeType === "emergency" && record.implementedAt !== null

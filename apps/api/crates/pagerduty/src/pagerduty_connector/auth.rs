@@ -62,6 +62,8 @@ pub(crate) const SCOPE_USERS: &str = "users.read";
 pub(crate) const SCOPE_INCIDENTS: &str = "incidents.read";
 pub(crate) const SCOPE_INCIDENT_REVIEWS: &str = "incident_reviews.read";
 pub(crate) const SCOPE_AUDIT_RECORDS: &str = "audit_records.read";
+/// Read only when `major_incident_priorities` names a priority that no incident of the run has.
+pub(crate) const SCOPE_PRIORITIES: &str = "priorities.read";
 
 /// The six core read-only OAuth scopes requested for service on-call coverage and incident
 /// timings. Plan-gated `incident_reviews.read` and `audit_records.read` are requested in separate

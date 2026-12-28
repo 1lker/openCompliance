@@ -261,7 +261,6 @@ export default function DatadogConnection({ access }: {
       connected: t("providers.datadog.datadogIsConnectedAgain"),
       reconnectFailed: t("providers.datadog.datadogCouldNotBeReconnectedTryAgain"),
       menu: t("providers.datadog.datadogConnectionActions"),
-      subtitle: t("providers.datadog.scheduledRunsReadDatadogAtThisIntervalIn"),
       confirm: t("providers.datadog.disconnectDatadog"),
       hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2"),
       runAgain: t("providers.common.runAgain"),
@@ -303,7 +302,6 @@ export default function DatadogConnection({ access }: {
         provider="datadog"
         setup={{
           access,
-          consequence: t("providers.datadog.logRetentionArchiveAndDetectionRuleChecksCannot"),
           permissions: (
             <DatadogAccessRegion
               permissions={connection.permissions}

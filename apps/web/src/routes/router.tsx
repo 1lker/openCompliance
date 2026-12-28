@@ -310,7 +310,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.people,
-    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing", "accounts", "person", "show", "system"),
+    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing", "accounts", "person", "show", "system", "month"),
     ...screenOptions("people", () => import("./screens/PeopleScreen")),
   });
   const governanceRegistersRoute = createRoute({
@@ -387,7 +387,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const apiTokensRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["api-tokens"],
-    validateSearch: searchParams("create", "rule", "q"),
+    validateSearch: searchParams("create", "rule", "list", "q"),
     ...screenOptions("api-tokens", () => import("./screens/ApiTokensScreen")),
   });
   const aiAssistantsRoute = createRoute({
@@ -445,7 +445,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
     validateSearch: searchParams(
-      "pack", "tab", "section", "requirement", "starter", "missing", "period", "state", "q",
+      "pack", "tab", "section", "requirement", "starter", "missing", "period", "state", "q", "show",
       "baseline", "level", "riskClass", "role", "specificationType", "appliesFrom",
       "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId", "statement", "peek", "page", "historyPage",
     ),
@@ -511,6 +511,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["email-domains"],
     validateSearch: searchParams(),
     ...screenOptions("email-domains", () => import("./screens/EmailDomainsScreen")),
+  });
+  const websitesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.websites,
+    validateSearch: searchParams(),
+    ...screenOptions("websites", () => import("./screens/WebsitesScreen")),
   });
   const azureRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -703,6 +709,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.personio,
     validateSearch: searchParams(),
     ...screenOptions("personio", () => import("./screens/PersonioScreen")),
+  });
+  const hibobRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.hibob,
+    validateSearch: searchParams(),
+    ...screenOptions("hibob", () => import("./screens/HibobScreen")),
   });
   const auth0Route = createRoute({
     getParentRoute: () => rootRoute,
@@ -976,6 +988,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "severity",
       "source",
       "timeliness",
+      "exploited",
       "scopeId",
       "ownerMemberId",
       "foundFrom",
@@ -1133,6 +1146,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       googleCloudRoute,
       slackRoute,
       emailDomainsRoute,
+      websitesRoute,
       azureRoute,
       awsRoute,
       entraRoute,
@@ -1165,6 +1179,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       snykRoute,
       fleetRoute,
       personioRoute,
+      hibobRoute,
       auth0Route,
       tailscaleRoute,
       sentineloneRoute,
@@ -1229,6 +1244,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       unknownPathRoute,
     ]),
     context: { session: {} },
+    // What no route catches (a fault in the shell) reaches the failure page `main.tsx` draws, not the router's own.
+    disableGlobalCatchBoundary: true,
     parseSearch: parseUrlSearch,
     stringifySearch: stringifyUrlSearch,
   });

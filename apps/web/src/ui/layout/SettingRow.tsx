@@ -109,12 +109,14 @@ export function SettingFold({ label, count, isOpen, onOpenChange, children }: {
 /**
  * Two controls for one setting (a switch with its label, then a menu), in fixed columns so they line up from row to
  * row in a `SettingRows controls="paired"` list whatever the row's text. When the list is narrow they stack in one
- * column of the same width.
+ * column of the same width. A `middle` control (a second switch) gets a column of its own and shares the first one's
+ * line when they stack.
  */
-export function SettingControlPair({ first, second }: { first: ReactNode; second: ReactNode }) {
+export function SettingControlPair({ first, middle, second }: { first: ReactNode; middle?: ReactNode; second: ReactNode }) {
   return (
-    <div className="oc-setting-control-pair">
+    <div className="oc-setting-control-pair" data-controls={middle ? 3 : undefined}>
       <div className="oc-setting-control-pair-first">{first}</div>
+      {middle && <div className="oc-setting-control-pair-middle">{middle}</div>}
       <div className="oc-setting-control-pair-second">{second}</div>
     </div>
   );
@@ -122,9 +124,11 @@ export function SettingControlPair({ first, second }: { first: ReactNode; second
 
 type ToggleProps = {
   title: string;
-  description: string;
+  description?: string;
   /** The description is a state or a caution (why the switch is off or locked): it stays under the title. */
   isDescriptionShown?: boolean;
+  /** The setting's state in a few words, under the title; the description stays behind its (i). */
+  note?: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -134,12 +138,12 @@ type ToggleProps = {
  * One switch as a row of a `ToggleRows` list: its name and one supporting sentence at the start, the switch at the
  * end. The switch itself shows the state, so the row never changes its frame or fill with it.
  */
-export function ToggleRow({ title, description, isDescriptionShown, checked, disabled, onChange }: ToggleProps) {
+export function ToggleRow({ title, description, isDescriptionShown, note, checked, disabled, onChange }: ToggleProps) {
   return (
     <li className="oc-setting-row">
       <Switch
         label={title}
-        {...isDescriptionShown ? { description } : { labelTooltip: description }}
+        {...isDescriptionShown ? { description } : { labelTooltip: description, description: note }}
         labelPosition="start"
         labelSpacing="spread"
         width="100%"

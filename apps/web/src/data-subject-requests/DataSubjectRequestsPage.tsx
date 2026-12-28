@@ -707,18 +707,16 @@ export function DataSubjectRequestsPage({
                 }
               />
             ) : filtered ? (
-              <EmptyState
+              <OcEmptyState variant="no-results"
                 headingLevel={2}
-                isCompact
-                title={t("dsr.noMatches")}
-                description={t("dsr.filtersHint")}
-                actions={<Button label={t("dsr.clearFilters")} variant="secondary" onClick={clearFilters} />}
-              />
+                action={<Button label={t("dsr.clearFilters")} variant="secondary" onClick={clearFilters} />}>
+                {t("dsr.noMatches")}
+              </OcEmptyState>
             ) : (
               <OcEmptyState variant="first-use" headingLevel={2}
                 hint={
                   canManage
-                    ? t("dsr.emptyHint")
+                    ? undefined
                     : access.role === "reviewer"
                       ? t("dsr.emptyReviewer")
                       : t("dsr.emptyOperator")

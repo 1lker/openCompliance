@@ -8,7 +8,7 @@ export function higherTier(left: VendorTier, right: VendorTier): VendorTier {
 
 /** The tier that the data shared with a vendor sets on its own, before any question is answered. */
 export function baselineTierOf(vendor: Vendor, tiering: Tiering): VendorTier {
-  return tiering.dataShared.tiers[vendor.dataShared] ?? "low";
+  return (vendor.dataShared && tiering.dataShared.tiers[vendor.dataShared]) ?? "low";
 }
 
 /** The tier questions that can still raise the tier above what the data shared already sets. */

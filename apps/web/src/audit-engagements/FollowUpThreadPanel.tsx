@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Link } from "@astryxdesign/core/Link";
@@ -27,7 +26,7 @@ import { Actions, ContentStack, InlineRow, PageFailure, Rows, TightStack } from 
 import { Region } from "../ui/Region";
 import { ReferenceText } from "../ui/ReferenceText";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { FeedbackKindText } from "./FeedbackKindText";
 import {
@@ -55,11 +54,11 @@ const NO_ATTACHMENT_VALUE = "__none__";
 
 export function FollowUpTurnStateText({ state }: { state: FollowUpTurnState }) {
   const { t: auditT } = useTranslation("audit-engagements");
-  if (state === "resolved") return <AuditLifecycleText kind="follow_up" state="resolved" />;
+  if (state === "resolved") return <LifecycleText kind="follow_up" state="resolved" />;
   if (state === "waiting_on_reviewer") {
-    return <AuditLifecycleText kind="follow_up" state="responded" detail={auditT("waitingOnReviewer")} />;
+    return <LifecycleText kind="follow_up" state="responded" detail={auditT("waitingOnReviewer")} />;
   }
-  return <AuditLifecycleText kind="follow_up" state="open" detail={auditT("waitingOnOperator")} />;
+  return <LifecycleText kind="follow_up" state="open" detail={auditT("waitingOnOperator")} />;
 }
 
 export function FeedbackAttachments({
@@ -109,6 +108,7 @@ export function FollowUpThreadPanel({
   refreshNonce,
   headingLevel = 2,
   onClose,
+  onEntriesShown,
   onInspectSelection,
   onFeedbackCommitted,
   onEngagementMissing,
@@ -121,6 +121,8 @@ export function FollowUpThreadPanel({
   refreshNonce: number;
   headingLevel?: 2 | 3;
   onClose: () => void;
+  /** The IDs of the entries the thread shows, empty until it has loaded, so that the list beneath can leave them out. */
+  onEntriesShown: (entryIds: ReadonlySet<string>) => void;
   onInspectSelection: (selection: FeedbackSelection) => void;
   onFeedbackCommitted: () => void;
   onEngagementMissing: () => void;
@@ -150,6 +152,11 @@ export function FollowUpThreadPanel({
     onEngagementMissing,
     onAuthFailure,
   });
+
+  useEffect(() => {
+    onEntriesShown(new Set(thread ? [thread.followUp.id, ...thread.entries.map((entry) => entry.id)] : []));
+    return () => onEntriesShown(new Set());
+  }, [onEntriesShown, thread]);
 
   const [replyNote, setReplyNote] = useState("");
   const [sourceReference, setSourceReference] = useState("");
@@ -605,8 +612,6 @@ export function FollowUpThreadPanel({
                 onClick={() => unsaved.guard(() => onInspectSelection(thread.followUp.selection))}
               >{auditT("inspect")}</Button>
             </InlineRow>
-
-            <Divider />
 
             {thread.nextBefore && (
               <Actions stretchBelow="narrow">

@@ -9,6 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{InField, invalid_field, refused_body};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -282,16 +283,23 @@ struct Fields {
     repeat: AdHocRepeat,
 }
 
+/// The first and the last year the task table stores.
+const FIRST_DUE_YEAR: i32 = 2000;
+const LAST_DUE_YEAR: i32 = 9999;
+
 async fn fields(
     db: &mut PgConnection,
     member: &Member,
     input: &WriteAdHocTask,
 ) -> Result<Fields, AppError> {
     bind_member(member, &input.workspace_id, &input.member_id)?;
-    let title = text(&input.title, TITLE_MAX)?;
-    let details = optional_text(input.details.as_deref(), TEXT_MAX)?;
+    let title = text(&input.title, TITLE_MAX).in_field("title")?;
+    let details = optional_text(input.details.as_deref(), TEXT_MAX).in_field("details")?;
     if !valid_id(&input.owner_member_id) {
-        return Err(invalid());
+        return Err(invalid_field("ownerMemberId"));
+    }
+    if input.due_on.year() > LAST_DUE_YEAR {
+        return Err(invalid_field("dueOn"));
     }
     access::require_admitted_member(
         db,
@@ -450,7 +458,7 @@ pub async fn create(
     payload: Result<Json<WriteAdHocTask>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AdHocTask>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     let request_id = match (&input.request_id, input.expected_version) {
         (Some(request_id), None) if valid_id(request_id) => request_id.clone(),
         _ => return Err(invalid()),
@@ -576,12 +584,16 @@ pub async fn update(
     payload: Result<Json<WriteAdHocTask>, JsonRejection>,
 ) -> Result<Json<AdHocTask>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     let id = positive_id(&id)?;
     let expected = match (&input.request_id, input.expected_version) {
         (None, Some(version)) if version > 0 => version,
         _ => return Err(invalid()),
     };
+    // Creating a task refuses every past day under a code of its own.
+    if input.due_on.year() < FIRST_DUE_YEAR {
+        return Err(invalid_field("dueOn"));
+    }
     let fields = fields(&mut tx, &member, &input).await?;
     let current: Option<(i32, bool, String)> = sqlx::query_as(
         "SELECT version, outcome IS NOT NULL, owner_member_id FROM ad_hoc_tasks
@@ -710,10 +722,10 @@ pub async fn complete(
     payload: Result<Json<CompleteAdHocTask>, JsonRejection>,
 ) -> Result<Json<AdHocTask>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     bind_member(&member, &input.workspace_id, &input.member_id)?;
     let id = positive_id(&id)?;
-    let note = optional_text(input.note.as_deref(), TEXT_MAX)?;
+    let note = optional_text(input.note.as_deref(), TEXT_MAX).in_field("note")?;
     let changed = complete_owned(&mut tx, &member, id, note).await?;
     let task = task(&mut tx, &member, id).await?;
     record_writes::finish_with_change(&mut tx, &task.id, task.version, changed).await?;
@@ -786,10 +798,10 @@ pub async fn not_relevant(
     payload: Result<Json<MarkAdHocTaskNotRelevant>, JsonRejection>,
 ) -> Result<Json<AdHocTask>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     bind_member(&member, &input.workspace_id, &input.member_id)?;
     let id = positive_id(&id)?;
-    let justification = text(&input.justification, TEXT_MAX)?;
+    let justification = text(&input.justification, TEXT_MAX).in_field("justification")?;
     let open = lock_open(&mut tx, &member, id).await?;
     match open.outcome {
         Some(AdHocOutcome::NotRelevant) if open.closure_note.as_deref() == Some(&justification) => {

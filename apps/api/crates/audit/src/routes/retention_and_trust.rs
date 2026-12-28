@@ -177,6 +177,11 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), access_requests::list),
         )
         .route(
+            "/trust-center/access-requests/decline-waiting",
+            route_guard::post(Members(MANAGE_PROGRAM), access_requests::decline_waiting)
+                .layer(DefaultBodyLimit::max(access_requests::REQUEST_BODY_LIMIT)),
+        )
+        .route(
             "/trust-center/access-requests/{id}/approve",
             route_guard::post(DirectMembers(MANAGE_PROGRAM), access_requests::approve)
                 .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
@@ -226,6 +231,26 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::post(
                 DirectMembers(MANAGE_PROGRAM),
                 trust_center::withdraw_document,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/trust-center/policies",
+            route_guard::get(Members(MANAGE_PROGRAM), trust_center::policies::list),
+        )
+        .route(
+            "/trust-center/policies/{policyId}",
+            route_guard::put(
+                DirectMembers(MANAGE_PROGRAM),
+                trust_center::policies::publish,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/policies/{policyId}/withdraw",
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                trust_center::policies::withdraw,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
@@ -289,6 +314,15 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
             ),
         )
         .route(
+            "/public/trust-center/{slug}/policies/{id}/download",
+            route_guard::get(
+                Public(
+                    "serves the revision in force of a policy a member published on the Trust Center, as a PDF without the names of owner and approvers",
+                ),
+                trust_center::policies::public_download,
+            ),
+        )
+        .route(
             "/public/trust-center/{slug}/subscriptions",
             route_guard::post(
                 Public("Visitors can ask for a confirmation email without joining a workspace."),
@@ -337,6 +371,22 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
                 access_requests::create,
             )
             .layer(DefaultBodyLimit::max(access_requests::REQUEST_BODY_LIMIT)),
+        )
+        .route(
+            "/public/trust-center/{slug}/access-requests/unconfirmed",
+            route_guard::post(
+                Public("The token from the email opens only the request it was sent for, so its visitor sees what they confirm."),
+                access_requests::unconfirmed,
+            )
+            .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
+            "/public/trust-center/{slug}/access-requests/confirm",
+            route_guard::post(
+                Public("The single-use email token proves the request came from its address."),
+                access_requests::confirm,
+            )
+            .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
         )
         .route(
             "/public/trust-center/{slug}/access/{token}",

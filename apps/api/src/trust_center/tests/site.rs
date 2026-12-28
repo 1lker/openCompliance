@@ -171,36 +171,53 @@ async fn the_site_answers_only_its_workspaces_public_trust_center() {
 
     // A visitor has one share of a form, whichever of the two addresses it is sent to. This server
     // sends no mail, so a subscription within the share is answered 503.
-    let subscribe = async |router: &Router, visitor: &str| {
+    let subscribe = async |router: &Router, visitor: &str, email: &str| {
         let proxy = std::net::SocketAddr::from(([172, 18, 0, 3], 443));
         let request = Request::post(format!("{public}/subscriptions"))
             .extension(axum::extract::ConnectInfo(proxy))
             .header("x-forwarded-for", visitor)
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(
-                json!({ "email": "ana@buyer.example", "language": "en" }).to_string(),
+                json!({ "email": email, "language": "en" }).to_string(),
             ))
             .unwrap();
         router.clone().oneshot(request).await.unwrap().status()
     };
+    let ana = "ana@buyer.example";
     for _ in 0..25 {
         for router in [&fx.app, &fx.site] {
             assert_eq!(
-                subscribe(router, "8.8.8.8").await,
+                subscribe(router, "8.8.8.8", ana).await,
                 StatusCode::SERVICE_UNAVAILABLE
             );
         }
     }
     for router in [&fx.app, &fx.site] {
         assert_eq!(
-            subscribe(router, "8.8.8.8").await,
+            subscribe(router, "8.8.8.8", ana).await,
             StatusCode::TOO_MANY_REQUESTS
         );
         assert_eq!(
-            subscribe(router, "9.9.9.9").await,
+            subscribe(router, "9.9.9.9", ana).await,
             StatusCode::SERVICE_UNAVAILABLE
         );
     }
+    // The forms take an address only when all of it is shown, and keep a domain in other letters in
+    // its ASCII form.
+    for unlike in [
+        "ana\u{200b}@buyer.example",
+        "ana@\u{202e}elpmaxe.reyub",
+        "ana\u{e0061}@buyer.example",
+    ] {
+        assert_eq!(
+            subscribe(&fx.site, "9.9.9.9", unlike).await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        open_compliance_core::validation::valid_mailbox("ana@ex\u{430}mple.org").as_deref(),
+        Some("ana@xn--exmple-4nf.org")
+    );
 
     // The two icon addresses a client tries without reading the page lead to this workspace's
     // public icon routes and nowhere else. It has no logo, so the picture made from one answers

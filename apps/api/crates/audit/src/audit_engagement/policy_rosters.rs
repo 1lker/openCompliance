@@ -33,6 +33,7 @@ use crate::{
     valid_id,
     validation::positive_id,
 };
+use open_compliance_core::csv_export::CsvSeparator;
 
 /// A dated acknowledgement roster for a published policy revision, frozen immediately at
 /// selection time.
@@ -668,7 +669,11 @@ pub async fn export_engagement_policy_roster(
 
     let snapshot = frozen.to_snapshot();
     let (content_type, ext, bytes) = match query.format {
-        PolicyExportFormat::Csv => ("text/csv; charset=utf-8", "csv", render_csv(&snapshot)?),
+        PolicyExportFormat::Csv => (
+            "text/csv; charset=utf-8",
+            "csv",
+            render_csv(&snapshot, CsvSeparator::Comma)?,
+        ),
         PolicyExportFormat::Json => (
             "application/json; charset=utf-8",
             "json",

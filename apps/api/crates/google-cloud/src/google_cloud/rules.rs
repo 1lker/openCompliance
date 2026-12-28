@@ -1188,8 +1188,11 @@ fn check(
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
     let resources = std::mem::take(&mut rule_eval.evaluation.resources);
-    let result =
+    let mut result =
         super::trim::fit_check_result(rule, &snapshot.project, rule_eval, started_at, finished_at);
+    if let Some(passed_over) = super::untested::passed_over(rule, snapshot) {
+        result = result.passing_over(passed_over);
+    }
     if result.collection().coverage.state() != crate::connector_contract::CoverageState::Complete {
         return result;
     }

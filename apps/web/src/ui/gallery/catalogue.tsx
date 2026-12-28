@@ -61,6 +61,7 @@ export const CATALOGUE: readonly CatalogueCategory[] = [
       { id: "gallery-tiles", title: "Tiles" },
       { id: "gallery-severity", title: "Severity grid" },
       { id: "gallery-facts", title: "Facts" },
+      { id: "gallery-aside-section", title: "Repeated parts of a page" },
       { id: "gallery-settings", title: "Settings" },
       { id: "gallery-regions", title: "Regions" },
     ],

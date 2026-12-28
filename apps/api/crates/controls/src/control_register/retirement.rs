@@ -8,6 +8,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::invalid_field::{InField, refused_body};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -83,7 +84,8 @@ impl RetireControl {
             .as_deref()
             .filter(|value| !value.trim().is_empty())
             .map(|value| text(value, TEXT_MAX))
-            .transpose()?;
+            .transpose()
+            .in_field("reason")?;
         Ok(())
     }
 }
@@ -188,7 +190,7 @@ pub async fn retire(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let due_soon = due_soon_days(window);
     let id = positive_id(&id)?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(refused_body)?;
     input.validate(&member)?;
 
     let existing_row: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(

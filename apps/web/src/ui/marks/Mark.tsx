@@ -25,6 +25,7 @@ const tileGlyphs: Record<ConnectorTile, OcIconName> = {
   cloud: "oc:markCloud",
   chat: "oc:markChat",
   mail: "oc:markMail",
+  web: "oc:markWeb",
 };
 
 const markSizeClass: Record<MarkSize, string> = {

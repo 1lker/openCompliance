@@ -76,6 +76,7 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       links: [],
       autoApproveDomains: [],
       ndaExempt: [],
+      blockedSenders: [],
       brandAccent: null,
       design: "classic",
       faviconUrl: null,

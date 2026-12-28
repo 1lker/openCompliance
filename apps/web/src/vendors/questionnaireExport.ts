@@ -23,31 +23,6 @@ const ANSWER_TYPE_LABELS: Record<AnswerType, string> = {
   get document_or_url() { return translate("documentOrURL"); },
 };
 
-/**
- * Neutralizes spreadsheet formula injection on untrusted free-text CSV cells by prefixing a
- * leading `'` (matching `csv_safe_cell` in the API's roster export).
- */
-export function csvSafeCell(value: string): string {
-  if (
-    value.startsWith("\t")
-    || value.startsWith("\r")
-    || value.startsWith("\n")
-    || /^[=+\-@]/.test(value.trimStart())
-  ) {
-    return `'${value}`;
-  }
-  return value;
-}
-
-/** Formats one RFC 4180 CSV field with formula-injection neutralization. */
-export function escapeCsvField(value: string): string {
-  const safe = csvSafeCell(value);
-  if (/[",\r\n]/.test(safe)) {
-    return `"${safe.replaceAll("\"", "\"\"")}"`;
-  }
-  return safe;
-}
-
 /** Builds a clean ASCII filename prefix from a vendor name and tier. */
 export function questionnaireFileSlug(vendorName: string, tier: VendorTier): string {
   const normalized = vendorName
@@ -64,11 +39,11 @@ function optionsSummary(question: ReviewQuestion): string {
   return (question.options ?? []).map((option) => option.label).join("; ");
 }
 
-/** Builds a deterministic UTF-8 CSV (CRLF line endings) ready to send to the vendor or attach to a review. */
-export function buildQuestionnaireCsv(
+/** The rows of the CSV file to send to the vendor or attach to a review, the header first. */
+export function questionnaireRows(
   questionSet: VendorReviewQuestionsResponse,
   answers: Readonly<QuestionnaireAnswers>,
-): string {
+): string[][] {
   const domainTitles = new Map(questionSet.domains.map((domain) => [domain.id, domain.title]));
   const header = [
     "question_id",
@@ -80,8 +55,8 @@ export function buildQuestionnaireCsv(
     "evidence_expected",
     "answer",
   ];
-  const rows = [
-    header.map(escapeCsvField).join(","),
+  return [
+    header,
     ...questionSet.questions.map((question) => [
       question.id,
       domainTitles.get(question.domain) ?? question.domain,
@@ -91,9 +66,8 @@ export function buildQuestionnaireCsv(
       question.conditionalOn?.note ?? "",
       question.evidenceExpected,
       formatAnswerLabel(question, answers[question.id]),
-    ].map(escapeCsvField).join(",")),
+    ]),
   ];
-  return `${rows.join("\r\n")}\r\n`;
 }
 
 /** Builds a deterministic JSON export of the vendor's matched question set and any entered answers. */

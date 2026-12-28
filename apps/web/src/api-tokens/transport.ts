@@ -25,8 +25,8 @@ export type NewApiToken = Omit<CreateApiTokenBody, "requestId">;
 /** A created token and, once, its value: null when a repeated request finds the token already used. */
 export type CreatedApiToken = { token: ApiTokenRow; value: string | null };
 
-/** What each scope lets a token do, least first, as the API lists them. */
-export const apiTokenScopes: Record<ApiTokenScope, { label: string; description: string }> = {
+/** What each scope lets a token do, least first, as the API lists them. A description says only what the label does not. */
+export const apiTokenScopes: Record<ApiTokenScope, { label: string; description?: string }> = {
   rotate_token: {
     get label() { return translate("rotateToken"); },
     get description() { return translate("rotateHint"); },
@@ -42,6 +42,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   push_results: {
     get label() { return translate("pushResults"); },
     get description() { return translate("pushResultsHint"); },
+  },
+  push_records: {
+    get label() { return translate("pushRecords"); },
+    get description() { return translate("pushRecordsHint"); },
   },
   upload_evidence: {
     get label() { return translate("uploadEvidence"); },
@@ -77,11 +81,9 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   },
   write_controls: {
     get label() { return translate("writeControls"); },
-    get description() { return translate("writeControlsHint"); },
   },
   write_risks: {
     get label() { return translate("writeRisks"); },
-    get description() { return translate("writeRisksHint"); },
   },
   write_policies: {
     get label() { return translate("writePolicies"); },
@@ -89,7 +91,6 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   },
   write_vendors: {
     get label() { return translate("writeVendors"); },
-    get description() { return translate("writeVendorsHint"); },
   },
   write_tasks: {
     get label() { return translate("writeTasks"); },
@@ -132,6 +133,8 @@ export function isApiTokenRow(value: unknown): value is ApiTokenRow {
     && Array.isArray(value.scopes) && value.scopes.every((scope) => typeof scope === "string" && Object.hasOwn(apiTokenScopes, scope))
     && Array.isArray(value.customRules)
     && value.customRules.every((rule) => isRecord(rule) && typeof rule.id === "string" && typeof rule.title === "string")
+    && Array.isArray(value.customLists)
+    && value.customLists.every((list) => isRecord(list) && isProgramRecordId(list.id) && isNonBlankString(list.name))
     && Array.isArray(value.controls) && value.controls.every(isUploadControl)
     && Array.isArray(value.evidenceRequests) && value.evidenceRequests.every(isUploadEvidenceRequest)
     && typeof value.hint === "string" && /^oct_[0-9a-f]{16}$/.test(value.hint)

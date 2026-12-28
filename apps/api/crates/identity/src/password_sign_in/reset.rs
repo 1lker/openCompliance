@@ -22,15 +22,15 @@ use open_compliance_core::{
     errors, mail_language_sql,
     outbound_mail::Mailer,
     server_secret::EncryptionSecret,
-    signin_throttle::{MemberTarget, PeerAddr, SignInThrottle},
+    signin_throttle::{PeerAddr, SignInThrottle},
     workspace_logo::{self, PrintLogo},
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
 
 use super::{
-    Attempt, SIGN_IN_CHECKS, STEP_TRIES, acceptable_password, factors, held, in_turn,
-    member_target, offered, password_count, record_limit, refused, second_step, unavailable,
+    Attempt, Counted, SIGN_IN_CHECKS, STEP_TRIES, acceptable_password, factors, guessable, held,
+    in_turn, member_target, offered, record_limit, refused, second_step, unavailable,
 };
 
 /// How long a reset link works. The same number is in the table's default and in the email.
@@ -276,21 +276,15 @@ fn link_gone() -> AppError {
 }
 
 /// Where the one new password being hashed for a member's reset is kept under way.
-fn reset_under_way(workspace: &str, member: &str) -> MemberTarget {
-    MemberTarget {
-        workspace_id: workspace.to_owned(),
-        member_id: format!("reset:{member}"),
-    }
+fn reset_under_way(workspace: &str, member: &str) -> Counted {
+    Counted::one(workspace, &format!("reset:{member}"))
 }
 
 /// Where wrong second steps on a member's reset links are counted: apart from their sign-ins,
 /// so somebody who reads the member's mailbox but does not know the password cannot use up the
 /// second steps of the member's own sign-in and keep them out.
-fn reset_step_count(workspace: &str, member: &str) -> MemberTarget {
-    MemberTarget {
-        workspace_id: workspace.to_owned(),
-        member_id: format!("reset-step:{member}"),
-    }
+fn reset_step_count(workspace: &str, member: &str) -> Counted {
+    Counted::one(workspace, &format!("reset-step:{member}"))
 }
 
 /// A link that works, for a member who still signs in with a password at the email it went to.
@@ -322,7 +316,7 @@ macro_rules! link_works {
         (status = 401, description = "`credentials_invalid`: the code is wrong or was used. `sign_in_required`: the workspace no longer signs this member in by password. Or the reviewer's audit access has ended: then the explanation is included and nothing changes", body = AccessEndedRefusal),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "The link no longer works: it was used, replaced by a newer one or has run out, the password it was made for was changed, or its member no longer signs in with a password at the email it went to. Or password sign-in is unavailable in this mode", body = ApiError),
-        (status = 422, description = "`password_too_short`", body = ApiError),
+        (status = 422, description = "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's", body = ApiError),
         (status = 429, description = "Too many failed sign-in attempts, or the server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be changed", body = ApiError)
     )
@@ -364,6 +358,14 @@ pub async fn finish(
     .ok_or_else(link_gone)?;
     let counted = reset_step_count(&workspace, &member);
     attempt.admit(&counted)?;
+    {
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        guessable::refuse_guessable(&mut connection, &workspace, &member, &input.password).await?;
+    }
     // One new password is hashed for a member at a time, in the sign-ins' line. Hashing proves
     // nothing, so nothing is counted for it: the second step below is what is counted.
     let under_way = attempt.begin(&state, &reset_under_way(&workspace, &member), true)?;
@@ -494,7 +496,7 @@ pub async fn finish(
     tx.commit().await.map_err(errors::database_unavailable)?;
     attempt.succeeded(&counted);
     // The wrong passwords tried before the reset are behind the member now.
-    attempt.succeeded(&password_count(&email));
+    attempt.succeeded(&attempt.password_count(&email));
     cookies.append(header::SET_COOKIE, state.access.sign_in_step_cookie("", 0));
     Ok((StatusCode::NO_CONTENT, cookies))
 }

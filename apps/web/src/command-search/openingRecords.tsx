@@ -19,7 +19,7 @@ export function waitingRecords(work: MyWork, access: WorkspaceAccess, openId: st
   const here = window.location.pathname + window.location.search;
   const isOpen = (href: string) => href === here || (openId !== undefined && recordAtHref(href) === openId);
   return WAITING_GROUPS.flatMap((group) => queueRows(work.groups[group].items, group))
-    .map((row) => ({ row, href: workRowHref(row, row.group, access) }))
+    .map((row) => ({ row, href: workRowHref(row, row.group, access, work.scope) }))
     .filter(({ href }) => !isOpen(href))
     .slice(0, OPENING_ROWS)
     .map(({ row, href }) => ({
@@ -28,7 +28,7 @@ export function waitingRecords(work: MyWork, access: WorkspaceAccess, openId: st
       group: translate("myWork.group.waitingForYou"),
       icon: workGlyph(row.kind),
       hint: workKindLabel(row.kind),
-      note: <WorkUrgency item={row} asOf={work.asOf} />,
+      note: <WorkUrgency item={row} asOf={work.asOf} memberId={access.memberId} />,
       href,
       opens: recordAtHref(href),
     }));

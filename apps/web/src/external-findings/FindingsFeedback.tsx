@@ -10,7 +10,7 @@ export function FindingsSkeleton() {
 /** Loading skeleton matching the full External Finding record page layout. */
 export function FindingRecordSkeleton() {
   const { t } = useTranslation("incidents-actions-registers");
-  return <PageSkeleton kind="record" label={t("loadingFindingDetails")} />;
+  return <PageSkeleton kind="record" label={t("loadingFindingDetails")} hasOutcome hasTabs />;
 }
 
 /** Loading skeleton matching the finding peek drawer body. */

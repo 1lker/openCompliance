@@ -130,6 +130,7 @@ impl AuthToken {
     }
 }
 
+#[derive(Clone)]
 pub struct Anthropic {
     client: Client,
     origin: Url,

@@ -26,9 +26,9 @@ export const VENDOR_SORT_OPTIONS: { value: VendorSort; label: string }[] = [
 
 const display = listDisplay("tier", ["tier", "owner", "review", "certificate", "signals", "threads"]);
 
-/** The page's lists: the register's two, and the vendors suggested for it. */
-export type VendorListView = VendorView | "suggested";
-const LIST_VIEWS: readonly VendorListView[] = ["subprocessors", "suggested"];
+/** The page's lists: the register's two, and the vendors suggested for it, and the register of information of DORA. */
+export type VendorListView = VendorView | "suggested" | "dora";
+const LIST_VIEWS: readonly VendorListView[] = ["subprocessors", "suggested", "dora"];
 
 export interface VendorRoute extends ListDisplay {
   view: VendorListView;

@@ -86,7 +86,7 @@ export type HomeStat = {
  */
 export function StatLines({ items, label }: { items: readonly HomeStat[]; label: string }) {
   return (
-    <ul className="oc-home-stats" role="group" aria-label={label}>
+    <ul className="oc-home-stats" role="list" aria-label={label}>
       {items.map((item) => {
         const line = (
           <span className="oc-home-stat-line">

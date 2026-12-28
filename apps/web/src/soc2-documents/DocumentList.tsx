@@ -129,6 +129,7 @@ export default function DocumentList({ access, page, onNavigateSearch, onAccessC
               { key: "period", label: t("details.period") },
               { key: "left", label: t("record.gaps") },
               { key: "changed", label: t("record.changedBy") },
+              { key: "status", label: t("list.status") },
             ]}
             isOneColumnList
             pagination={(

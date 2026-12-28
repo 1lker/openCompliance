@@ -134,7 +134,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         version: RULE_VERSION,
         checks: "Evaluates Falcon hosts segmented into workstations (ISM-0109), internet-facing servers (ISM-1906), and non-internet-facing servers (ISM-1907) using product_type_desc and operator-configured host groups/tags (never external_ip), optionally joined with the workspace's active MDM device roster for workstations (servers are evaluated from enrolled Falcon hosts only), for sensor presence, reduced_functionality_mode, and last_seen recency.",
         passes_when: "Hosts (and any active MDM device roster) were read in full, at least one workstation or server is in scope, staleness limit, Falcon Insight XDR entitlement, and (when servers exist) server exposure selectors are confirmed, and every in-scope workstation and server matches a Falcon host with reduced_functionality_mode = \"no\" and non-future last_seen within the operator staleness window.",
-        fails_when: "Hosts (and any active MDM device roster) were read in full, required settings and Falcon Insight XDR entitlement are confirmed, and any in-scope MDM workstation is absent from Falcon or any in-scope Falcon workstation or server reports reduced_functionality_mode = \"yes\" or exceeds the last_seen staleness window.",
+        fails_when: "Required settings and Falcon Insight XDR entitlement are confirmed, and any in-scope MDM workstation is absent from Falcon hosts that were read in full or any in-scope Falcon workstation or server that was read reports reduced_functionality_mode = \"yes\" or exceeds the last_seen staleness window.",
         insufficient_when: "Hosts: READ is denied (403), credentials fail (401), HTTP 429 exceeds the retry budget, host pagination stops before meta.pagination.total or returns invalid metadata, an active MDM device roster is incomplete, max_last_seen_staleness_hours is unset, falcon_insight_xdr_confirmed is unset or false, servers exist while both internet_facing_host_groups and internet_facing_host_tags are unset, any in-scope asset has unknown product_type_desc, reduced_functionality_mode, missing or future last_seen, platform, match key, or ambiguous MDM join, or zero assets are in scope.",
         ..RuleVersion::BASE
     }],
@@ -819,6 +819,21 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 
     if let Some(error) = inputs.hosts_error {
         let coverage = Coverage::interrupted(!inputs.hosts.is_empty(), coverage_reason(error));
+        // A host that was read and fails is a failure whatever was not read. A computer without a
+        // Falcon host proves nothing here: its host may be among those not read.
+        let (read, judged) = evaluate_read(inputs, parameters, None);
+        if read.outcome == Outcome::Failed {
+            return (
+                Assessment {
+                    coverage: coverage.state(),
+                    coverage_reasons: coverage.reasons().to_vec(),
+                    roster_source,
+                    roster_complete,
+                    ..read
+                },
+                judged,
+            );
+        }
         return (
             empty_insufficient_assessment(
                 coverage,
@@ -851,11 +866,25 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         );
     }
 
+    let (read, judged) = evaluate_read(inputs, parameters, inputs.roster.as_ref());
+    (
+        Assessment {
+            roster_source,
+            roster_complete,
+            ..read
+        },
+        judged,
+    )
+}
+
+/// Judges the hosts that were read, and the computers of `roster` without one.
+fn evaluate_read(
+    inputs: &Inputs,
+    parameters: &Parameters,
+    roster: Option<&device_roster::Recorded>,
+) -> (Assessment, JudgedInputs) {
     let hosts = latest_by_id(&inputs.hosts, |host| &host.device_id);
-    let roster_join = inputs
-        .roster
-        .as_ref()
-        .map(|recorded| join_mdm_roster(recorded, &hosts));
+    let roster_join = roster.map(|recorded| join_mdm_roster(recorded, &hosts));
 
     let exposure_confirmed = parameters.exposure_confirmed();
     let internet_facing_groups =
@@ -1103,8 +1132,8 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             coverage_reasons: coverage.reasons().to_vec(),
             missing_parameters,
             xdr_entitlement_confirmed: parameters.falcon_insight_xdr_confirmed,
-            roster_source,
-            roster_complete,
+            roster_source: None,
+            roster_complete: false,
             observed_at: inputs.observed_at,
             in_scope_hosts: judged.total_in_scope_hosts,
             workstations: judged.workstation_hosts,
@@ -1280,20 +1309,31 @@ pub fn result(
     let (_, judged_inputs) = evaluate(inputs, &parameters);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
 
-    let summary_detail = if let Some(error) = inputs.hosts_error {
+    let hosts_error = inputs.hosts_error.map(|error| {
         source_error_detail(
             error,
             "GET /devices/combined/devices/v1",
             HOSTS_SCOPE,
             "hosts",
         )
-    } else if let Some(recorded) = inputs.roster.as_ref().filter(|r| !r.roster.complete) {
+    });
+    let undecided = assessment.outcome != Outcome::Failed;
+    let summary_detail = if let Some(detail) = hosts_error.clone().filter(|_| undecided) {
+        detail
+    } else if let Some(recorded) = inputs
+        .roster
+        .as_ref()
+        .filter(|r| undecided && !r.roster.complete)
+    {
         format!(
             "{}, so MDM workstation EDR telemetry coverage cannot be judged.",
             recorded.shortfall()
         )
     } else {
         let roster_note = match &assessment.roster_source {
+            Some(source) if hosts_error.is_some() => format!(
+                "MDM roster ({source}) was not compared, because the Falcon host listing did not complete."
+            ),
             Some(source) => format!(
                 "MDM roster ({source}): {} matched, {} unmatched, {} undecided. Servers are evaluated from enrolled Falcon hosts only (not reconciled against an external cloud or server inventory).",
                 assessment.mdm_matched_computers,
@@ -1328,6 +1368,9 @@ pub fn result(
         observed_at: finished_at,
     }];
 
+    if let Some(detail) = hosts_error.filter(|_| !undecided) {
+        facts.push(rule_support::incomplete_reading(detail, finished_at));
+    }
     if inputs.hosts_error == Some(SourceError::ScopeDenied) {
         facts.push(Observation {
             key: format!("scope-{HOSTS_SCOPE}"),
@@ -1391,8 +1434,9 @@ pub fn result(
     listed.sort_by_key(|(priority, _)| *priority);
     let listed: Vec<ListedItem<'_>> = listed.into_iter().map(|(_, item)| item).collect();
 
-    let description = if inputs.hosts_error.is_some()
-        || inputs.roster.as_ref().is_some_and(|r| !r.roster.complete)
+    let description = if undecided
+        && (inputs.hosts_error.is_some()
+            || inputs.roster.as_ref().is_some_and(|r| !r.roster.complete))
     {
         "CrowdStrike Falcon EDR telemetry coverage could not be judged because the Falcon host listing or active MDM device roster was incomplete."
             .to_owned()

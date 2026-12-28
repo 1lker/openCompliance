@@ -66,9 +66,6 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
             <EmptyState
               variant="first-use"
               placement="region"
-              hint={treatmentActivity
-                ? t("risks.missingStrategyHint")
-                : t("risks.noPlanHint")}
             >
               {treatmentActivity ? t("risks.missingStrategy") : t("risks.noPlan")}
             </EmptyState>
@@ -87,7 +84,6 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
             <EmptyState
               variant="first-use"
               placement="region"
-              hint={t("risks.linkScopeHint")}
             >
               {t("risks.noScope")}
             </EmptyState>
@@ -114,7 +110,6 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
             <EmptyState
               variant="first-use"
               placement="region"
-              hint={t("risks.linkAnnexHint")}
             >
               {t("risks.noAnnex")}
             </EmptyState>

@@ -27,7 +27,9 @@ import {
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
+  type WorkScope,
   opensOwnAction,
+  taskRecordView,
 } from "./transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useConnectionReasons } from "../connectors/useConnectionReasons";
@@ -45,17 +47,18 @@ export function workKindLabel(kind: WorkKind): string {
 }
 
 const participantSteps = new Set<WorkAction>([
-  "acknowledge_policy", "complete_training", "complete_task", "upload_evidence",
+  "acknowledge_policy", "complete_training", "state_own_computer", "complete_task", "upload_evidence",
 ]);
 
-/** A finding needs the next action, since the kind alone does not say whether to report or retest. */
-const findingSteps = new Set<WorkAction>(["record_report", "record_retest", "assign_remediation"]);
+/** The actions a row names, since its kind alone does not say what to do: report or retest a finding, carry a change out. */
+const namedSteps = new Set<WorkAction>(["record_report", "record_retest", "assign_remediation", "implement_change"]);
 
 /** The actions with words of their own on the button of Home's first row; any other reads `Open`. */
 const leadSteps = new Set<WorkAction>([
-  "acknowledge_policy", "complete_training", "complete_task", "upload_evidence", "record_report", "record_retest",
+  "acknowledge_policy", "complete_training", "state_own_computer", "complete_task", "upload_evidence", "record_report", "record_retest",
   "assign_remediation", "review_control", "open_check", "review_audit", "record_vendor_review", "review_policy",
   "assign_owner", "open_connection", "verify_fix", "open_corrective_action", "respond", "send_reminders", "review_access",
+  "implement_change",
 ]);
 
 /** The verb of a row's own next step ("Upload evidence"). A row of many records opens their list. */
@@ -81,19 +84,15 @@ export function rowTitle(item: WorkItem): string {
   if (isGroupedRow(item) && item.kind === "control_review") {
     return translate("myWork.reviewControls", { count: item.count, value: formatInlineCount(item.count) });
   }
+  if (isGroupedRow(item) && item.primaryAction === "implement_change") {
+    return translate("myWork.recordChanges", { count: item.count, value: formatInlineCount(item.count) });
+  }
   if (item.id === "cadence" && (item.kind === "management_review" || item.kind === "internal_audit")) {
     return translate(`myWork.scheduled.${item.kind}`);
   }
   if (item.kind === "setup_step") return setupTitle(item);
+  if (item.kind === "device_statement") return translate("myWork.stateComputer");
   return item.checkId ? testTitle(item.title) : item.title;
-}
-
-/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
-  if (item.checkId) return "evidence";
-  if (!item.parentId) return "findings";
-  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
-  return item.revision !== null ? "controls" : "vendors";
 }
 
 /**
@@ -129,7 +128,7 @@ export function opensFindingAssignment(item: WorkItem, access: WorkspaceAccess):
 export function hasWorkItemPeek(item: WorkItem): boolean {
   if (item.kind === "control_review" || item.kind === "control_owner") return true;
   if (item.kind === "setup_evidence" || item.kind === "evidence_request") return Boolean(item.parentId);
-  if (item.kind === "training" || item.kind === "ad_hoc_task") return true;
+  if (item.kind === "training" || item.kind === "device_statement" || item.kind === "ad_hoc_task") return true;
   return (
     (item.kind === "failed_check"
       || item.kind === "insufficient_evidence"
@@ -177,10 +176,11 @@ function CheckWhy({ item }: { item: WorkItem }) {
  * Why a row needs attention: its result, health, or missing owner (when no Owner column is shown),
  * else its governing date in the group the server chose.
  */
-export function Why({ item, asOf, showOwner = false }: {
+export function Why({ item, asOf, showOwner = false, memberId }: {
   item: QueueRow;
   asOf: string;
   showOwner?: boolean;
+  memberId?: string;
 }) {
   const { t } = useTranslation("workspace-admin");
   switch (item.kind) {
@@ -195,7 +195,7 @@ export function Why({ item, asOf, showOwner = false }: {
   // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
   if (!showOwner && needsOwner(item)) return <Person person={null} emptyLabel={t("myWork.scope.no_owner")} />;
   // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
-  if (!showOwner && namesOtherOwner(item)) {
+  if (!showOwner && namesOtherOwner(item, memberId)) {
     return (
       <Person person={item.owner ?? null} markers={t("myWork.owner")} emptyLabel={t("myWork.scope.no_owner")}
         nameContent={item.owner && !item.owner.displayName.trim() ? t("members.unnamed") : undefined} />
@@ -218,12 +218,12 @@ export function Why({ item, asOf, showOwner = false }: {
 }
 
 /** Whether a row needs attention for a reason other than its date (result, health, or owner when no Owner column is shown). */
-export function hasReason(item: WorkItem, showOwner = false): boolean {
+export function hasReason(item: WorkItem, showOwner: boolean, memberId: string): boolean {
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
     return true;
   }
   if (showOwner) return false;
-  return needsOwner(item) || namesOtherOwner(item);
+  return needsOwner(item) || namesOtherOwner(item, memberId);
 }
 
 function needsOwner(item: WorkItem): boolean {
@@ -231,8 +231,8 @@ function needsOwner(item: WorkItem): boolean {
 }
 
 /** A remediation to assign that waits on this member because its owner may not open the task. */
-function namesOtherOwner(item: WorkItem): boolean {
-  return item.primaryAction === "assign_remediation" && item.ownerActive === false;
+function namesOtherOwner(item: WorkItem, memberId: string | undefined): boolean {
+  return item.primaryAction === "assign_remediation" && item.owner?.id !== memberId;
 }
 
 /** The owner as one plain fact on the meta line, with the status `Person` would show ("left the workspace"). */
@@ -250,6 +250,8 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "evidence_review",
   "review_follow_up",
   "exception_decision",
+  "policy_exception_decision",
+  "policy_exception_ending",
   "finding",
 ]);
 
@@ -271,14 +273,14 @@ function sharedTitles(rows: readonly QueueRow[]): ReadonlySet<string> {
  * or near it is ("10 days late" in the danger ink, "Today"), or since when it has waited, and no badge that repeats the
  * group's name. A state that names a person (no owner) stays, since the group does not say it.
  */
-function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
+function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean, memberId: string): { status?: ReactNode; date?: ReactNode } {
   // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
     // The row counts whole days ("Today", "2 d ago") and keeps the date as the element's title.
     return item.waitingSince ? { status: <UrgencyText><DaysAgo value={item.waitingSince} asOf={asOf} /></UrgencyText> } : {};
   }
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
-  if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} />, date: groupDate(item, asOf) };
+  if (hasReason(item, showOwner, memberId)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} memberId={memberId} />, date: groupDate(item, asOf) };
   const due = item.dueOn ? <WorkDate message="dueOn" value={item.dueOn} /> : undefined;
   // How late or near is the one phrase at the end; the due date itself is in the peek, so a row never says it twice.
   switch (item.group) {
@@ -299,8 +301,8 @@ function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?
 }
 
 /** Home's phrase for how late or near a row is, for another short list of the same work. */
-export function WorkUrgency({ item, asOf }: { item: QueueRow; asOf: string }) {
-  return homeRowEnd(item, asOf, false).status;
+export function WorkUrgency({ item, asOf, memberId }: { item: QueueRow; asOf: string; memberId: string }) {
+  return homeRowEnd(item, asOf, false, memberId).status;
 }
 
 /** The date a row's group is sorted by, as the row's meta line shows it. */
@@ -374,6 +376,7 @@ export function WorkRows({
   showOwner = false,
   selection,
   isBusy,
+  scope,
   isHome = false,
   leadKey,
 }: {
@@ -387,6 +390,8 @@ export function WorkRows({
   showOwner?: boolean;
   selection?: WorkRowSelection;
   isBusy?: boolean;
+  /** The queue the rows come from, which the register of a grouped row opens with. */
+  scope?: WorkScope;
   /** Home's rows: the group heading says why, so the end shows only how late or near (`homeRowEnd`). */
   isHome?: boolean;
   /** Home's row to start with: it shows its action as a button and says how late it is beside its kind. */
@@ -450,10 +455,10 @@ export function WorkRows({
         const peekable = isPeekableWorkItem(item, access, view === "my-work");
         const source = sourceOf(item);
         const detailText = detailOf(item);
-        const href = workRowHref(item, item.group, access);
+        const href = workRowHref(item, item.group, access, scope);
         const onActivate = opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined;
         const isCurrent = item.rowKey === activePeekKey;
-        const step = item.kind === "finding" && findingSteps.has(item.primaryAction)
+        const step = namedSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         if (!isHome) {
           const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training"
@@ -493,7 +498,7 @@ export function WorkRows({
             />
           );
         }
-        const { status, date } = homeRowEnd(item, asOf, showOwner);
+        const { status, date } = homeRowEnd(item, asOf, showOwner, access.memberId);
         const participantStep = access.role === "participant" && participantSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? workKindLabel(item.kind);
@@ -540,7 +545,7 @@ export function WorkRows({
           );
         }
         // On a phone a plain deadline can share the owner line. Never replace a separate date or a reason.
-        const inlineDue = isLead ? Boolean(status) : narrow && !isIssue && !date && !hasReason(item, showOwner) && Boolean(status);
+        const inlineDue = isLead ? Boolean(status) : narrow && !isIssue && !date && !hasReason(item, showOwner, access.memberId) && Boolean(status);
         if (inlineDue) metaFacts.push(status);
         const leadAction = isLead && <HomeLeadAction label={leadLabel(item)} title={title} href={href} onClick={onActivate} />;
         return (

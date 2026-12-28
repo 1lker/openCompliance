@@ -7,6 +7,9 @@ use utoipa::ToSchema;
 pub const DRAFT_MODEL_BYTES: usize = 200;
 pub const DRAFT_KEY_BYTES: usize = 4096;
 pub const DRAFT_BASE_URL_BYTES: usize = 2048;
+
+/// Longest link to where a change was approved, in bytes.
+pub const APPROVAL_LINK_BYTES: usize = 2048;
 pub const DRAFT_QUESTION_BYTES: usize = 4000;
 pub const DRAFT_OUTPUT_CHARS: usize = 16_000;
 pub const DRAFT_SCOPE_ENTRIES: i64 = 16;
@@ -14,6 +17,9 @@ pub const DRAFT_MATCHES_PER_COLLECTION: usize = 3;
 
 /// Records in one page of a workspace list (cursor paged, newest or first by the list's order).
 pub const PAGE_SIZE: usize = 30;
+
+/// The most records a register's CSV file holds. A workspace with more filters the list first.
+pub const EXPORT_ROWS_MAX: usize = 50_000;
 
 /// Longest identifier accepted by [`crate::valid_id`] (workspace, member, or request ID), in bytes.
 pub const ID_MAX: usize = 64;
@@ -44,6 +50,9 @@ pub const SIGNATURE_SOURCE_BYTES: usize = 6 * 1024 * 1024;
 pub const SIGNATURE_SIGNERS: usize = 20;
 /// Maximum pages before appending the certificate.
 pub const SIGNATURE_PAGES: usize = 200;
+
+/// An imported policy file with its pictures, base64-encoded.
+pub const POLICY_IMPORT_BODY_BYTES: usize = 9 * 1024 * 1024;
 
 /// Request body limit (1 KiB) for session, sign-in, switch, and minimal action payloads.
 pub const BODY_LIMIT_1K: usize = 1024;

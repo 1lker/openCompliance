@@ -8,6 +8,10 @@ Choose **Add risk** in **Risks**. Describe what could happen, where and with wha
 
 Assess likelihood and impact before accounting for safeguards. To reduce the risk, link the relevant [control](controls.md), such as independent code review. Record the remaining exposure after the treatment. If you accept the risk instead, give the reason and the date to review that decision.
 
+## Link the assets at risk
+
+Under **Assets** on a risk, link the systems, repositories, accounts or devices the scenario is about. An asset's **Risks** tab shows the same links, and you can add them there too. Only members who manage the program see the links. On a risk, an asset shows its name, kind and state; its owner and details stay on its own page. A closed risk keeps its links, and a retired asset takes no new ones. The histories of both keep each change.
+
 ## Revisit the decision
 
 When a check shows an unreviewed merge, examine the repository and branch involved. Check whether the control covered that path and whether its enforcement changed. Update the assessment if the original assumptions no longer hold.
@@ -16,4 +20,4 @@ Every risk can also have a date for its next review. Set **Next review** when yo
 
 ## Keep the register as it stood
 
-In **ISO 27001**, **Risks**, freeze the register as it stands today, for example before an audit. Download a frozen register as PDF or Word to read or print it, or as JSON for other tools. The report is in English.
+On the **Risk assessment** tab of [ISO 27001](iso-27001.md#document-the-risk-assessment), freeze the register as it stands today, for example before an audit. Download a frozen register as PDF or Word to read or print it, or as JSON for other tools. The report is in English.

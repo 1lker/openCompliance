@@ -75,7 +75,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         checks: "Completed pull requests targeting the repository's production branch in the collection window (plus carried-forward open emergency pull requests): status, targetRefName, creator, every reviewer entry (vote, isRequired, isContainer, hasDeclined, votedFor), bypassPolicy/bypassReason where returned, pull request labels for unapproved pull requests, and server-timestamped retrospective approvals recorded in Open Compliance.",
         passes_when: "Every completed pull request has an individual (non-container) approval (vote 10 or 5) from someone other than createdBy and no rejection (-10), or is a labelled emergency change with an independent retrospective approval recorded in Open Compliance on or after closedDate and within the configured days.",
         fails_when: "A completed pull request has no qualifying approval and no matching emergency label (including creator-only or group-only approval), was completed despite a rejection vote (-10), or is a labelled emergency change whose retrospective-approval deadline passed without a valid independent retrospective approval.",
-        insufficient_when: "The production branch is not configured, pull requests, reviewers or labels could not be read or the listing was truncated, required pull request fields are missing or status/targetRefName do not match completed/production branch, an unapproved pull request requires the unset emergency_label or retrospective_approval_days setting, a retrospective approver's independence from the author cannot be verified from provider IDs, or a labelled emergency change is still inside its retrospective-approval window with no retrospective approval yet.",
+        insufficient_when: "The production branch is not configured or does not exist, pull requests, reviewers or labels could not be read or the listing was truncated, required pull request fields are missing or status/targetRefName do not match completed/production branch, an unapproved pull request requires the unset emergency_label or retrospective_approval_days setting, a retrospective approver's independence from the author cannot be verified from provider IDs, or a labelled emergency change is still inside its retrospective-approval window with no retrospective approval yet.",
         ..RuleVersion::BASE
     }],
 };
@@ -95,6 +95,10 @@ pub struct RetrospectiveApproval {
     pub approver_resolved_id: Option<String>,
     pub approved_at: DateTime<Utc>,
     pub reason: String,
+    /// The display name of the member who recorded the approval, only on the connector's page.
+    /// Evidence keeps the member ID alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_by_name: Option<String>,
 }
 
 /// Complete observed input for one pull request, ready for pure evaluation and offline replay.
@@ -152,9 +156,7 @@ impl PrVerdict {
     pub const fn summary(self) -> &'static str {
         match self {
             Self::Approved => "approved by an independent individual reviewer",
-            Self::EmergencyRetroApproved => {
-                "emergency change with valid independent retrospective approval in time"
-            }
+            Self::EmergencyRetroApproved => "emergency change approved after the merge, in time",
             Self::CreatorOnlyApproval => "approved only by its creator",
             Self::GroupOnlyApproval => {
                 "only a group container reviewer voted approve; no individual approval"
@@ -659,7 +661,7 @@ fn evaluate_pr_with_compact(
         return (receipt, None);
     }
 
-    let compact_retro =
+    let mut compact_retro =
         observed
             .retrospective_approval
             .as_ref()
@@ -670,18 +672,36 @@ fn evaluate_pr_with_compact(
                 approved_at: retro.approved_at,
             });
 
-    let (verdict, matched_label, deadline) = evaluate_unapproved_path(
-        &creator.id,
-        creator.unique_name.as_deref(),
-        closed_date,
-        &labels,
-        has_creator_approval,
-        has_container_approval,
-        compact_retro.as_ref(),
-        emergency_label.as_deref(),
-        retro_days,
-        observed_at,
-    );
+    let judge = |retro: Option<&CompactRetroApproval>| {
+        evaluate_unapproved_path(
+            &creator.id,
+            creator.unique_name.as_deref(),
+            closed_date,
+            &labels,
+            has_creator_approval,
+            has_container_approval,
+            retro,
+            emergency_label.as_deref(),
+            retro_days,
+            observed_at,
+        )
+    };
+    let (verdict, matched_label, deadline) = judge(compact_retro.as_ref());
+
+    // The resolved ID names an approver recorded by address, so evidence keeps the address only
+    // where the verdict rests on it.
+    if let Some(retro) = &mut compact_retro
+        && retro.approver_resolved_id.is_some()
+        && let Some(address) = retro.approver_ado_id.take_if(|id| id.contains('@'))
+    {
+        if judge(Some(retro)).0 == verdict {
+            if let Some(recorded) = &mut receipt.retrospective_approval {
+                recorded.approver_ado_id = None;
+            }
+        } else {
+            retro.approver_ado_id = Some(address);
+        }
+    }
 
     receipt.emergency_label_matched = matched_label;
     receipt.retrospective_deadline = deadline;
@@ -988,6 +1008,22 @@ pub(crate) fn check_result(
                 receipt.pull_request_id,
                 receipt.verdict.summary()
             );
+            if receipt.verdict == PrVerdict::EmergencyRetroApproved
+                && let Some(retro) = &receipt.retrospective_approval
+            {
+                // An approver recorded by address is named by their Azure DevOps ID: the address
+                // stays out of the evidence text.
+                let approver = retro
+                    .approver_resolved_id
+                    .as_deref()
+                    .or(retro.approver_ado_id.as_deref())
+                    .filter(|id| !id.contains('@'))
+                    .unwrap_or("an approver without a resolved ID");
+                detail.push_str(&format!(
+                    ": approval by {approver}, recorded by member {}",
+                    retro.approver_member_id
+                ));
+            }
             if let Some(ref label) = receipt.emergency_label_matched {
                 detail.push_str(&format!(" (emergency label: {label})"));
             }

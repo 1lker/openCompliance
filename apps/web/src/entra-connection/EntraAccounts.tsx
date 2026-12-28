@@ -299,7 +299,7 @@ export function EntraAccounts({ accounts, lagHours, summary }: {
     <Region
       level={2}
       title={t("providers.common.selectedAccounts")}
-      meta={t("providers.common.accountsCount", { count: accounts.length, amount: connectorCount(accounts.length) })}
+      meta={connectorCount(accounts.length)}
       description={t("providers.entra.eachFactShowsWhenItWasReadRegistration", { v0: lagHours })}
     >
       {accounts.length === 0 ? (
@@ -327,7 +327,7 @@ export function EntraOtherHolders({ holders }: { holders: EntraRoleHolder[] }) {
     <Region
       level={2}
       title={t("providers.entra.otherRoleHoldersNotEvaluated")}
-      meta={t("providers.entra.holdersCount", { count: holders.length, amount: connectorCount(holders.length) })}
+      meta={connectorCount(holders.length)}
       description={t("providers.entra.guestsServicePrincipalsExcludedAccountsAndMemberRole")}
     >
       {holders.length === 0 ? (

@@ -22,6 +22,10 @@ Include what you can of:
 - We fix confirmed problems in `main` first, publish a release and a GitHub security advisory, and credit you unless you ask us not to.
 - We ask that you keep the details private until the advisory is published, or until 90 days after your report, whichever comes first.
 
+## Thanks
+
+[Valiente Technologies](https://valiente.com.tr/) and [otuva](https://github.com/otuva) contribute security research to Open Compliance. Thank you for your work and your care.
+
 ## Supported versions
 
 Open Compliance is self-hosted. We fix security problems in the latest release and in `main`. Update to the latest release to receive fixes. To hear about one, choose **Watch > Custom** on the repository and tick **Releases** and **Security alerts**. The [hardening checklist](docs/hardening.md) lists what to set on your own server.
@@ -38,7 +42,7 @@ Release images are built by GitHub Actions from this repository and carry a sign
 
 ## How we scan
 
-Every pull request runs CodeQL, a secret scan, dependency review and a workflow audit. Scheduled workflows also check dependencies and the published image daily, and run Scorecard, a full-history secret scan, Semgrep, and a dynamic scan of a running instance weekly. See [docs/security-scans.md](docs/security-scans.md).
+Every pull request runs a secret scan, dependency review and a workflow audit. CodeQL scans outside contributors' pull requests before they merge, and everything else once it is on `main`. Every night, scheduled workflows check the dependencies and the published images, attack a running instance and fuzz the parsers; every week they run Scorecard, a full-history secret scan and Semgrep. See [docs/security-scans.md](docs/security-scans.md).
 
 ## Cryptography
 

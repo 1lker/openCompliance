@@ -369,6 +369,8 @@ ensure_secrets() {
     # The app runs as UID/GID 10001 and reads the encryption secret as a Compose secret.
     chown 10001:10001 "$DATA/secrets/encryption-secret"
     chmod 0400 "$DATA/secrets/encryption-secret"
+    # An editor run with sudo makes it readable to every account, and it can hold sign-in and mail secrets.
+    [ ! -f "$SETTINGS" ] || chmod o-rwx "$SETTINGS"
 }
 
 # A short-lived self-signed certificate lets the proxy start before Let's Encrypt has answered.
@@ -747,6 +749,19 @@ announce() {
     fi
 }
 
+# An install from 0.3.1 or earlier keeps the app as the database's superuser. The change needs the app
+# stopped and a backup, so an update only says so.
+suggest_restricted_role() {
+    local superuser
+    superuser=$(compose exec -T db psql -X -qAt --no-password -U portable -d portable \
+        -c 'SELECT rolsuper FROM pg_roles WHERE rolname = current_user' 2>/dev/null) || return 0
+    [ "$superuser" = t ] || return 0
+    log "the app still signs in to the database as its superuser, as installs made with 0.3.1 or earlier do; it works as before."
+    log "To give it only the rights it needs, run these when the app may stop for a minute:"
+    log "  sudo opencompliance backup"
+    log "  cd $SRC && sudo opencompliance compose stop app && sudo scripts/restrict-database-role.sh && sudo opencompliance compose up -d --wait"
+}
+
 main() {
     [ "$(id -u)" = 0 ] || fail "run as root"
     exec 9>/run/opencompliance.lock
@@ -782,6 +797,7 @@ main() {
     [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
     remove_replaced_images || log "could not list replaced images; see sudo docker system df"
     announce
+    suggest_restricted_role
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

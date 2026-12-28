@@ -50,7 +50,6 @@ export default function FrameworksSection({
           isCompact
           headingLevel={3}
           title={t("framework.empty")}
-          description={t("framework.activate")}
         />
       ) : (
         <DividerRows as="ul" aria-label={t("framework.active")}>

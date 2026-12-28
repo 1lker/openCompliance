@@ -38,10 +38,7 @@ async fn fixture() -> Fixture {
     let _ = sign_in(&pool, &app, &workspace, "deputy", Role::Operator).await;
     let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
-    let today = sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let today = open_compliance_core::test_support::utc_today(&pool).await;
     let (status, scope) = call(
         &app,
         "/api/program/scope",
@@ -950,6 +947,17 @@ async fn evidence_forms_are_atomic_scoped_and_only_applicable_answers_cover_cont
         .read(&digest)
         .await
         .unwrap();
+    // People and auditors read this file, so it is text and not the request.
+    let text = std::str::from_utf8(&bytes).unwrap();
+    assert!(
+        text.ends_with("\nWhy this form is not applicable\n  No meeting\n"),
+        "{text}"
+    );
+    // The ID keeps a retry for another control of the same title from matching this file.
+    for (title, id) in [("first", a), ("second", b)] {
+        let line = format!("Control: {title} (ID {id}), revision 1\n");
+        assert!(text.contains(&line), "{text}");
+    }
     let path = format!(
         "/api/documents?workspaceId={}&memberId=operator&requestId=ordinary&title=Board%20meeting%20minutes%20(not%20applicable)%20%C2%B7%20{}&classification=restricted&ownerMemberId=operator&fileName=board_minutes.txt&sha256=sha256:{digest}",
         f.workspace,

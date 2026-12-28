@@ -4,13 +4,14 @@
 
 use std::{collections::BTreeMap, fmt::Write as _};
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
 use serde_json::Value;
 
 use crate::{
     AppError,
     control_register::policies::pdf::{self, Report},
     handoff_package::{format::HANDOFF_FILE, manifest::EngagementHeader},
+    people::NAME_NOT_SET,
 };
 
 /// Rows a list shows; the rest are read in `handoff.json`.
@@ -41,9 +42,13 @@ enum Column {
     /// A stored code, such as `follow_up_requested`, as words.
     Words(&'static str),
     Day(&'static str),
+    /// How much of its scope a scan covered, and whether its result was stale when it was imported.
+    ScanCoverage,
+    /// Whether a population holds every item, and up to which day.
+    Completeness,
 }
 
-use Column::{Day, Text, Words};
+use Column::{Completeness, Day, ScanCoverage, Text, Words};
 
 /// The lists shown after the checks, in the order of the engagement screen.
 const TABLES: &[Table] = &[
@@ -73,6 +78,7 @@ const TABLES: &[Table] = &[
             ("Check", Text("/evidence/checkId")),
             ("Resource", Text("/evidence/resourceId")),
             ("Result", Words("/evidence/reportedVerdict")),
+            ("Scan coverage", ScanCoverage),
             ("Observed", Day("/evidence/observedAt")),
         ],
     },
@@ -113,7 +119,7 @@ const TABLES: &[Table] = &[
             ("Risk", Text("/title")),
             ("Likelihood", Words("/likelihood")),
             ("Impact", Words("/impact")),
-            ("Treatment", Words("/treatment")),
+            ("Treatment", Words("/treatment/strategy")),
         ],
     },
     Table {
@@ -133,6 +139,23 @@ const TABLES: &[Table] = &[
             ("Kind", Words("/kind")),
             ("File", Text("/file")),
         ],
+    },
+    Table {
+        key: "requirementsNotApplicable",
+        heading: "Requirements that do not apply",
+        columns: &[
+            ("Framework", Text("/framework")),
+            ("Requirement", Text("/identifier")),
+            ("Title", Text("/title")),
+            ("Reason", Text("/reason")),
+            ("Decided by", Text("/decidedBy/displayName")),
+            ("Decided on", Day("/decidedAt")),
+        ],
+    },
+    Table {
+        key: "featuresNotInMenu",
+        heading: "Features not in the team's menu",
+        columns: &[("Feature", Text("/name"))],
     },
     Table {
         key: "governanceRecords",
@@ -179,6 +202,7 @@ const TABLES: &[Table] = &[
             ("Source", Text("/sourceLabel")),
             ("Rows", Text("/rowCount")),
             ("Sampled", Text("/sampleCount")),
+            ("Completeness", Completeness),
             ("File", Text("/csvFile")),
         ],
     },
@@ -236,16 +260,56 @@ fn plain(text: &str) -> String {
     out
 }
 
-fn cell(record: &Value, column: Column) -> String {
-    let (Text(at) | Words(at) | Day(at)) = column;
-    let text = match record.pointer(at) {
-        Some(Value::String(text)) => match column {
-            Text(_) => text.clone(),
-            Words(_) => words(text),
-            Day(_) => day_of(text),
+/// A scan's coverage in the words of the engagement screen. A coverage that is not on record reads
+/// "Unknown", never as a complete scan.
+fn scan_coverage(record: &Value) -> String {
+    let evidence = &record["evidence"];
+    let coverage = match evidence["reportedCoverage"].as_str() {
+        Some("complete") => "Complete",
+        Some("partial") => "Partial",
+        _ => "Unknown",
+    };
+    if evidence["freshnessAtImport"] == "stale" {
+        format!("{coverage}, stale when imported")
+    } else {
+        coverage.to_owned()
+    }
+}
+
+/// Whether a population is complete, and the last day it covers: the period may go on after it.
+fn completeness(record: &Value) -> String {
+    let state = match record["completeness"].as_str() {
+        Some("complete") => "Complete".to_owned(),
+        Some("incomplete") => match list(record, "gaps").len() {
+            0 => "Incomplete".to_owned(),
+            1 => "Incomplete, 1 gap".to_owned(),
+            gaps => format!("Incomplete, {gaps} gaps"),
         },
+        Some("unverified") => "Kept by hand, cannot be shown complete".to_owned(),
+        _ => "Unknown".to_owned(),
+    };
+    // The stored end is the first moment after what the population covers.
+    record["periodUntil"]
+        .as_str()
+        .and_then(|until| until.parse::<DateTime<Utc>>().ok())
+        .map_or(state.clone(), |until| {
+            let last = until - TimeDelta::microseconds(1);
+            format!("{state}, until {}", day(last.date_naive()))
+        })
+}
+
+fn cell(record: &Value, column: Column) -> String {
+    let stored = |at: &str, shown: fn(&str) -> String| match record.pointer(at) {
+        Some(Value::String(text)) => shown(text),
         Some(Value::Number(number)) => number.to_string(),
         _ => String::new(),
+    };
+    let text = match column {
+        Text(at) => stored(at, str::to_owned),
+        Words(at) => stored(at, words),
+        Day(at) => stored(at, day_of),
+        ScanCoverage => scan_coverage(record),
+        Completeness => completeness(record),
     };
     if text.is_empty() {
         "—".to_owned()
@@ -291,6 +355,30 @@ fn dispositions(handoff: &Value) -> BTreeMap<(&str, &str), &str> {
     latest
 }
 
+/// A check's result, with the exception the organization approved for it: the failure stays a failure,
+/// and the reader learns that it was accepted and until when.
+fn result(check: &Value) -> String {
+    let result = cell(check, Words("/evidence/status"));
+    let accepted = ["exception", "coveredBy"].into_iter().find_map(|key| {
+        let exception = &check[key];
+        match exception["state"].as_str()? {
+            "approved" => Some((exception, "approved until")),
+            "expired" => Some((exception, "expired on")),
+            _ => None,
+        }
+    });
+    let Some((exception, until)) = accepted else {
+        return result;
+    };
+    let scope = if exception["acceptedResources"].is_array() {
+        " for some resources"
+    } else {
+        ""
+    };
+    let day = cell(exception, Day("/expiresAt"));
+    format!("{result}, exception{scope} {until} {day}")
+}
+
 fn checks(handoff: &Value) -> Vec<Vec<String>> {
     let decided = dispositions(handoff);
     list(handoff, "checks")
@@ -304,7 +392,7 @@ fn checks(handoff: &Value) -> Vec<Vec<String>> {
             if check["evidence"].is_object() {
                 vec![
                     cell(check, Text("/evidence/title")),
-                    cell(check, Words("/evidence/status")),
+                    result(check),
                     cell(check, Day("/evidence/checkedAt")),
                     disposition,
                 ]
@@ -325,16 +413,24 @@ fn checks(handoff: &Value) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// A person by display name. The ID follows a name that is not set, so two such people stay apart.
+pub(super) fn person(display_name: Option<&str>, member_id: &str) -> String {
+    match display_name.map(str::trim) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ => format!("{NAME_NOT_SET} ({member_id})"),
+    }
+}
+
 fn team(handoff: &Value) -> Vec<Vec<String>> {
     list(handoff, "auditTeam")
         .iter()
         .map(|reviewer| {
-            let name = reviewer["displayName"]
-                .as_str()
-                .or_else(|| reviewer["memberId"].as_str())
-                .unwrap_or_default();
+            let name = person(
+                reviewer["displayName"].as_str(),
+                reviewer["memberId"].as_str().unwrap_or_default(),
+            );
             vec![
-                plain(name),
+                plain(&name),
                 if reviewer["lead"] == true {
                     "Lead auditor"
                 } else {
@@ -346,6 +442,18 @@ fn team(handoff: &Value) -> Vec<Vec<String>> {
             ]
         })
         .collect()
+}
+
+/// A finding report by its finding's title. A withdrawn one is named by its ID, because its title
+/// is not in the package.
+fn report_name(report: &Value) -> String {
+    report["findingTitle"].as_str().map_or_else(
+        || {
+            let id = report["findingId"].as_str().unwrap_or_default();
+            plain(&format!("Withdrawn report ({id})"))
+        },
+        plain,
+    )
 }
 
 /// The finding reports, also those withdrawn since they were selected.
@@ -360,7 +468,7 @@ fn reports(handoff: &Value) -> Vec<Vec<String>> {
                 (cell(report, Words("/outcome")), "/assessedOn")
             };
             vec![
-                cell(report, Text("/findingId")),
+                report_name(report),
                 outcome,
                 cell(report, Day(on)),
                 cell(report, Text("/summary")),
@@ -393,6 +501,19 @@ fn single_records(handoff: &Value) -> Vec<Vec<String>> {
                 cell(soa, Text("/excludedCount")),
             ),
             cell(soa, Day("/approvedAt")),
+        ]);
+    }
+    let level = &handoff["frameworkLevel"];
+    if level.is_object() {
+        rows.push(vec![
+            cell(level, Text("/framework")),
+            "Framework level".to_owned(),
+            format!(
+                "{}: {} requirements outside it",
+                cell(level, Text("/name")),
+                cell(level, Text("/outsideLevel")),
+            ),
+            cell(level, Day("/chosenAt")),
         ]);
     }
     let sample = &handoff["githubWindowSample"];
@@ -444,6 +565,12 @@ const RECORD_PLACES: &[RecordPlace] = &[
             ("/evidenceRevisionDigest", "/evidenceRevisionDigest"),
         ],
         "/evidence/title",
+    ),
+    (
+        "report",
+        "reports",
+        &[("/findingId", "/findingId"), ("/id", "/reportId")],
+        "/findingTitle",
     ),
     (
         "manual_evidence",
@@ -591,6 +718,13 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
             .collect();
         table(&mut content, shown.heading, &header, rows);
     }
+    let excluded = &handoff["requirementsExcludedInStatement"];
+    if excluded.is_u64() {
+        let _ = writeln!(
+            content,
+            "\nRequirements excluded in the Statement of Applicability: {excluded}."
+        );
+    }
     table(
         &mut content,
         "Finding reports",
@@ -606,17 +740,17 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
     let feedback = list(handoff, "feedback")
         .iter()
         .map(|event| {
-            let author = event["authorDisplayName"]
-                .as_str()
-                .or_else(|| event["authorMemberId"].as_str())
-                .unwrap_or_default();
+            let author = person(
+                event["authorDisplayName"].as_str(),
+                event["authorMemberId"].as_str().unwrap_or_default(),
+            );
             let kind = event["disposition"]
                 .as_str()
                 .or_else(|| event["kind"].as_str())
                 .unwrap_or_default();
             vec![
                 cell(event, Day("/recordedAt")),
-                plain(author),
+                plain(&author),
                 words(kind),
                 record_of(handoff, &event["selection"]),
                 cell(event, Text("/message")),
@@ -652,9 +786,13 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
 }
 
 /// The bytes of `summary.pdf`. A character the PDF cannot show never holds up the export:
-/// `handoff.json` has the text as it was typed.
-pub(super) async fn write(handoff: &[u8], facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
+/// `handoff.json` has the text as it was typed. The writing holds `turn` until it ends.
+pub(super) async fn write(
+    handoff: &[u8],
+    facts: &Facts<'_>,
+    turn: impl Send + 'static,
+) -> Result<Vec<u8>, AppError> {
     let handoff: Value =
         serde_json::from_slice(handoff).map_err(|_| super::handoff::unavailable())?;
-    pdf::report_bytes(report(&handoff, facts)).await
+    pdf::report_bytes(report(&handoff, facts), turn).await
 }

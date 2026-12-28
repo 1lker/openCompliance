@@ -31,7 +31,7 @@ const summary: Policy = {
   id: "49", title: draft.title, currentRevision: 2, currentState: "in_review", latestPublishedRevision: 1,
   lastPublishedAt: inForce.publication!.publishedAt, createdAt: inForce.createdAt, createdByMemberId: "priya-shah",
   createdBy: person("priya-shah", "Priya Shah"), ownerMemberId: "priya-shah", owner: person("priya-shah", "Priya Shah"), reviewIntervalMonths: 12, inForceRevision: 1, effectiveFrom: "2026-11-02",
-  nextReviewOn: "2027-11-02", reviewDue: false, retiredAt: null,
+  nextReviewOn: "2027-11-02", reviewDue: false, retiredAt: null, trustCenter: null,
 };
 const overdue: Policy = {
   ...summary, id: "12", title: "Acceptable use policy", currentRevision: 3, currentState: "in_force", latestPublishedRevision: 3,
@@ -284,7 +284,7 @@ test("a new policy drawer names what is missing, restores focus on cancel, and c
   const imports: components["schemas"]["ImportPolicy"][] = [];
   await page.route("**/api/program/policies/import", (route) => {
     imports.push(route.request().postDataJSON());
-    return route.fulfill({ status: 201, json: { access: actor, revision: created } });
+    return route.fulfill({ status: 201, json: { access: actor, revision: created, picturesLeftOut: imports.at(-1)?.fileName === "Remote work.docx" ? 1 : 0 } });
   });
   await page.goto("/?view=policies");
   await page.getByRole("button", { name: "More policy actions" }).click();
@@ -299,7 +299,7 @@ test("a new policy drawer names what is missing, restores focus on cancel, and c
   await dialog.getByRole("button", { name: "Import 3 files" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("main").getByText("Scanned.pdf")).toBeVisible();
-  await expect(page.getByRole("main").getByText("Pictures or embedded files were left out: Remote work.docx")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Some pictures or embedded files were left out: Remote work.docx")).toBeVisible();
   // The scan is not among them: it never reaches the server.
   expect(imports.map(({ fileName }) => fileName)).toEqual(["Vendor access.md", "Remote work.docx"]);
   expect(imports.slice(0, 1).map(({ fileName, fileContent }) => [fileName, Buffer.from(fileContent, "base64").toString("utf8")])).toEqual([

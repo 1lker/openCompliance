@@ -2,6 +2,7 @@
 //! refused, by row, so whoever chose it can correct it. Nothing of a refused file is kept.
 
 use axum::http::StatusCode;
+use open_compliance_core::csv_export::unguarded;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use utoipa::ToSchema;
@@ -177,12 +178,14 @@ fn field(
     let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
+    // A file this app wrote guards what a spreadsheet could read as a formula.
+    let value = unguarded(value);
     let problem = if value.chars().any(char::is_control) {
         AccountFileProblem::NotOneLine
     } else if value.chars().count() > limit {
         AccountFileProblem::TooLong
     } else {
-        return Ok(Some(value.to_owned()));
+        return Ok(Some(value.into_owned()));
     };
     let mut refused = AccessReviewStartRefused::at(problem, row);
     refused.field = Some(field);

@@ -282,7 +282,7 @@ async fn reactivating_deactivated_member_closes_departure_immediately_without_mu
             "r55-readd-dave",
         )
         .await;
-    let rejoin_day = f.today_utc().await;
+    let rejoin_day = today;
     let rejoin_day_str = rejoin_day.format("%Y-%m-%d").to_string();
 
     // 2. Simulate a past reactivation of erin at -5d, then re-add them in workspace_members. The
@@ -522,6 +522,104 @@ async fn reactivating_deactivated_member_closes_departure_immediately_without_mu
         .unwrap();
         assert_eq!(open_deps, 1, "{label} departure must stay open");
     }
+
+    // 10. A leaver the HR system lists as active is named to who may undo it, and never opened by a sync.
+    let came_back = today - Days::new(3);
+    let list_active = async |start: NaiveDate, complete: bool| {
+        sqlx::query(
+            "UPDATE hr_rosters SET as_of = statement_timestamp(), complete = $4,
+                 roster = jsonb_set(jsonb_set(jsonb_set(jsonb_set(roster #- '{people,0,endDate}',
+                     '{people,0,status}', '\"active\"'), '{people,0,startDate}', to_jsonb($2::text)),
+                     '{asOf}', to_jsonb($3::text)), '{complete}', to_jsonb($4))
+             WHERE workspace_id = $1",
+        )
+        .bind(&f.workspace)
+        .bind(start.to_string())
+        .bind(Utc::now().to_rfc3339())
+        .bind(complete)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    };
+    let read = async |path: String| {
+        let (status, body) = call(&f.app, &path, Some(&f.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let hr_active =
+        async |pid: i64| read(format!("/api/program/people/{pid}")).await["hrActive"].clone();
+    list_active(came_back, true).await;
+    let (status, synced) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r55-sync-active-again",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{synced}");
+    let listed = hr_active(p_hr_pid).await;
+    assert_eq!(listed["since"], json!(came_back), "{listed}");
+    assert_eq!(listed["sources"], json!(["Rippling"]));
+    assert_eq!(listed["leftSources"], json!([]));
+    assert!(hr_active(p_manual_pid).await.is_null());
+    let named = read("/api/program/people?status=left&hrActive=true".to_owned()).await;
+    assert_eq!(named["total"], 1, "{named}");
+    assert_eq!(named["people"][0]["id"], json!(p_hr_pid.to_string()));
+    // A first day still ahead is a planned return, with nothing to record yet.
+    let planned = today + Days::new(10);
+    list_active(planned, true).await;
+    let listed = hr_active(p_hr_pid).await;
+    assert_eq!(listed["startsOn"], json!(planned), "{listed}");
+    assert!(listed["since"].is_null(), "{listed}");
+    // Without a new first day it may only lag behind, and a list not read in full says nothing.
+    list_active(today - Days::new(100), true).await;
+    let listed = hr_active(p_hr_pid).await;
+    assert!(
+        listed.is_object() && listed["since"].is_null() && listed["startsOn"].is_null(),
+        "{listed}"
+    );
+    let count =
+        async || read("/api/program/people-source".to_owned()).await["hrActiveLeavers"].clone();
+    assert_eq!(count().await, 1);
+    list_active(came_back, false).await;
+    assert!(hr_active(p_hr_pid).await.is_null());
+    assert_eq!(count().await, 0);
+
+    // 11. A recorded return keeps the departure on record, unlike an undone one.
+    let came_back_on = async |day: NaiveDate| {
+        call(
+            &f.app,
+            &format!("/api/program/people/{p_hr_pid}/departure/return"),
+            Some(&f.operator),
+            Some(json!({"workspaceId": f.workspace, "memberId": "operator", "returnedOn": day})),
+        )
+        .await
+        .0
+    };
+    assert_eq!(
+        came_back_on(today + Days::new(2)).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(came_back_on(came_back).await, StatusCode::NO_CONTENT);
+    assert_eq!(came_back_on(came_back).await, StatusCode::NO_CONTENT);
+    let kept: (bool, Option<NaiveDate>, bool) = sqlx::query_as(
+        "SELECT person.active, departure.rejoined_on, departure.undone_at IS NULL
+         FROM policy_directory_people person
+         JOIN policy_directory_person_departures departure
+           ON (departure.workspace_id, departure.person_id) = (person.workspace_id, person.id)
+         WHERE person.workspace_id = $1 AND person.id = $2
+         ORDER BY departure.id DESC LIMIT 1",
+    )
+    .bind(&f.workspace)
+    .bind(p_hr_pid)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, (true, Some(came_back), true));
 }
 
 #[tokio::test]

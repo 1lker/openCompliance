@@ -1,7 +1,7 @@
 //! Trust Center (IAN-15) and read-only subprocessor list (IAN-311).
 //!
 //! Operators with program management choose existing workspace evidence documents to publish
-//! publicly, withdraw them immediately, and toggle the read-only subprocessor list sourced live
+//! publicly, withdraw them immediately, choose policies to publish ([`policies`]), and toggle the read-only subprocessor list sourced live
 //! from the vendor register (`vendor_current`). Anonymous visitors read only currently published
 //! documents and, when enabled, only the public subprocessor fields named by IAN-311.
 
@@ -14,7 +14,10 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use open_compliance_core::signin_throttle::{FormShare, PeerAddr, SignInThrottle};
+use open_compliance_core::{
+    file_pieces::held_body,
+    signin_throttle::{FormShare, PeerAddr, SignInThrottle},
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
@@ -26,6 +29,7 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents::{self, require_nameable},
     limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, EMAIL_MAX, TEXT_MAX, TITLE_MAX},
+    malware_scan,
     outbound_mail::Mailer,
     people::{PersonRef, person_json},
     route_guard, valid_id,
@@ -39,7 +43,11 @@ pub mod custom_domain;
 pub mod extras;
 pub mod mail;
 pub mod nda_pdf;
+mod open_downloads;
 pub mod pages;
+pub mod policies;
+mod policy_files;
+mod policy_line;
 pub mod privacy;
 pub mod proof_expiry;
 pub mod questionnaires;
@@ -54,7 +62,7 @@ pub const BODY_LIMIT: usize = BODY_LIMIT_16K;
 /// The most bytes one character takes in the JSON a browser sends (`\uXXXX`).
 const JSON_BYTES_PER_CHAR: usize = 6;
 /// Maximum JSON request body size of a settings update. A settings update carries the whole
-/// list of questions, the confidentiality terms, the skip list and the favicon, so the limit is
+/// list of questions, the confidentiality terms, the skip and block lists and the favicon, so the limit is
 /// what the longest of each takes, plus the room the other fields had before them.
 pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
     + JSON_BYTES_PER_CHAR
@@ -65,8 +73,10 @@ pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
                     + branding::COMMITMENT_GROUP_MAX
                     + branding::COMMITMENT_LABEL_MAX)
             + NDA_TEXT_MAX
-            + branding::NDA_EXEMPT_MAX * EMAIL_MAX)
+            + 2 * branding::SENDER_LIST_MAX * EMAIL_MAX)
     + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
+/// What Activity calls a refused favicon: the app sends the file without its name.
+const FAVICON_NAME: &str = "favicon";
 /// Longest confidentiality terms (NDA) text, in Unicode scalar values.
 pub const NDA_TEXT_MAX: usize = 10_000;
 /// Default and bounds of how many days an approved access request stays open.
@@ -155,6 +165,8 @@ pub(crate) struct TrustCenterSettings {
     auto_approve_domains: Vec<String>,
     /// Addresses and work domains whose grants open without the confidentiality terms.
     nda_exempt: Vec<String>,
+    /// Addresses and domains whose access requests, questionnaires and subscriptions are dropped.
+    blocked_senders: Vec<String>,
     /// Sections with content that the public page leaves out for now. Their content is kept.
     hidden_sections: Vec<PublicSection>,
     /// Accent of the public page; null keeps it neutral.
@@ -324,6 +336,9 @@ pub struct UpdateTrustCenterSettings {
     /// The full list of addresses and work domains whose grants skip the terms; omitted preserves it.
     #[serde(default)]
     nda_exempt: Option<Vec<String>>,
+    /// The full list of addresses and domains whose requests are dropped; omitted preserves it.
+    #[serde(default)]
+    blocked_senders: Option<Vec<String>>,
     /// The full list of sections the public page leaves out; omitted preserves it.
     #[serde(default)]
     hidden_sections: Option<Vec<PublicSection>>,
@@ -512,6 +527,8 @@ pub struct PublicTrustCenter {
     #[schema(required = true)]
     updated_at: Option<DateTime<Utc>>,
     documents: Vec<PublicTrustCenterDocument>,
+    /// Published policies with a revision in force, by title.
+    policies: Vec<policies::PublicTrustCenterPolicy>,
     updates: Vec<updates::TrustCenterUpdate>,
     email_enabled: bool,
     privacy_requests_enabled: bool,
@@ -563,6 +580,7 @@ struct StoredSettings {
     privacy_url: Option<String>,
     auto_approve_domains: Vec<String>,
     nda_exempt: Vec<String>,
+    blocked_senders: Vec<String>,
     hidden_sections: Vec<String>,
     brand_accent: Option<BrandAccent>,
     design: PageDesign,
@@ -703,18 +721,13 @@ async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, A
     }
 }
 
-/// An SQL expression for whether the Trust Center of `workspace` is public: what its settings say,
-/// or, while they were never saved, how the workspace started. A new workspace starts closed.
-/// `workspace` is an SQL expression for the workspace ID, a literal in the code (`'static`), never
-/// request input. Every public read and write asks this, so none stays open while the page is closed.
+/// [`trust_center_is_public_sql!`](open_compliance_core::trust_center_is_public_sql) for a
+/// `workspace` that is an SQL expression in the code (`'static`), never request input. Every public
+/// read and write asks this, so none stays open while the page is closed.
 pub(crate) fn is_public_sql(workspace: &'static str) -> String {
     format!(
-        "COALESCE(
-             (SELECT saved.public_visible FROM trust_center_settings saved
-              WHERE saved.workspace_id = {workspace}),
-             (SELECT unsaved.trust_center_open_by_default FROM workspaces unsaved
-              WHERE unsaved.id = {workspace}),
-             false)"
+        open_compliance_core::trust_center_is_public_sql!("{workspace}"),
+        workspace = workspace
     )
 }
 
@@ -845,6 +858,54 @@ async fn limit_intake(
     Ok(())
 }
 
+/// Whether the team blocked the address, its domain or a domain above it. What a blocked sender sends is dropped and
+/// answered like any other, so that the answer never tells them.
+async fn is_blocked(
+    connection: &mut PgConnection,
+    slug: &str,
+    email: &str,
+) -> Result<bool, AppError> {
+    let blocked: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT blocked_senders FROM trust_center_settings WHERE workspace_id = $1",
+    )
+    .bind(slug)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mailbox = mailbox_key(email);
+    let email = email.trim().to_lowercase();
+    let Some((_, domain)) = email.rsplit_once('@') else {
+        return Ok(false);
+    };
+    Ok(blocked.is_some_and(|blocked| {
+        blocked.iter().any(|entry| {
+            if entry.contains('@') {
+                return mailbox_key(entry) == mailbox;
+            }
+            // `mail.example.com` is under `example.com`; `notexample.com` is not.
+            let above = domain.strip_suffix(entry.as_str());
+            above.is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        })
+    }))
+}
+
+/// One text for every way to write the same mailbox: in lower case, without a `+tag`, and without
+/// dots at Gmail, which ignores them. Compare with it only; mail goes to the address as typed.
+fn mailbox_key(email: &str) -> String {
+    let email = email.trim().to_lowercase();
+    let Some((local, domain)) = email.rsplit_once('@') else {
+        return email;
+    };
+    let local = match local.split_once('+') {
+        Some((name, _)) if !name.is_empty() => name,
+        _ => local,
+    };
+    if matches!(domain, "gmail.com" | "googlemail.com") {
+        return format!("{}@gmail.com", local.replace('.', ""));
+    }
+    format!("{local}@{domain}")
+}
+
 /// The public page's canonical address for `workspace_id`.
 pub(crate) fn public_url(access: &access::AccessPolicy, workspace_id: &str) -> String {
     match access.trust_center_of(workspace_id) {
@@ -895,7 +956,7 @@ async fn load_settings(
         "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.privacy_requests_enabled, s.questionnaire_uploads_enabled,
                 s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
-                s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.hidden_sections, s.brand_accent,
+                s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.blocked_senders, s.hidden_sections, s.brand_accent,
                 s.design, s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
                 s.custom_domain_checked_at, s.custom_domain_alias, s.custom_domain_certificate,
                 s.custom_domain_certificate_at, s.updated_at,
@@ -934,6 +995,7 @@ async fn load_settings(
             links,
             auto_approve_domains: row.auto_approve_domains,
             nda_exempt: row.nda_exempt,
+            blocked_senders: row.blocked_senders,
             hidden_sections: branding::stored_sections(&row.hidden_sections),
             brand_accent: row.brand_accent,
             design: row.design,
@@ -982,6 +1044,7 @@ async fn load_settings(
             links,
             auto_approve_domains: Vec::new(),
             nda_exempt: Vec::new(),
+            blocked_senders: Vec::new(),
             hidden_sections: Vec::new(),
             brand_accent: None,
             design: PageDesign::default(),
@@ -1004,6 +1067,39 @@ pub(crate) fn listed_subprocessor_condition(workspace: &'static str) -> String {
         "v.workspace_id = {workspace}
            AND v.processing_role = 'subprocessor'
            AND v.status = 'in_use'"
+    )
+}
+
+/// The SQL value for when a workspace's public page last changed: its settings, a document published,
+/// edited or withdrawn, a policy published or replaced by a later revision, an update posted, and,
+/// while the page shows them, the subprocessors and the active frameworks. A vendor's revision counts only when it changes a name the page lists, or
+/// whether the page lists it: other work on the vendor register is not public. `workspace` is an SQL
+/// expression, as in [`listed_subprocessor_condition`]. The page and the sitemaps both state this
+/// time.
+pub(crate) fn last_changed_sql(workspace: &'static str) -> String {
+    format!(
+        "GREATEST(
+             (SELECT updated_at FROM trust_center_settings WHERE workspace_id = {workspace}),
+             (SELECT max(GREATEST(published_at, updated_at, withdrawn_at))
+              FROM trust_center_documents WHERE workspace_id = {workspace}),
+             (SELECT max(published_at) FROM trust_center_updates WHERE workspace_id = {workspace}),
+             {policies},
+             (SELECT max(a.recorded_at) FROM framework_pack_activations a
+              WHERE a.workspace_id = {workspace}
+                AND EXISTS (SELECT 1 FROM trust_center_settings shown
+                            WHERE shown.workspace_id = {workspace} AND shown.frameworks_enabled)),
+             (SELECT max(change.revised_at)
+              FROM (SELECT v.revised_at, listed.name,
+                           lag(listed.name) OVER (PARTITION BY v.vendor_id ORDER BY v.revision) AS before
+                    FROM vendor_revisions v
+                    CROSS JOIN LATERAL (SELECT CASE WHEN {condition} THEN v.name END AS name) listed
+                    WHERE v.workspace_id = {workspace}) change
+              WHERE change.name IS DISTINCT FROM change.before
+                AND EXISTS (SELECT 1 FROM trust_center_settings shown
+                            WHERE shown.workspace_id = {workspace} AND shown.subprocessors_enabled))
+         )",
+        condition = listed_subprocessor_condition(workspace),
+        policies = policies::last_changed_sql(workspace),
     )
 }
 
@@ -1149,8 +1245,9 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided)", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
-        (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
-        (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
+        (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = crate::control_register::policies::pdf::MissingCharacters),
+        (status = 500, description = "Trust Center settings could not be stored", body = ApiError),
+        (status = 503, description = "The malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn update_settings(
@@ -1158,8 +1255,13 @@ pub async fn update_settings(
     headers: HeaderMap,
     payload: Result<Json<UpdateTrustCenterSettings>, JsonRejection>,
 ) -> Result<Json<TrustCenterSettingsResponse>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(json_rejection)?;
+    if let Some(Some(raw)) = &input.favicon {
+        let bytes = branding::favicon(raw)?.bytes;
+        malware_scan::check(&state.pool, &member, FAVICON_NAME, &bytes).await?;
+    }
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if (input.privacy_requests_enabled.is_some() || input.questionnaire_uploads_enabled.is_some())
         && !member.has_workspace_administration()
@@ -1179,6 +1281,7 @@ pub async fn update_settings(
         privacy_url: Option<String>,
         auto_approve_domains: Vec<String>,
         nda_exempt: Vec<String>,
+        blocked_senders: Vec<String>,
         hidden_sections: Vec<String>,
         brand_accent: Option<BrandAccent>,
         design: PageDesign,
@@ -1198,7 +1301,7 @@ pub async fn update_settings(
     let existing: Option<Existing> = sqlx::query_as(
         "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
                 s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains,
-                s.nda_exempt, s.hidden_sections, s.brand_accent, s.design, s.favicon,
+                s.nda_exempt, s.blocked_senders, s.hidden_sections, s.brand_accent, s.design, s.favicon,
                 s.favicon_content_type, s.updated_at
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
@@ -1229,6 +1332,7 @@ pub async fn update_settings(
         privacy_url: None,
         auto_approve_domains: Vec::new(),
         nda_exempt: Vec::new(),
+        blocked_senders: Vec::new(),
         hidden_sections: Vec::new(),
         brand_accent: None,
         design: PageDesign::default(),
@@ -1271,7 +1375,11 @@ pub async fn update_settings(
     };
     let nda_exempt = match input.nda_exempt {
         None => existing.nda_exempt,
-        Some(raw) => branding::nda_exempt(raw)?,
+        Some(raw) => branding::sender_list(raw)?,
+    };
+    let blocked_senders = match input.blocked_senders {
+        None => existing.blocked_senders,
+        Some(raw) => branding::sender_list(raw)?,
     };
     let brand_accent = input.brand_accent.unwrap_or(existing.brand_accent);
     let design = input.design.unwrap_or(existing.design);
@@ -1326,11 +1434,11 @@ pub async fn update_settings(
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
               public_visible, indexing_enabled, privacy_requests_enabled, questionnaire_uploads_enabled,
-              hidden_sections, design, updated_at)
+              hidden_sections, design, blocked_senders, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
                  COALESCE($16, (SELECT trust_center_open_by_default FROM workspaces WHERE id = $1)),
                  COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
-                 $20, $21, statement_timestamp())
+                 $20, $21, $22, statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
@@ -1346,6 +1454,7 @@ pub async fn update_settings(
                  privacy_url = EXCLUDED.privacy_url,
                  auto_approve_domains = EXCLUDED.auto_approve_domains,
                  nda_exempt = EXCLUDED.nda_exempt,
+                 blocked_senders = EXCLUDED.blocked_senders,
                  hidden_sections = EXCLUDED.hidden_sections,
                  brand_accent = EXCLUDED.brand_accent,
                  design = EXCLUDED.design,
@@ -1375,6 +1484,7 @@ pub async fn update_settings(
     .bind(input.questionnaire_uploads_enabled)
     .bind(&hidden_sections)
     .bind(design)
+    .bind(&blocked_senders)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -2351,7 +2461,8 @@ pub(crate) struct PublicPage {
     share_image_path: Option<String>,
 }
 
-/// Whether a Trust Center has public content: a published update, a document not withdrawn
+/// Whether a Trust Center has public content: a published update, a document not withdrawn, a
+/// policy visitors see ([`policies::PUBLIC_POLICY`])
 /// or a subprocessor list that is switched on and has a vendor to show
 /// ([`listed_subprocessor_condition`]). Saved settings alone are not content, and neither is an
 /// empty list, which the page does not show. The page asks crawlers to index itself, and the
@@ -2403,12 +2514,11 @@ async fn load_public(
         brand_accent: Option<BrandAccent>,
         design: PageDesign,
         favicon: Option<Vec<u8>>,
-        updated_at: DateTime<Utc>,
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
         "SELECT title, summary, subprocessors_enabled, frameworks_enabled, public_visible, indexing_enabled,
                 questionnaire_uploads_enabled, hidden_sections, nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
-                brand_accent, design, favicon, updated_at
+                brand_accent, design, favicon
          FROM trust_center_settings
          WHERE workspace_id = $1",
     )
@@ -2460,7 +2570,6 @@ async fn load_public(
         brand_accent,
         design,
         favicon_url,
-        settings_updated_at,
     ) = match settings_row {
         Some(row) => (
             row.title,
@@ -2475,7 +2584,6 @@ async fn load_public(
             row.favicon
                 .map(|bytes| branding::favicon_path(&slug, &bytes))
                 .or(logo_favicon_url),
-            Some(row.updated_at),
         ),
         None => (
             DEFAULT_TITLE.to_owned(),
@@ -2488,7 +2596,6 @@ async fn load_public(
             None,
             PageDesign::default(),
             logo_favicon_url,
-            None,
         ),
     };
 
@@ -2507,12 +2614,16 @@ async fn load_public(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let latest_doc_published_at = stored_docs.iter().map(|doc| doc.published_at).max();
     let updates = updates::recent(&mut tx, &slug, None, 10).await?;
     let privacy_requests_enabled = privacy::available(&mut tx, &slug).await?;
-    let updated_at = settings_updated_at
-        .max(latest_doc_published_at)
-        .max(updates.first().map(|post| post.published_at));
+    let updated_at: Option<DateTime<Utc>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        last_changed_sql("$1")
+    )))
+    .bind(&slug)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
 
     let documents: Vec<PublicTrustCenterDocument> = stored_docs
         .into_iter()
@@ -2533,6 +2644,7 @@ async fn load_public(
         })
         .collect();
 
+    let policies = policies::load_public(&mut tx, &slug).await?;
     let subprocessors = if subprocessors_enabled {
         load_subprocessors(&mut tx, &slug).await?
     } else {
@@ -2562,7 +2674,7 @@ async fn load_public(
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     let has_content = has_public_content(
-        !documents.is_empty() || !updates.is_empty(),
+        !documents.is_empty() || !policies.is_empty() || !updates.is_empty(),
         !subprocessors.is_empty(),
     );
     Ok(Some(PublicPage {
@@ -2577,6 +2689,7 @@ async fn load_public(
             privacy_requests_enabled,
             questionnaire_uploads_enabled,
             documents,
+            policies,
             subprocessors_enabled,
             subprocessors,
             frameworks,
@@ -2605,6 +2718,7 @@ async fn load_public(
     responses(
         (status = 200, description = "The published document bytes as an attachment, verified against the frozen digest", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 404, description = "Published document not found", body = ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match the frozen digest", body = ApiError),
         (status = 503, description = "Document storage is not configured", body = ApiError)
     )
@@ -2613,6 +2727,7 @@ pub async fn public_download(
     State(state): State<AppState>,
     Path((slug, id)): Path<(String, String)>,
     method: Method,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
@@ -2641,16 +2756,17 @@ pub async fn public_download(
     .ok_or_else(not_found)?;
 
     let store = evidence_documents::storage(&state)?;
-    let bytes = store.read(&stored.content_digest).await.map_err(|_| {
-        tracing::error!("Published Trust Center document bytes are missing or changed");
-        AppError::internal(ErrorCode::DocumentUnavailable)
-    })?;
+    let place = open_downloads::download(&visitor)?;
+    let file = evidence_documents::stored_pieces(store, &stored.content_digest).await?;
     // A HEAD request sends no file, so it is not a download.
     if method != Method::HEAD {
         record_download(&state, &slug, &id, stored.document_version, None).await;
     }
-    let mut response =
-        evidence_documents::attachment(&stored.content_type, &stored.file_name, bytes);
+    let mut response = evidence_documents::attachment(
+        &stored.content_type,
+        &stored.file_name,
+        file.body(Vec::new(), place),
+    );
     // The Trust Center page is what search results lead to; its files are reached from there.
     response.headers_mut().insert(
         route_guard::X_ROBOTS_TAG,
@@ -2695,17 +2811,20 @@ pub(crate) async fn record_download(
     params(("slug" = String, Path, description = "Trust Center workspace slug")),
     responses(
         (status = 200, description = "The Trust Center's favicon, a PNG or ICO file; while none is set, a PNG icon made from the workspace's logo", content_type = "image/png", body = Vec<u8>),
-        (status = 404, description = "No favicon is set and the workspace has no logo, or the Trust Center is not public", body = ApiError)
+        (status = 404, description = "No favicon is set and the workspace has no logo, or the Trust Center is not public", body = ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = ApiError)
     )
 )]
 pub async fn public_favicon(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
         return Err(not_found());
     }
+    let place = open_downloads::picture(&visitor)?;
     let own: Option<(Vec<u8>, String)> = sqlx::query_as(
         "SELECT favicon, favicon_content_type FROM trust_center_settings
          WHERE workspace_id = $1 AND public_visible AND favicon IS NOT NULL",
@@ -2733,7 +2852,7 @@ pub async fn public_favicon(
             (icon.to_vec(), "image/png".to_owned())
         }
     };
-    let mut response = Response::new(axum::body::Body::from(bytes));
+    let mut response = Response::new(held_body(bytes, place));
     let headers = response.headers_mut();
     let content_type = axum::http::HeaderValue::from_str(&content_type).map_err(|_| not_found())?;
     headers.insert(axum::http::header::CONTENT_TYPE, content_type);
@@ -2776,17 +2895,20 @@ async fn public_logo_time(
     params(("slug" = String, Path, description = "Trust Center workspace slug")),
     responses(
         (status = 200, description = "The picture link previews and a phone's home screen show for the Trust Center: a square PNG made from the workspace's logo", content_type = "image/png", body = Vec<u8>),
-        (status = 404, description = "The workspace has no logo the server can read, or the Trust Center is not public", body = ApiError)
+        (status = 404, description = "The workspace has no logo the server can read, or the Trust Center is not public", body = ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = ApiError)
     )
 )]
 pub async fn public_share_image(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
         return Err(not_found());
     }
+    let place = open_downloads::picture(&visitor)?;
     let mut connection = state
         .pool
         .acquire()
@@ -2798,7 +2920,7 @@ pub async fn public_share_image(
             .await
             .map_err(errors::database_unavailable)?
             .ok_or_else(not_found)?;
-    let mut response = Response::new(axum::body::Body::from(picture.to_vec()));
+    let mut response = Response::new(held_body(picture.to_vec(), place));
     let headers = response.headers_mut();
     headers.insert(
         axum::http::header::CONTENT_TYPE,
@@ -2817,17 +2939,20 @@ pub async fn public_share_image(
     params(("slug" = String, Path, description = "Trust Center workspace slug")),
     responses(
         (status = 200, description = "The workspace's logo, a PNG, JPEG or WebP image, while its Trust Center page is public", content_type = "image/*", body = Vec<u8>),
-        (status = 404, description = "No logo is uploaded, or the Trust Center is not public", body = ApiError)
+        (status = 404, description = "No logo is uploaded, or the Trust Center is not public", body = ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = ApiError)
     )
 )]
 pub async fn public_logo(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
         return Err(not_found());
     }
+    let place = open_downloads::picture(&visitor)?;
     // The same rule as the page itself (`load_public`): a workspace whose Trust Center is switched
     // off serves nothing, and so its logo is not served either.
     let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -2842,7 +2967,7 @@ pub async fn public_logo(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    let mut response = Response::new(axum::body::Body::from(bytes));
+    let mut response = Response::new(held_body(bytes, place));
     let headers = response.headers_mut();
     let content_type = axum::http::HeaderValue::from_str(&content_type).map_err(|_| not_found())?;
     headers.insert(axum::http::header::CONTENT_TYPE, content_type);
@@ -2875,7 +3000,7 @@ pub struct PublishedTrustEntry {
     get, path = "/api/public/trust-center/{slug}/entries", operation_id = "listPublishedTrustEntries",
     params(("slug" = String, Path, description = "Public Trust Center slug")),
     responses(
-        (status = 200, description = "Published document titles and summaries", body = [PublishedTrustEntry]),
+        (status = 200, description = "Titles and summaries of published documents, then of published policies", body = [PublishedTrustEntry]),
         (status = 404, description = "Page unavailable", body = ApiError)
     )
 )]
@@ -2896,6 +3021,15 @@ pub async fn public_entries(
             title: doc.title,
             summary: doc.summary,
         })
+        .chain(
+            page.payload
+                .policies
+                .into_iter()
+                .map(|policy| PublishedTrustEntry {
+                    title: policy.title,
+                    summary: policy.summary,
+                }),
+        )
         .collect();
     // Anonymous cross-origin reads only. No credentialed CORS or member fields.
     Ok(([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(entries)).into_response())

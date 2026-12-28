@@ -15,7 +15,7 @@ use super::{
     config::{Config, DEFAULT_WEEKLY_DIGEST_DAY},
     destinations::EVENT_SETTINGS_UPDATED,
     routes::runtime_config,
-    store,
+    slack_direct, store,
 };
 use crate::{
     ApiError, AppError, AppState,
@@ -46,6 +46,8 @@ pub struct MyNotificationChoice {
     in_app: bool,
     /// Whether it shows in the inbox when the member has no choice of their own.
     default_in_app: bool,
+    /// Whether it is sent as a direct Slack message, once `slackConnected`.
+    slack: bool,
 }
 
 /// The member's notification choices: only the kinds of events that can reach their role.
@@ -64,6 +66,12 @@ pub struct MyNotificationPreferences {
     email_configured: bool,
     /// True when the member has a contact email on file.
     has_contact_email: bool,
+    /// True when the workspace sends direct Slack messages.
+    slack_connected: bool,
+    /// Why the newest direct Slack message found nobody to send it to: `slack_person_not_found`
+    /// or `slack_person_unclear`.
+    #[schema(required = true)]
+    slack_problem: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -78,9 +86,23 @@ pub struct NotificationChoiceInput {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MyNotificationChoiceInput {
+    category: NotificationCategory,
+    /// How it reaches the member by email.
+    choice: Choice,
+    /// Whether it shows in the in-app inbox.
+    in_app: bool,
+    /// Whether it is sent as a direct Slack message; left out, the member's choice stays.
+    #[serde(default)]
+    #[schema(required = false)]
+    slack: Option<bool>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateMyNotificationPreferencesRequest {
     /// Choices for some or all of the member's categories; a category left out keeps its choice.
-    categories: Vec<NotificationChoiceInput>,
+    categories: Vec<MyNotificationChoiceInput>,
     digest: DigestCadence,
 }
 
@@ -92,7 +114,12 @@ fn categories_of(member: &Member) -> Vec<NotificationCategory> {
 }
 
 /// A stored choice, parsed: the category, and each channel's value when one is kept.
-type Parsed = (NotificationCategory, Option<Choice>, Option<bool>);
+type Parsed = (
+    NotificationCategory,
+    Option<Choice>,
+    Option<bool>,
+    Option<bool>,
+);
 
 fn parse_rows(rows: Vec<choices::Stored>) -> Vec<Parsed> {
     rows.into_iter()
@@ -101,6 +128,7 @@ fn parse_rows(rows: Vec<choices::Stored>) -> Vec<Parsed> {
                 NotificationCategory::parse(&row.category)?,
                 row.email.as_deref().and_then(Choice::parse),
                 row.in_app,
+                row.slack,
             ))
         })
         .collect()
@@ -108,14 +136,20 @@ fn parse_rows(rows: Vec<choices::Stored>) -> Vec<Parsed> {
 
 fn lookup(rows: &[Parsed], category: NotificationCategory) -> Option<Choice> {
     rows.iter()
-        .find(|(listed, _, _)| *listed == category)
-        .and_then(|(_, choice, _)| *choice)
+        .find(|(listed, ..)| *listed == category)
+        .and_then(|(_, choice, ..)| *choice)
 }
 
 fn lookup_in_app(rows: &[Parsed], category: NotificationCategory) -> Option<bool> {
     rows.iter()
-        .find(|(listed, _, _)| *listed == category)
-        .and_then(|(_, _, in_app)| *in_app)
+        .find(|(listed, ..)| *listed == category)
+        .and_then(|(_, _, in_app, _)| *in_app)
+}
+
+fn lookup_slack(rows: &[Parsed], category: NotificationCategory) -> Option<bool> {
+    rows.iter()
+        .find(|(listed, ..)| *listed == category)
+        .and_then(|(.., slack)| *slack)
 }
 
 async fn read_preferences(
@@ -156,6 +190,7 @@ async fn read_preferences(
                     lookup_in_app(&defaults, category),
                 ),
                 default_in_app,
+                slack: choices::resolve_slack(lookup_slack(&own, category), choice),
             }
         })
         .collect();
@@ -178,6 +213,16 @@ async fn read_preferences(
             .map_err(errors::database_unavailable)?,
         Some(Some(_))
     );
+    let slack_connected = slack_direct::connected(connection, &workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let slack_problem = if slack_connected {
+        slack_direct::match_problem(connection, &workspace, &member_id)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     Ok(MyNotificationPreferences {
         access: member,
         categories,
@@ -186,6 +231,8 @@ async fn read_preferences(
         weekly_digest_day,
         email_configured: config.smtp.is_some(),
         has_contact_email,
+        slack_connected,
+        slack_problem,
     })
 }
 
@@ -247,7 +294,16 @@ pub async fn save_mine(
     let before = choices::chosen(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(errors::database_unavailable)?;
+    let own = parse_rows(
+        choices::member_choices(&mut tx, &member.workspace_id, &member.member_id)
+            .await
+            .map_err(errors::database_unavailable)?,
+    );
     for entry in &input.categories {
+        let slack = match entry.slack {
+            Some(slack) => (slack != choices::resolve_slack(None, entry.choice)).then_some(slack),
+            None => lookup_slack(&own, entry.category),
+        };
         let default =
             lookup(&defaults, entry.category).unwrap_or(choices::product_default(entry.category));
         let default_in_app =
@@ -259,6 +315,7 @@ pub async fn save_mine(
             entry.category,
             entry.choice,
             entry.in_app,
+            slack,
             default,
             default_in_app,
         )

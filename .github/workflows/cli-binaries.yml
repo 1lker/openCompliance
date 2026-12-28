@@ -1,0 +1,56 @@
+name: oc command
+# Builds the oc command for the machines people run it on. The release calls this and signs the files.
+# Run it by hand to see before a release that every platform builds; that publishes nothing.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-binaries-${{ github.ref }}
+
+jobs:
+  build:
+    name: Build oc (${{ matrix.name }})
+    strategy:
+      matrix:
+        include:
+          # Linked with musl, so one file runs on every Linux distribution.
+          - { name: linux-x86_64, runner: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { name: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin }
+          - { name: macos-x86_64, runner: macos-15, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the C compiler for musl
+        if: runner.os == 'Linux'
+        run: sudo apt-get update --quiet && sudo apt-get install --yes --quiet musl-tools
+      - name: Build and package
+        env:
+          NAME: ${{ matrix.name }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          version=0.0.0
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          rustup target add "$TARGET"
+          OPEN_COMPLIANCE_VERSION="$version" cargo build --release --locked --package oc --target "$TARGET"
+          # The runner has another processor than this one.
+          if [[ "$TARGET" != x86_64-apple-darwin ]]; then
+            "target/$TARGET/release/oc" --version | grep -Fx "oc $version"
+          fi
+          mkdir -p dist
+          cp LICENSE "target/$TARGET/release/oc" "$RUNNER_TEMP/"
+          tar -czf "dist/open-compliance-cli-$version-$NAME.tar.gz" -C "$RUNNER_TEMP" oc LICENSE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-cli-${{ matrix.name }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7 # for a later run of the failed jobs only

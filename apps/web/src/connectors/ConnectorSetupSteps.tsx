@@ -20,7 +20,7 @@ export function hasSetupSteps(provider: ConnectorProvider): boolean {
  * What a person does in the provider's console before choosing Connect (DESIGN.md pattern 18, the not-connected
  * state of a connection page): a short numbered list with the commands to copy, with the actions kept in reach.
  */
-export function ConnectorSetupSteps({ provider, consequence }: { provider: ConnectorProvider; consequence: string }) {
+export function ConnectorSetupSteps({ provider }: { provider: ConnectorProvider }) {
   const { t } = useTranslation("evidence-connectors");
   const name = providerDisplay[provider].label;
   const steps = SETUP_STEPS[provider]?.() ?? [];
@@ -29,13 +29,8 @@ export function ConnectorSetupSteps({ provider, consequence }: { provider: Conne
   const guidePage = guide.site.split("#")[0];
   const hasGuide = steps.some(({ link }) => link && "guide" in link && link.guide.site.split("#")[0] === guidePage);
   return (
-    <Region
-      title={t("setupSteps.title")}
-      description={t("connectors.adminConnect")}
-    >
+    <Region title={t("setupSteps.title")}>
       <PageSlot name="status"><ConnectorHealthText state="not_configured" /></PageSlot>
-      <Text>{t("setupSteps.intro", { name })}</Text>
-      <Text>{consequence}</Text>
       {!hasGuide && <GuideLinks tone="accent" guide={guide} label={t("setupSteps.openSetupGuide")} isFlush />}
       {steps.length > 0 && (
         <Rows kind="instructions" listStyle="decimal" aria-label={t("connectors.stepsFor", { name })}>

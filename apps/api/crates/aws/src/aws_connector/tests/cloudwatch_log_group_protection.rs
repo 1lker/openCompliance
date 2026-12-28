@@ -156,8 +156,15 @@ async fn cloudwatch_log_group_protection_failing_receipt_never_leaks_injected_se
         )));
     }
 
-    let (eval, finished_at) = evaluated(&failing, &settings).await;
+    let (eval, finished_at) = evaluated(
+        &failing,
+        &settings.with_cw_security_log_group_prefixes(&["/aws/vpc/", "/aws/wfa/"]),
+    )
+    .await;
     assert_eq!(eval.outcome, Outcome::Failed);
+    assert!(eval.facts.iter().any(|fact| {
+        fact.key == "unmatched-log-group-prefixes" && fact.detail.contains(": /aws/wfa/.")
+    }));
     let check = collect::recorded(
         "northwind",
         ACCOUNT,

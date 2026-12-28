@@ -8,8 +8,9 @@ use open_compliance_core::route_guard::Requirement::{
     DirectMembers, Members, MembersRecordingRefusals, Token,
 };
 use open_compliance_core::route_guard::{
-    self, ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS, APPROVE, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_CHECKS_OR_APPROVE,
+    self, ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS, APPROVE,
+    APPROVE_AND_MANAGE_PROGRAM, Admits, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS,
+    READ_CHECKS_OR_APPROVE,
 };
 
 use crate::{
@@ -341,6 +342,22 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::control_tests::read),
         )
         .route(
+            "/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/applicability",
+            route_guard::put(
+                Members(APPROVE_AND_MANAGE_PROGRAM),
+                framework_packs::applicability::decide,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/level",
+            route_guard::put(
+                Members(APPROVE_AND_MANAGE_PROGRAM),
+                framework_packs::levels::choose,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/crosswalks",
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::crosswalks::read),
         )
@@ -356,6 +373,12 @@ pub(super) fn routes() -> ApiRoutes {
             "/framework-packs/{origin}/{framework}/{edition}/move",
             route_guard::post(Members(MANAGE_PROGRAM), framework_packs::editions::move_edition)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/control-suggestions",
+            route_guard::get(Members(MANAGE_PROGRAM), framework_packs::suggestions::list)
+                .post(Members(MANAGE_PROGRAM), framework_packs::suggestions::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/mappings",

@@ -30,10 +30,16 @@ use crate::{
 };
 
 /// The lists shipped with this build, in the order they are offered.
-const SHIPPED: [&str; 1] = [include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../starter-controls/audit-request-lists/soc2-security.json"
-))];
+const SHIPPED: [&str; 2] = [
+    include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../starter-controls/audit-request-lists/soc2-security.json"
+    )),
+    include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../starter-controls/audit-request-lists/iso-27001.json"
+    )),
+];
 const FORMAT_VERSION: u32 = 1;
 const ID_MAX: usize = 48;
 /// The engagement request import takes keys of up to 100 characters: list ID, slash, request ID.
@@ -574,5 +580,7 @@ mod tests {
             "{problems}"
         );
         assert!(problems.contains("invalid or duplicate id"), "{problems}");
+        // The server starts only when every shipped list is valid.
+        parse(&SHIPPED, &known, &frameworks).unwrap();
     }
 }

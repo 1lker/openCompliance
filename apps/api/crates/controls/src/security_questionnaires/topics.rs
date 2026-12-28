@@ -251,6 +251,11 @@ fn words(folded: &str) -> impl Iterator<Item = &str> {
         .filter(|word| !word.is_empty())
 }
 
+/// The words of a text in their order, without case, accents and punctuation.
+pub(crate) fn plain(text: &str) -> String {
+    words(&fold(text)).collect::<Vec<_>>().join(" ")
+}
+
 /// The topics a text is about. Empty when it names none of them.
 pub(crate) fn of(text: &str) -> Topics {
     lexicons().topics.found(text)

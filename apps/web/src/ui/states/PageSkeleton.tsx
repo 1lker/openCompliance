@@ -5,8 +5,9 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
+import { LeadFactsContext } from "../layout/Facts";
 import { TileGrid } from "../layout/Grids";
 import { ListRow, Rows } from "../layout/Rows";
 import { HomeBoard } from "../layout/HomeCards";
@@ -220,7 +221,19 @@ export function CountToolbarSkeleton() {
 }
 
 /** The Properties panel's facts: label beside value, one per row on the panel's hairlines (`record-page.css`). */
+/** A loading page knows no fact yet: its pills are placeholders. */
+const NO_LABELS: readonly string[] = [];
+/** The widths of the pills a record's facts are under its title on a phone (`FactPills`). */
+const FACT_PILL_WIDTHS = ["6rem", "5rem", "10rem"] as const;
+
 function PropertiesSkeleton({ rows = 4 }: { rows?: number }) {
+  if (useContext(LeadFactsContext)) {
+    return (
+      <HStack className="oc-skeleton-pulse" aria-hidden="true" gap={2} wrap="wrap">
+        {FACT_PILL_WIDTHS.map((width) => <Control key={width} width={width} height="var(--spacing-8)" isPill />)}
+      </HStack>
+    );
+  }
   const values = ["min(70%, 7rem)", "min(85%, 9rem)", "min(60%, 6rem)", "min(75%, 8rem)", "min(55%, 5.5rem)"];
   return (
     <div className="oc-facts oc-skeleton-pulse" aria-hidden="true">
@@ -956,6 +969,7 @@ export function PageSkeleton({
           ) : undefined,
         }}
         plainFacts={plainFacts}
+        leadFacts={plainFacts ? NO_LABELS : undefined}
         tabs={hideHeader || !hasTabs ? undefined : <RecordTabsSkeleton />}
         facts={hasProperties ? <PropertiesSkeleton /> : undefined}
         overlays={overlays}
@@ -973,6 +987,7 @@ export function PageSkeleton({
         ? <CountToolbarSkeleton />
         : headerTools !== "none" && <RegisterToolbarSkeleton variant={headerTools} filters={filters} hasSearch={hasSearch} />}
       plainFacts={kind === "connection"}
+      leadFacts={kind === "connection" ? NO_LABELS : undefined}
       hideHeader={hideHeader}
       awaitsAreaTabs={awaitsAreaTabs}
       actions={pendingActions}

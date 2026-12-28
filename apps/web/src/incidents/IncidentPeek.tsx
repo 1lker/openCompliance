@@ -18,6 +18,7 @@ import {
   NOTIFICATION_DECISION_LABELS,
 } from "./display";
 import type { SingleFactAction } from "./forms";
+import { exerciseResult } from "./exercise";
 import { incidentDetailHref } from "./route";
 import { ReportClockMark } from "./reporting/ReportClock";
 import { namedReport } from "./reporting/words";
@@ -133,6 +134,7 @@ export default function IncidentPeek({
     </>
   ) : undefined;
 
+  const result = exerciseResult(detail?.exercise ?? null);
   const breach = detail?.breachAssessment ?? record?.breach ?? null;
 
   return (
@@ -174,6 +176,7 @@ export default function IncidentPeek({
           <Facts
             placement="peek"
             items={[
+              ...(result ? [{ label: t("exerciseResults"), value: <Text>{result}</Text> }] : []),
               {
                 label: t("severity"),
                 value: <IncidentSeverityMark severity={record.severity} settings={settings} />,

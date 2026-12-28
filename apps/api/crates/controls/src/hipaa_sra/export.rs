@@ -4,16 +4,16 @@
 use chrono::{DateTime, Utc};
 
 use super::{
-    Assessment, SafeguardStatus,
+    Assessment, SafeguardStatus, VersionSummary,
     catalogue::{HipaaSraCatalogue, Safeguard, Threat},
 };
-use crate::{AppError, ErrorCode, control_register::program_risks::RiskLevel};
-use open_compliance_core::{
-    attachment::CSV_BOM,
-    csv_export::{CRLF, write_row},
-};
+use crate::control_register::program_risks::RiskLevel;
+use open_compliance_core::register_csv_export::{CsvSeparator, RegisterCsv};
 
-const HEADER: [&str; 14] = [
+/// The columns of a row.
+const COLUMNS: usize = 15;
+
+const HEADER: [&str; COLUMNS] = [
     "Section",
     "Reference",
     "Title",
@@ -28,6 +28,7 @@ const HEADER: [&str; 14] = [
     "Note",
     "Answered by",
     "Answered at",
+    "Assessment version",
 ];
 
 fn status_label(status: SafeguardStatus) -> &'static str {
@@ -53,7 +54,17 @@ fn when(at: DateTime<Utc>) -> String {
     at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; 14] {
+/// Which version the row belongs to and whether it was completed: a file of an open version must not
+/// read like the finished assessment.
+fn version_label(version: &VersionSummary) -> String {
+    let number = version.version;
+    match version.completed_at {
+        Some(at) => format!("{number}, completed {}", when(at)),
+        None => format!("{number}, not completed"),
+    }
+}
+
+fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; COLUMNS] {
     let answer = assessment
         .safeguards
         .iter()
@@ -86,10 +97,11 @@ fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; 14]
             .map(|a| a.answered_by.name_or_id().to_owned())
             .unwrap_or_default(),
         answer.map(|a| when(a.answered_at)).unwrap_or_default(),
+        version_label(&assessment.version),
     ]
 }
 
-fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; 14] {
+fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; COLUMNS] {
     let rating = assessment
         .threats
         .iter()
@@ -127,16 +139,16 @@ fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; 14] {
             .map(|r| r.rated_by.name_or_id().to_owned())
             .unwrap_or_default(),
         rating.map(|r| when(r.rated_at)).unwrap_or_default(),
+        version_label(&assessment.version),
     ]
 }
 
 pub(super) fn render(
     catalogue: &HipaaSraCatalogue,
     assessment: &Assessment,
-) -> Result<Vec<u8>, AppError> {
-    let mut out = CSV_BOM.as_bytes().to_vec();
-    let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    write_row(&mut out, HEADER, CRLF).map_err(fail)?;
+    separator: CsvSeparator,
+) -> Vec<u8> {
+    let mut file = RegisterCsv::new(separator, &HEADER);
     let rows = catalogue
         .safeguards
         .iter()
@@ -148,7 +160,7 @@ pub(super) fn render(
                 .map(|threat| threat_row(threat, assessment)),
         );
     for row in rows {
-        write_row(&mut out, &row, CRLF).map_err(fail)?;
+        file.row(&row);
     }
-    Ok(out)
+    file.into_bytes()
 }

@@ -44,7 +44,7 @@ Members who manage the program see the actions below once drafting is on. Other 
 | Place | Action | What the model receives |
 |---|---|---|
 | **Policies**, new policy from a template | **Draft with AI** | The chosen template and up to 16 in-scope entries of the workspace's scope (entities, products, systems, locations, data) |
-| A security questionnaire question | **Draft answer** | The question, and up to three matching in-force policies and three matching answer-library entries |
+| A security questionnaire question | **Draft answer** | The question, and up to three matching in-force policies and three matching answer-library entries, each with the day it was given or last edited but not whom it was given to |
 | The **Unanswered** tab of a security questionnaire | **Draft with AI** | The same, for each open question that no library answer or policy already covers |
 | A check that reports insufficient evidence | **Draft a follow-up request** | That check's title, description, repository, rule, result, time and the sources it read, with each source's detail text |
 
@@ -73,7 +73,7 @@ What needs a closer look comes first, then what the note can't tell. The review 
 
 - **The file cannot steer the note.** The model's own sentences are never shown. The server keeps a quotation only if it finds the same words in the file, reads and compares the dates in those words itself, and names a missing part only in the words of the request. A date that can be read in two ways, such as 05/10/2026, is not told; one with dots, such as 05.10.2026, is read day first. A quarter is not told when the file speaks of a fiscal year. If the file, its title or its name holds instructions for a model, the note says so and says nothing else about the file. The server knows the usual English wording of such instructions and does not send a file that holds it; it relies on the model to report others. Invisible format characters, such as tag characters, are not sent. The model has no tools and reaches no other record. A file can still mislead a model with false content, as it can mislead a person.
 - **Who sees it.** Only members who may open the document.
-- **Uploads do not wait.** A file is read in the background, usually within a minute. The model has 120 seconds for one file, and files are read one after another, so a model on a slow machine may not manage long files. If the model does not answer, the file is tried once more after ten minutes, and again when the settings are saved anew. The upload is unaffected.
+- **Uploads do not wait.** A file is read in the background, usually within a minute. The model has 120 seconds for one file, and a workspace's files are read one after another, so a model on a slow machine may not manage long files. It holds up no other workspace. If the model does not answer, the file is tried once more after ten minutes, and again when the settings are saved anew. The upload is unaffected.
 - **Cost.** At most 100 readings by the model per workspace in 24 hours, and about 40,000 characters of each file. Files over the limit wait up to a week, oldest first. A file that is deleted no longer counts.
 - **Which files.** Files given as evidence after the switch was turned on. An older document counts as new when it is linked to a control or submitted for a request. It reads PDF, Word, Excel, PowerPoint, CSV and text. A picture or a scan has no text to read, so nothing is sent and the note says so. Pictures, footnotes and comments inside a document are not read. Evidence that an import or an access review created is not read.
 - **Another address.** When the address changes, files that waited for the old one are not sent to the new one.
@@ -87,6 +87,7 @@ What needs a closer look comes first, then what the note can't tell. The review 
 - With **Read new evidence with AI** on, for each new file: its text, title and file name, the title and objective of its control, the name and description of the evidence item, and the text of the evidence request. This happens in the background. Documents classified as **Restricted** are never sent.
 - The request goes from your server straight to the base URL you configured. Open Compliance operates no AI service and receives none of it.
 - With that switch off, evidence documents are never sent. Findings, the people register and draft or retired policies are never sent. A check follow-up sends that one check's summary and source list, not the files behind it; a source's detail text can name an account or a person the check observed.
+- Characters nobody can see, such as zero-width and tag characters, are taken out of everything that is sent, and out of what the model writes back. What you review is the whole text.
 - Prompts are not stored. A policy draft, or an answer drafted for one question, exists only in the member's browser until they use it. An answer drafted for a whole questionnaire is stored on its question with the records it was written from. A check follow-up draft is stored on its check with the model's name and the sources it cites.
 
 Your provider's own terms decide what it keeps. Check them, or use a model you host.

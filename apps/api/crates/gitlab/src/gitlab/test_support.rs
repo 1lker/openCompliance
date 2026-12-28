@@ -30,6 +30,9 @@ use tokio::{
 use tokio_rustls::TlsAcceptor;
 use url::form_urlencoded;
 
+/// The one branch no fake repository has.
+pub const MISSING_BRANCH: &str = "no-such-branch";
+
 /// Builds a realistic GitLab REST v4 `UserBasic` JSON object carrying the extra fields live
 /// GitLab emits (`state`, `locked`, `avatar_url`, `web_url`, `public_email`).
 /// (`https://docs.gitlab.com/api/merge_requests/`, `https://docs.gitlab.com/api/users/`).
@@ -302,10 +305,11 @@ fn validate_gitlab_query(path: &str, query: Option<&str>) -> Result<(), &'static
         {
             return Err("merge_requests listing must pass updated_after");
         }
-        if params.get("order_by").map(String::as_str) != Some("updated_at")
+        // In the order of the last update, a comment made meanwhile moves an unread one away.
+        if params.get("order_by").map(String::as_str) != Some("created_at")
             || params.get("sort").map(String::as_str) != Some("asc")
         {
-            return Err("merge_requests listing must pass order_by=updated_at&sort=asc");
+            return Err("merge_requests listing must pass order_by=created_at&sort=asc");
         }
         return check_pagination(&params);
     }
@@ -403,6 +407,13 @@ async fn handle_fake_request(
         .get(&path_and_query)
         .or_else(|| inner.pages.get(&path))
         .cloned();
+    // Every branch exists, unless its name says otherwise.
+    if page.is_none()
+        && let Some((_, branch)) = path.split_once("/repository/branches/")
+        && branch != MISSING_BRANCH
+    {
+        return json_response(StatusCode::OK, json!({"name": branch}), &[]);
+    }
     match page {
         Some(page) => json_response(page.status, page.body, &page.headers),
         None => json_response(

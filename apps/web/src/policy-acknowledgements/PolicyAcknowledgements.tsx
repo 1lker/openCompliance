@@ -7,6 +7,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -243,6 +244,7 @@ export default function PolicyAcknowledgements({
   onAssign,
   onStatusChange,
   refreshKey = 0,
+  onChanged,
   preferredRoundId,
   onPreferredRoundApplied,
   onScopeError,
@@ -257,6 +259,8 @@ export default function PolicyAcknowledgements({
   onAssign?: (event: { currentTarget: HTMLElement }) => void;
   onStatusChange?: (status: PolicyRecipientState | undefined) => void;
   refreshKey?: number;
+  /** Called after a round, a recipient or an exclusion changed here. */
+  onChanged?: () => void;
   preferredRoundId?: string;
   onPreferredRoundApplied?: () => void;
   onScopeError: (failure: unknown) => void;
@@ -343,6 +347,8 @@ export default function PolicyAcknowledgements({
   onPreferredRoundAppliedRef.current = onPreferredRoundApplied;
   const onScopeErrorRef = useRef(onScopeError);
   onScopeErrorRef.current = onScopeError;
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
 
   const bindRowMenuRef = useCallback(
     (recipientId: string) => (button: HTMLButtonElement | null) => {
@@ -463,6 +469,12 @@ export default function PolicyAcknowledgements({
       },
     );
   }, [access, policy.id, preferredRoundId]);
+
+  /** Read the rounds again after a change made here, and tell the page, which shows the same counts elsewhere. */
+  const reloadAfterChange = useCallback(() => {
+    loadOverview();
+    onChangedRef.current?.();
+  }, [loadOverview]);
 
   useEffect(() => {
     loadOverview();
@@ -864,7 +876,7 @@ export default function PolicyAcknowledgements({
     if (overview && overview.legacyAssignmentsCount > 0) {
       items.push({
         value: LEGACY_ROUND_VALUE,
-        label: t("ack.directCount", { value: formatInlineCount(overview.legacyAssignmentsCount) }),
+        label: overview.rounds.length > 0 ? t("ack.directCount", { value: formatInlineCount(overview.legacyAssignmentsCount) }) : t("ack.directOnly"),
       });
     }
     return items;
@@ -1034,7 +1046,7 @@ export default function PolicyAcknowledgements({
         historyCursors: [null],
         detail: created,
       });
-      loadOverview();
+      reloadAfterChange();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       setRenewalBusy(false);
@@ -1096,7 +1108,7 @@ export default function PolicyAcknowledgements({
       setExcludeTarget(null);
       setExcludeReason("");
       toast.done(t("ack.excludedPolicy", { name }));
-      loadOverview();
+      reloadAfterChange();
       if (activeRound) loadRound(activeRound.id);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -1165,7 +1177,7 @@ export default function PolicyAcknowledgements({
         value: formatInlineCount(addPersonIds.length),
         round: formatInlineCount(activeRound.roundNumber),
       }));
-      loadOverview();
+      reloadAfterChange();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       setAddBusy(false);
@@ -1736,7 +1748,8 @@ export default function PolicyAcknowledgements({
             <FilterBar
               label={t("ack.filterAcknowledgements")}
               count={
-                !isLegacyView && matchingRoundDetail && roundStatus !== "error"
+                // Unfiltered, the facts above already count everyone.
+                !isLegacyView && matchingRoundDetail && roundStatus !== "error" && (statusFilter !== "all" || trimmedSearch)
                   ? t("ack.recipientCount", {
                       count: matchingRoundDetail.recipients.length,
                       value: formatInlineCount(matchingRoundDetail.recipients.length),
@@ -1806,16 +1819,13 @@ export default function PolicyAcknowledgements({
             {!isLegacyView && matchingRoundDetail && roundStatus !== "error" && (
               <>
                 {matchingRoundDetail.recipients.length === 0 ? (
-                  <EmptyState
-                    isCompact
-                    headingLevel={3}
-                    title={t("ack.noMatchingRecipients")}
-                    description={
+                  <OcEmptyState variant={statusFilter !== "all" || searchQuery.trim() ? "no-results" : "first-use"} keepsFilters
+                    hint={
                       statusFilter !== "all" || searchQuery.trim()
-                        ? t("ack.clearRecipientsHint")
+                        ? undefined
                         : t("ack.noRecipients")
                     }
-                    actions={
+                    action={
                       statusFilter !== "all" || searchQuery.trim() ? (
                         <Button
                           label={t("ack.clearFilters")}
@@ -1827,8 +1837,9 @@ export default function PolicyAcknowledgements({
                           }}
                         />
                       ) : undefined
-                    }
-                  />
+                    }>
+                    {t("ack.noMatchingRecipients")}
+                  </OcEmptyState>
                 ) : (
                   <RegisterTable
                     kind="records"
@@ -1912,11 +1923,8 @@ export default function PolicyAcknowledgements({
         roundStatus !== "error" &&
         (matchingRoundDetail.snapshotHistory.length > 0 || matchingRoundDetail.snapshotHistoryTotal > 0) && (
         <Region
-          title={
-            matchingRoundDetail.snapshotHistoryTotal > 0
-              ? t("ack.historyCount", { value: formatInlineCount(matchingRoundDetail.snapshotHistoryTotal) })
-              : t("ack.roundHistory")
-          }
+          title={t("ack.roundHistory")}
+          meta={matchingRoundDetail.snapshotHistoryTotal > 0 ? formatInlineCount(matchingRoundDetail.snapshotHistoryTotal) : undefined}
           headingId="policy-snapshot-history-heading"
         >
           <RegisterTable
@@ -1963,7 +1971,7 @@ export default function PolicyAcknowledgements({
                 onClose={() => setReassignTarget(null)}
                 onSaved={(updated) => {
                   applyRoundMutationDetail(updated);
-                  loadOverview();
+                  reloadAfterChange();
                 }}
                 onScopeError={onScopeError}
               />

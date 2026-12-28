@@ -1147,6 +1147,13 @@ export function decodeSelectedNonconformity(value: unknown): SelectedNonconformi
   };
 }
 
+function decodeReportedDone(value: unknown): NonconformityDetail["reportedDone"] {
+  if (!isRecord(value)) return null;
+  const by = decodePerson(value.by);
+  const owner = decodePerson(value.owner);
+  return by && owner ? { by, owner } : null;
+}
+
 function decodeNonconformityDetail(payload: Record<string, unknown>, access: WorkspaceAccess): NonconformityDetail {
   const raw = isRecord(payload.nonconformity) ? payload.nonconformity : payload;
   const sources = decodeNonconformitySources(raw, payload);
@@ -1166,6 +1173,7 @@ function decodeNonconformityDetail(payload: Record<string, unknown>, access: Wor
     },
     ...sources,
     effectivenessReviews,
+    reportedDone: decodeReportedDone(payload.reportedDone),
     revisionCount,
   };
 }

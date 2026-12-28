@@ -181,7 +181,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
                 ? t("policies.thisPolicyIsRetired")
                 : canManage
                   ? t("policies.linkControlsHint")
-                  : t("policies.noControlsAreLinkedToThisPolicyYet")
+                  : undefined
             }
           >
             {t("policies.notLinkedToAControl")}

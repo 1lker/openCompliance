@@ -17,7 +17,9 @@ import { useActionToast } from "../ui/feedback";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import AudiencePicker from "./AudiencePicker";
+import NewAudienceGroupDrawer from "./NewAudienceGroupDrawer";
 import {
   createPolicyDistributionRound,
   getPolicyDistribution,
@@ -74,6 +76,8 @@ export default function PolicyAssignDrawer({
   const [saveAsDefaults, setSaveAsDefaults] = useState(true);
   const [dirty, setDirty] = useState(false);
 
+  /** The form for a new group stands in for this one, which keeps what was entered. */
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitErrorKey, setSubmitErrorKey] = useState("");
   const submitError = submitErrorKey && t(submitErrorKey);
@@ -116,6 +120,7 @@ export default function PolicyAssignDrawer({
       submitAbortRef.current?.abort();
       submitAbortRef.current = null;
       setSubmitting(false);
+      setCreatingGroup(false);
     }
   }, [isOpen]);
 
@@ -250,11 +255,12 @@ export default function PolicyAssignDrawer({
         : dueMode === "date" && (dueDateRejected || !dueOn) ? ["dueOn", t("ack.chooseDueDate")]
           : parsedRenewal === "invalid" ? ["renewal", t("ack.enterRenewal")] : null, isOpen);
   return (
+    <>
     <FormDrawer
       title={t("ack.assignPolicy")}
       subtitle={t("ack.distributesRevision", { revision: formatInlineCount(inForceRevision.revision), policy: policy.title })}
       size="wide"
-      isOpen={isOpen}
+      isOpen={isOpen && !creatingGroup}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
       submitLabel={t("ack.assignPolicy")}
@@ -283,6 +289,7 @@ export default function PolicyAssignDrawer({
         groupsHasMore={groupsPicker.hasMore}
         groupsLoadingMore={groupsPicker.loadingMore}
         onLoadMoreGroups={groupsPicker.loadMore}
+        onNewGroup={() => setCreatingGroup(true)}
         groupsError={groupsPicker.error || undefined}
         onRetryGroups={groupsPicker.retry}
         peopleHasMore={peoplePicker.hasMore}
@@ -384,5 +391,22 @@ export default function PolicyAssignDrawer({
       />
       </FormSection>
     </FormDrawer>
+    <OverlayPresence value={isOpen && creatingGroup}>
+      <NewAudienceGroupDrawer
+        access={access}
+        cancelIsBack
+        isParentDirty={dirty}
+        onClose={() => setCreatingGroup(false)}
+        onCreated={(group) => {
+          groupsPicker.add(group);
+          setSelectedGroupIds((current) => [...current, group.id]);
+          setDirty(true);
+          setCreatingGroup(false);
+        }}
+        onScopeError={onScopeError}
+        onLeave={onClose}
+      />
+    </OverlayPresence>
+    </>
   );
 }

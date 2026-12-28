@@ -2,16 +2,21 @@ use crate::canonical_json::hex_lower;
 use std::{
     collections::HashSet,
     fs::{self, DirBuilder, File, Metadata, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 
 use sha2::{Digest, Sha256};
 
+use crate::file_pieces::FilePieces;
+
 /// Largest object the private evidence store accepts, archives or restores.
 pub const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
+const WRONG_OBJECT: &str = "evidence object exceeds its limit or has the wrong digest";
 const TAR_BLOCK: usize = 512;
+/// What is read at once to check a file that is not loaded whole.
+const CHECK_BLOCK: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StoreStats {
@@ -24,8 +29,29 @@ pub struct EvidenceStore {
     root: PathBuf,
 }
 
-/// Remove candidates only after the transaction removing their references commits.
-/// Hold the per-object advisory lock while checking live references across all workspaces.
+type RemovalError = Box<dyn std::error::Error + Send + Sync>;
+
+/// Digests read at once from the list of objects that wait for removal.
+const REMOVALS_PAGE: i64 = 1_000;
+
+/// Lists objects for removal in the transaction that ends their use, so that a server stopped before
+/// [`cleanup_unreferenced_blobs`], or one that cannot delete them now, removes them later.
+pub async fn queue_removals(
+    connection: &mut sqlx::PgConnection,
+    digests: &[String],
+) -> Result<(), sqlx::Error> {
+    if digests.is_empty() {
+        return Ok(());
+    }
+    sqlx::query("INSERT INTO evidence_object_removals (digest) SELECT DISTINCT unnest($1::text[])")
+        .bind(digests)
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+/// Remove candidates only after the transaction removing their references commits. One that cannot be
+/// checked or removed stays, and stays listed if [`queue_removals`] listed it.
 pub async fn cleanup_unreferenced_blobs(
     pool: &sqlx::PgPool,
     store: Option<&EvidenceStore>,
@@ -37,47 +63,90 @@ pub async fn cleanup_unreferenced_blobs(
     let unique: std::collections::BTreeSet<&str> =
         candidate_digests.iter().map(String::as_str).collect();
     for digest in unique {
-        let Ok(mut tx) = pool.begin().await else {
-            tracing::error!("Evidence object references could not be checked after retention");
-            continue;
-        };
-        if sqlx::query(
-            "SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))",
+        if let Err(error) = remove_unreferenced(pool, store, digest).await {
+            tracing::error!(%error, digest, "An evidence object could not be checked or removed");
+        }
+    }
+}
+
+/// Removes the listed objects that nothing uses any more, as after a restart in the middle of a
+/// clean-up. The list can be older than the store, so each object is checked again.
+/// One that cannot be removed now stays listed for the next call and does not stop the others.
+pub async fn remove_queued_blobs(
+    pool: &sqlx::PgPool,
+    store: &EvidenceStore,
+) -> Result<(), sqlx::Error> {
+    let mut last = 0_i64;
+    let mut kept = 0_u64;
+    let mut first_failure = None;
+    loop {
+        let page: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT id, digest FROM evidence_object_removals WHERE id > $1 ORDER BY id LIMIT $2",
         )
+        .bind(last)
+        .bind(REMOVALS_PAGE)
+        .fetch_all(pool)
+        .await?;
+        let Some((id, _)) = page.last() else {
+            break;
+        };
+        last = *id;
+        for (_, digest) in page {
+            if let Err(error) = remove_unreferenced(pool, store, &digest).await {
+                kept += 1;
+                first_failure.get_or_insert((digest, error));
+            }
+        }
+    }
+    if let Some((digest, error)) = first_failure {
+        tracing::error!(%error, digest, kept, "Evidence files of deleted records could not be removed");
+    }
+    Ok(())
+}
+
+/// Removes one object unless a live record of any workspace uses it, and takes it off the list of
+/// removals either way. It runs in a task of its own: a dropped request would release the lock while
+/// the file is still being deleted, and an upload of the same bytes could lose its file.
+async fn remove_unreferenced(
+    pool: &sqlx::PgPool,
+    store: &EvidenceStore,
+    digest: &str,
+) -> Result<(), RemovalError> {
+    let (pool, store, digest) = (pool.clone(), store.clone(), digest.to_owned());
+    tokio::spawn(async move { remove_under_lock(&pool, &store, &digest).await }).await?
+}
+
+/// The lock waits for every upload of the same bytes to commit or roll back.
+async fn remove_under_lock(
+    pool: &sqlx::PgPool,
+    store: &EvidenceStore,
+    digest: &str,
+) -> Result<(), RemovalError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))")
         .bind(digest)
         .execute(&mut *tx)
-        .await
-        .is_err()
-        {
-            tracing::error!("Evidence object advisory lock could not be acquired after retention");
-            continue;
-        }
-        let referenced = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT FROM live_evidence_objects WHERE digest = $1)",
-        )
-        .bind(digest)
-        .fetch_one(&mut *tx)
-        .await;
-
-        match referenced {
-            Ok(false) => {
-                if let Err(error) = store.remove(digest).await {
-                    tracing::error!(
-                        %error,
-                        "An unreferenced evidence object could not be removed after retention"
-                    );
-                }
-            }
-            Ok(true) => {}
-            Err(error) => {
-                tracing::error!(
-                    %error,
-                    "Evidence object references could not be verified after retention"
-                );
-            }
-        }
-        let _ = tx.commit().await;
+        .await?;
+    // Read before the check: a removal listed after it must not be struck off by it.
+    let listed: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM evidence_object_removals WHERE digest = $1")
+            .bind(digest)
+            .fetch_all(&mut *tx)
+            .await?;
+    let referenced: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM live_evidence_objects WHERE digest = $1)")
+            .bind(digest)
+            .fetch_one(&mut *tx)
+            .await?;
+    if !referenced {
+        store.remove(digest).await?;
     }
+    sqlx::query("DELETE FROM evidence_object_removals WHERE id = ANY($1)")
+        .bind(&listed)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 impl EvidenceStore {
@@ -115,6 +184,21 @@ impl EvidenceStore {
         tokio::task::spawn_blocking(move || {
             let objects = store.required_objects()?;
             read_object(&objects, &digest)
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
+    /// The object, checked against its digest and ready to be sent in pieces, so that only a piece
+    /// at a time is in memory. It reads on from the file that was checked, also when the object is
+    /// removed in the meantime.
+    pub async fn pieces(&self, digest: &str) -> io::Result<FilePieces> {
+        validate_digest(digest)?;
+        let store = self.clone();
+        let digest = digest.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let objects = store.required_objects()?;
+            checked_object(&objects, &digest)
         })
         .await
         .map_err(io::Error::other)?
@@ -405,7 +489,7 @@ fn object_metadata(path: &Path) -> io::Result<Metadata> {
     Ok(entry)
 }
 
-fn read_object(objects: &Path, digest: &str) -> io::Result<Vec<u8>> {
+fn open_object(objects: &Path, digest: &str) -> io::Result<File> {
     let path = objects.join(digest);
     let entry = object_metadata(&path)?;
     let file = File::open(path)?;
@@ -417,13 +501,41 @@ fn read_object(objects: &Path, digest: &str) -> io::Result<Vec<u8>> {
     {
         return Err(invalid("evidence object changed during open"));
     }
+    Ok(file)
+}
+
+fn checked_object(objects: &Path, digest: &str) -> io::Result<FilePieces> {
+    let mut file = open_object(objects, digest)?;
+    let mut hash = Sha256::new();
+    let mut block = vec![0; CHECK_BLOCK];
+    let mut size = 0;
+    loop {
+        let read = match file.read(&mut block) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        size += read;
+        if size > MAX_OBJECT_BYTES {
+            break;
+        }
+        hash.update(&block[..read]);
+    }
+    if size > MAX_OBJECT_BYTES || hex_lower(hash.finalize()) != digest {
+        return Err(invalid(WRONG_OBJECT));
+    }
+    file.rewind()?;
+    Ok(FilePieces::new(file, size as u64))
+}
+
+fn read_object(objects: &Path, digest: &str) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    file.take(MAX_OBJECT_BYTES as u64 + 1)
+    open_object(objects, digest)?
+        .take(MAX_OBJECT_BYTES as u64 + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() > MAX_OBJECT_BYTES || sha256(&bytes) != digest {
-        return Err(invalid(
-            "evidence object exceeds its limit or has the wrong digest",
-        ));
+        return Err(invalid(WRONG_OBJECT));
     }
     Ok(bytes)
 }
@@ -610,10 +722,24 @@ mod tests {
         assert!(store.read(&digest.to_ascii_uppercase()).await.is_err());
         assert!(store.write(vec![0; MAX_OBJECT_BYTES + 1]).await.is_err());
 
+        // Sent in pieces, a file arrives whole, also when it is removed on the way.
+        let long: Vec<u8> = (0..100_000_u32).flat_map(u32::to_le_bytes).collect();
+        let sent = store.write(long.clone()).await.unwrap();
+        let body = store
+            .pieces(&sent)
+            .await
+            .unwrap()
+            .body(b"added".as_slice(), ());
+        store.remove(&sent).await.unwrap();
+        let arrived = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        assert_eq!(arrived, [long.as_slice(), b"added"].concat());
+        assert!(store.pieces(&sent).await.is_err());
+
         let path = store.root.join("objects").join(&digest);
         assert!(is_private(&fs::metadata(&path).unwrap()));
         fs::write(&path, b"corrupted").unwrap();
         assert!(store.read(&digest).await.is_err());
+        assert!(store.pieces(&digest).await.is_err());
         assert!(store.write(bytes.to_vec()).await.is_err());
         assert_eq!(fs::read(path).unwrap(), b"corrupted");
     }

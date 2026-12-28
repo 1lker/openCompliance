@@ -11,7 +11,7 @@
 //! external Azure DevOps endpoints runs `access::current_member` before HTTP and
 //! `access::require_same_member` as the first statement of the write transaction.
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use axum::{
@@ -46,8 +46,7 @@ use crate::{
     },
     connector_inventory, errors,
     limits::FOLLOW_UP_TEXT_LIMIT,
-    people::PersonRef,
-    secret_file,
+    people::{self, PersonRef},
 };
 
 /// Upper bound for synchronous verification HTTP calls during `POST /connect`, reusing Microsoft's
@@ -305,6 +304,23 @@ fn rejected_retro_approver(code: ErrorCode, approver_id: &str, message: String) 
     )
 }
 
+/// Adds the recorders' display names for the connector's page. Evidence holds their member ID alone.
+async fn name_recorders(
+    conn: &mut PgConnection,
+    workspace: &str,
+    approvals: Vec<&mut RetrospectiveApproval>,
+) -> Result<(), sqlx::Error> {
+    let members: Vec<String> = approvals
+        .iter()
+        .map(|approval| approval.approver_member_id.clone())
+        .collect();
+    let names = people::display_names(conn, workspace, &members).await?;
+    for approval in approvals {
+        approval.recorded_by_name = names.get(&approval.approver_member_id).cloned();
+    }
+    Ok(())
+}
+
 async fn build_view(
     tx: &mut Transaction<'_, Postgres>,
     member: Member,
@@ -316,7 +332,19 @@ async fn build_view(
         connector_inventory::disconnected_held(tx, &workspace, Provider::AzureDevops).await?;
     let repositories = store::list_repositories(tx, &workspace).await?;
     let not_covered = store::not_covered_repositories(&repositories);
-    let latest_run = store::latest_run(tx, &workspace).await?;
+    let mut latest_run = store::latest_run(tx, &workspace).await?;
+    if let Some(run) = &mut latest_run {
+        name_recorders(
+            tx,
+            &workspace,
+            run.receipt
+                .pr_receipts
+                .iter_mut()
+                .filter_map(|receipt| receipt.retrospective_approval.as_mut())
+                .collect(),
+        )
+        .await?;
+    }
     let health = health::current(tx, &workspace, Provider::AzureDevops).await?;
 
     let connection = stored.map(|row| {
@@ -620,22 +648,6 @@ pub async fn connect(
     }
     let auditing_confirmed = validate_auditing_confirmed(req.auditing_policy_confirmed.as_deref())?;
 
-    // Read credential material from the operator-configured regular secret file (or none for MI).
-    let secret = if auth_kind.requires_secret() {
-        let path = config
-            .secret_file()
-            .ok_or_else(|| errors::conflict(ErrorCode::CredentialUnreadable))?;
-        let buffer = secret_file::read(path)
-            .await
-            .map_err(|_| errors::conflict(ErrorCode::CredentialUnreadable))?;
-        let material = SecretMaterial::parse_for(auth_kind, buffer.as_str())
-            .ok_or_else(|| errors::conflict(ErrorCode::CredentialUnreadable))?;
-        drop(buffer);
-        Some(material)
-    } else {
-        None
-    };
-
     #[cfg(any(test, feature = "test-support"))]
     let (api_base, token_endpoint) = {
         let allow_loopback = !state.access.secure();
@@ -649,7 +661,7 @@ pub async fn connect(
 
     // Pre-HTTP read-only check: fail fast if already connected to a different org, and capture
     // `connector_inventory::changed_at` to detect concurrent disconnect/reconnect mid-flight.
-    let inventory_changed_before = {
+    let (inventory_changed_before, saved_before) = {
         let mut conn = state
             .pool
             .acquire()
@@ -666,9 +678,24 @@ pub async fn connect(
                 &organization,
             ));
         }
-        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::AzureDevops)
+        let changed =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::AzureDevops)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let saved = config
+            .secret_saved_at(&mut conn)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (changed, saved)
+    };
+
+    // Read after the check above: a disconnect from here on deletes the secret, so it must not be
+    // stored again.
+    let secret = if auth_kind.requires_secret() {
+        let secret = config.read_secret().await;
+        Some(secret.ok_or_else(|| errors::conflict(ErrorCode::CredentialUnreadable))?)
+    } else {
+        None
     };
 
     #[cfg(any(test, feature = "test-support"))]
@@ -767,6 +794,15 @@ pub async fn connect(
     else {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };
+    // A secret can be deleted while nothing is connected, which leaves the inventory as it was.
+    if config
+        .secret_saved_at(&mut tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
 
     if let Some(existing) = store::connection(&mut tx, &member.workspace_id, true)
         .await
@@ -859,7 +895,7 @@ pub async fn connect(
     path = "/api/connectors/azure-devops/disconnect",
     operation_id = "disconnectAzureDevops",
     responses(
-        (status = 200, description = "Azure DevOps disconnected; sealed credential wiped, inventory disconnected, and schedule stopped", body = ConnectionView),
+        (status = 200, description = "Azure DevOps disconnected; sealed credential and the settings saved in the app wiped, inventory disconnected, and schedule stopped", body = ConnectionView),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No active Azure DevOps connection for this workspace", body = ApiError)
@@ -912,11 +948,21 @@ pub async fn disconnect(
     if !changed {
         return Err(errors::not_found());
     }
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::AzureDevops,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
 
+    let cfg = cfg.filter(|_| !forgotten.unconfigured);
     let view = build_view(&mut tx, member, cfg.as_deref())
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(view))
 }
 
@@ -1345,7 +1391,7 @@ pub async fn record_retrospective_approval(
         }
     }
 
-    let recorded = store::record_retrospective_approval(
+    let mut recorded = store::record_retrospective_approval(
         &mut tx,
         &member,
         repo_id,
@@ -1356,6 +1402,9 @@ pub async fn record_retrospective_approval(
     )
     .await
     .map_err(errors::database_input)?;
+    name_recorders(&mut tx, &member.workspace_id, vec![&mut recorded])
+        .await
+        .map_err(errors::database_unavailable)?;
 
     store::record_activity(
         &mut tx,

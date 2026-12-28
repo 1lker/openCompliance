@@ -1,3 +1,4 @@
+import { CatchBoundary } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { START_SCREEN_LOADERS } from "../routes/startScreens";
@@ -23,11 +24,13 @@ const START_SCREENS = {
 
 const NO_BREADCRUMBS = [] as const;
 const ignore = () => undefined;
+const nothing = () => null;
 
 /**
  * The member's start page, live, for Settings to draw behind its dialog when a Settings address is loaded directly
  * (O3). It reads a session of its own (its view, no search, no navigation), so nothing it does reaches the address,
- * the shell's header or the section in the dialog.
+ * the shell's header or the section in the dialog. No route catches what fails here, so it catches its own: a start page
+ * that cannot be drawn, for example because its code did not load, leaves the place behind the dialog empty.
  */
 export function StartPageBehind({ access }: { access: WorkspaceAccess }): ReactNode {
   const session = useWorkspaceRoute();
@@ -61,9 +64,11 @@ export function StartPageBehind({ access }: { access: WorkspaceAccess }): ReactN
       <ShellActionsContext.Provider value={startActions}>
         <ShellPageContext.Provider value={shellPage}>
           <PageHostProvider areaBreadcrumbs={NO_BREADCRUMBS}>
-            <Suspense fallback={null}>
-              <Screen />
-            </Suspense>
+            <CatchBoundary getResetKey={() => start} errorComponent={nothing}>
+              <Suspense fallback={null}>
+                <Screen />
+              </Suspense>
+            </CatchBoundary>
           </PageHostProvider>
         </ShellPageContext.Provider>
       </ShellActionsContext.Provider>

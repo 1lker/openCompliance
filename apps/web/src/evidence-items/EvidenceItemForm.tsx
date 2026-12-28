@@ -100,10 +100,10 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
       error={error && !hasFieldProblems(problems) ? error : undefined}
       onFormChange={() => setDirty(true)}
     >
-      <FormSection title={t("evidence.basics")} description={item ? t("evidence.savingRecordsANewRevisionEarlierRevisions") : undefined}>
+      <FormSection title={t("evidence.basics")}>
       <TextInput label={t("evidence.name")} value={name} onChange={(value) => { setName(value); setDirty(true); clearProblem("name"); }}
         isRequired hasAutoFocus isDisabled={busy} status={fieldStatus(problems, "name")} />
-      <TextArea label={t("evidence.description")} labelTooltip={t("evidence.oneLineOnWhatTheEvidenceShows")} value={description} rows={2}
+      <TextArea label={t("evidence.description")} value={description} rows={2}
         onChange={(value) => { setDescription(value); setDirty(true); clearProblem("description"); }}
         isRequired isDisabled={busy} status={fieldStatus(problems, "description")} />
       <FieldPair>

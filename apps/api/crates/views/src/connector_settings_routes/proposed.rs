@@ -47,6 +47,7 @@ pub(super) fn refusal(
         Provider::Entra => refused!(entra, "OPEN_COMPLIANCE_ENTRA_"),
         Provider::Fleet => refused!(fleet),
         Provider::GoogleCloud => refused!(google_cloud, "OPEN_COMPLIANCE_GCP_"),
+        Provider::Hibob => refused!(hibob),
         Provider::Intune => refused!(intune),
         Provider::JamfPro => refused!(jamf_pro),
         Provider::Jira => refused!(jira),

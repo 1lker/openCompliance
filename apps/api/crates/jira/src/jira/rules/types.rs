@@ -646,6 +646,14 @@ pub struct Inputs {
     /// of a search without an error, so the listing cannot be complete.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unseen_projects: Vec<String>,
+    /// Names in the test's settings that Jira does not have. Their tickets are left out without an error,
+    /// so the test must not pass and the list of failures is not complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unknown_names: Vec<String>,
+    /// Why Jira could not be asked whether every name in the test's settings exists. The test must not
+    /// pass then. It says nothing about the connection, whose own reads worked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names_unread: Option<SourceError>,
     pub tickets: Vec<ObservedTicket>,
 }
 

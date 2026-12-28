@@ -25,7 +25,7 @@ use utoipa::ToSchema;
 
 use super::{
     TODAY_UTC,
-    evidence_items::latest_covering_evidence_on_sql,
+    evidence_items::{item_asked_sql, latest_covering_evidence_on_sql},
     evidence_links::counted_link_join,
     evidence_schedule::{already_said, control_test_results},
 };
@@ -163,8 +163,8 @@ pub(crate) fn own_tests_not_pinned(workspace: &str, control: &str, revision: &st
          WHERE NOT EXISTS (
              SELECT 1 FROM control_evidence_links pinned
              {counted}
-             WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, counted.check_id)
-                 = ({workspace}, {control}, {revision}, own.check_id)
+             WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision)
+                 = ({workspace}, {control}, {revision})
                AND pinned.removed_at IS NULL AND pinned.result <> 'not_applicable' AND {already_said}
                AND NOT EXISTS (
                    SELECT 1 FROM review_evidence_receipts r_t
@@ -195,6 +195,7 @@ pub(crate) fn health_join(
         "statement_timestamp()",
         None,
     );
+    let item_asked = item_asked_sql("i", None);
     let latest_item_on =
         latest_covering_evidence_on_sql("i", "latest_item.definition", revision, None);
     let provider_sql = rule_provider_sql(&format!("{definition}->>'automatedRule'"));
@@ -404,6 +405,7 @@ pub(crate) fn health_join(
                     WHERE (i.workspace_id, i.control_id) = ({workspace}, {control})
                       AND latest_item.status = 'active'
                       AND latest_item.definition->>'need' = 'required'
+                      AND {item_asked}
                 ) item_eval
             ) req_items
         ) current_health ON TRUE"

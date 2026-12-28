@@ -9,6 +9,7 @@ import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
 import type { LeaverPeriod, LeaverStateFilter } from "./route";
+import { csvSeparator } from "../shared/download";
 
 type Schemas = components["schemas"];
 type Checklist = {
@@ -36,6 +37,7 @@ export type OffboardingState = Schemas["OffboardingState"];
 export type OffboardingSystem = Schemas["OffboardingSystem"] & Definition;
 export type OffboardingConnector = Schemas["OffboardingConnector"];
 export type OffboardingSettings = Schemas["OffboardingSettings"];
+export type OffboardingVendor = Schemas["OffboardingVendor"];
 export type OffboardingSummary = Schemas["OffboardingSummary"];
 export type NewSystem = { name: string } & (
   | { kind: "system" | "shared_account" }
@@ -59,6 +61,7 @@ const KINDS = ["connector", "system", "shared_account", "checklist"] as const sa
 const EVIDENCE = ["observed", "confirmed", "still_active", "recorded", "not_verified"] as const satisfies readonly Schemas["OffboardingEvidence"][];
 const MEMBERSHIPS = ["open", "last_administrator", "recovery_account", "closed_with_departure",
   "closed_since", "several_accounts"] as const satisfies readonly Schemas["AppMembership"][];
+const VENDOR_STATUSES = ["proposed", "approved", "in_use", "ended"] as const satisfies readonly OffboardingVendor["status"][];
 const ENDS = ["revoked", "expired", "handed_over"] as const satisfies readonly Schemas["OffboardingServiceAccountEnd"][];
 
 const path = "/api/program/offboarding";
@@ -122,7 +125,7 @@ function isItem(value: unknown): value is OffboardingItem {
     && (value.kind === "service_account" || isDefinition(value)) && isNonBlankString(value.name)
     && isControlDate(value.deadlineOn)
     && isNullable(value.targetName, isNonBlankString) && isNullable(value.systemId, isId)
-    && isOneOf(STATES, value.state) && isOneOf(EVIDENCE, value.evidence)
+    && isNullable(value.vendorId, isId) && isOneOf(STATES, value.state) && isOneOf(EVIDENCE, value.evidence)
     && (value.evidence !== "recorded" || value.kind === "service_account")
     && isNullable(value.removedOn, isControlDate) && isNullable(value.observedAt, isTimestamp)
     && isNullable(value.observedCheckId, isNonBlankString) && isNullable(value.lastActiveAt, isTimestamp)
@@ -137,6 +140,11 @@ function validChecklistEvidence(item: Record<string, unknown>): boolean {
   return item.evidence === "not_verified" && item.confirmation === null && item.removedOn === null;
 }
 
+function isVendorChange(value: unknown): boolean {
+  return isRecord(value) && isNonBlankString(value.name) && typeof value.added === "boolean" && isTimestamp(value.at)
+    && isRecord(value.by) && typeof value.by.id === "string" && isPersonOf(value.by, value.by.id);
+}
+
 function isOffboardingRecord(value: unknown): value is OffboardingRecord {
   if (!isRecord(value) || !isRecord(value.person)) return false;
   const { person } = value;
@@ -146,6 +154,7 @@ function isOffboardingRecord(value: unknown): value is OffboardingRecord {
     && isControlDate(value.deadlineOn) && isOneOf(STATES, value.state)
     && isCount(value.counts, ["systems", "onTime", "late", "open", "overdue"])
     && Array.isArray(value.items) && value.items.every(isItem)
+    && Array.isArray(value.vendorChanges) && value.vendorChanges.every(isVendorChange)
     && Array.isArray(value.samples) && value.samples.every(isSample)
     && typeof value.undoable === "boolean" && (value.appMembership === null || isOneOf(MEMBERSHIPS, value.appMembership))
     && (value.closedRole === null || isClosedRole(value.closedRole));
@@ -267,6 +276,29 @@ export async function withdrawConfirmation(access: WorkspaceAccess, id: string, 
   ));
 }
 
+function isVendor(value: unknown): value is OffboardingVendor {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.name) && isOneOf(VENDOR_STATUSES, value.status);
+}
+
+/** The recorded vendors a leaver's list does not name yet, those in use first. */
+export async function listLeaverVendors(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<OffboardingVendor[]> {
+  const { vendors } = await send(`${path}/${encodeURIComponent(id)}/vendors`, access, { signal });
+  if (!Array.isArray(vendors) || !vendors.every(isVendor)) throw new Error("Invalid vendors");
+  return vendors;
+}
+
+export async function addLeaverVendors(access: WorkspaceAccess, id: string, vendorIds: string[],
+  signal: AbortSignal): Promise<OffboardingRecord> {
+  return decodeRecord(await send(`${path}/${encodeURIComponent(id)}/vendors`, access,
+    body(access, "POST", { vendorIds }, signal)));
+}
+
+export async function removeLeaverVendor(access: WorkspaceAccess, id: string, vendorId: string,
+  signal: AbortSignal): Promise<OffboardingRecord> {
+  return decodeRecord(await send(`${path}/${encodeURIComponent(id)}/vendors/${encodeURIComponent(vendorId)}/remove`, access,
+    body(access, "POST", {}, signal)));
+}
+
 export async function saveRemovalDays(access: WorkspaceAccess, removalDays: number,
   signal: AbortSignal): Promise<OffboardingSettings> {
   const { settings } = await send(`${path}/settings`, access, body(access, "PUT", { removalDays }, signal));
@@ -293,8 +325,8 @@ export async function exportOffboarding(access: WorkspaceAccess, period: LeaverP
   signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
   if (access.role !== "operator") throw new ControlScopeError();
   const params = periodParams(period);
-  const suffix = params.toString() ? `?${params}` : "";
-  const response = await fetch(`${path}/export${suffix}`, { cache: "no-store", signal });
+  params.set("separator", csvSeparator());
+  const response = await fetch(`${path}/export?${params}`, { cache: "no-store", signal });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => undefined);
     throw new ApiError(response.status, errorCodeFromPayload(payload), payload);

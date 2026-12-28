@@ -127,7 +127,7 @@ export async function readGdprReadiness(
       "totalIncidents", "openBreaches", "decisionPending", "pastDeadline", "dueSoon",
     ] as const),
     processors: counts(part(payload, "processors"), [
-      "personalDataVendors", "withoutAgreement", "reviewOverdue", "subprocessorsInUse", "activitiesWithTransfers",
+      "personalDataVendors", "dataNotRecorded", "withoutAgreement", "reviewOverdue", "subprocessorsInUse", "activitiesWithTransfers",
       "transfersWithoutSafeguard",
     ] as const),
     reviews: decodeReviews(payload.reviews),

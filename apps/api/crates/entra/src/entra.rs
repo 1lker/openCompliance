@@ -17,6 +17,7 @@ pub mod rules;
 pub mod run;
 pub mod schedule;
 pub mod source;
+pub mod users_mfa;
 
 use std::{io, path::PathBuf, sync::Arc};
 
@@ -308,6 +309,7 @@ pub async fn review_accounts(
                     .pointer("/signInActivity/lastSuccessfulSignInDateTime")
                     .and_then(|t| t.as_str()?.parse().ok()),
                 blocked: v["accountEnabled"].as_bool() == Some(false),
+                ..Default::default()
             })
         })
         .collect()

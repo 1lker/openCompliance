@@ -196,7 +196,7 @@ export default function TreatmentControls({
           <Button
             ref={addButton}
             label={t("risks.addControl")}
-            variant="ghost"
+            variant="secondary"
             isDisabled={loading || busy || formOpen}
             onClick={() => { setError(""); setFormOpen(true); }}
           />
@@ -247,9 +247,6 @@ export default function TreatmentControls({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={canManage
-              ? t("risks.linkHint")
-              : t("risks.noControlsHint")}
           >
             {t("risks.noControls")}
           </EmptyState>
@@ -257,7 +254,6 @@ export default function TreatmentControls({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("risks.findControlsHint")}
           >
             {t("risks.noActiveLinks")}
           </EmptyState>

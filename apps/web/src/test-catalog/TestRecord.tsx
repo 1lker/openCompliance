@@ -1,4 +1,4 @@
-import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { formatInlineCount } from "../i18n/securityOperations";
 import { testTitle } from "../i18n/testTitles";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
@@ -8,7 +8,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -41,6 +41,8 @@ import {
   MachineText,
   Page,
   PageFailure,
+  RecordText,
+  RecordTexts,
   Region,
   RegisterTable,
   RequirementCode,
@@ -92,7 +94,7 @@ import {
 } from "./route";
 import type { TestSetting } from "./settings";
 import { testMappingsCount } from "./TestPeek";
-import { TestOwnerFact } from "./TestOwnerFact";
+import { hasTestOwnership, TestOwnerFact, TestOwnership } from "./TestOwnerFact";
 import { changesSettings, TestSettingsSection } from "./TestSettings";
 import {
   readRule,
@@ -108,14 +110,6 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => void;
-
-function conditionItems(version: TestRuleVersion) {
-  return [
-    <MetadataListItem key="passes" label={translate("tests.passesWhen")}>{version.passesWhen}</MetadataListItem>,
-    <MetadataListItem key="fails" label={translate("tests.failsWhen")}>{version.failsWhen}</MetadataListItem>,
-    <MetadataListItem key="insufficient" label={translate("tests.insufficientWhen")}>{version.insufficientWhen}</MetadataListItem>,
-  ];
-}
 
 /** Whether the member may open the screen where the test's provider is connected. */
 function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
@@ -159,7 +153,6 @@ function NoRuns({
       <EmptyState
         title={t("tests.noRunsShared")}
         headingLevel={2}
-        description={t("tests.noSharedRuns")}
         isCompact
       />
     );
@@ -170,9 +163,7 @@ function NoRuns({
         title={t("tests.connectToRun", { provider: providerDisplay[entry.provider].label })}
         headingLevel={2}
         isCompact
-        description={connects
-          ? t("tests.waitingForProvider", { provider: providerDisplay[entry.provider].label })
-          : t("tests.waitingForOperator", { provider: providerDisplay[entry.provider].label })}
+        description={connects ? undefined : t("tests.waitingForOperator", { provider: providerDisplay[entry.provider].label })}
       />
     );
   }
@@ -346,6 +337,7 @@ function Mappings({
   activeFrameworks: ReadonlySet<string> | null;
 }) {
   const { t } = useTranslation("security-operations");
+  const { t: frameworksT } = useTranslation("controls-frameworks");
   const { entry, starterControls, detachedControls } = detail;
   const mappedControls = mergeMappedControls(detail);
   const requirements = sortRequirementsActiveFirst(entry.requirements, activeFrameworks)
@@ -411,21 +403,31 @@ function Mappings({
           verticalAlign="top"
           data={requirements}
           idKey="key"
+          emptyState={<EmptyState title={frameworksT("noRequirementsMapped")} headingLevel={3} isCompact />}
           narrowColumns={requirementNarrowColumns}
           columns={[
             {
               key: "identifier",
               header: t("tests.requirement"),
+              width: proportional(3, { minWidth: 0 }),
+              renderCell: (requirement) => <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>,
+            },
+            {
+              key: "title",
+              header: t("tests.title"),
+              width: proportional(5, { minWidth: 0 }),
+              renderCell: (requirement) => <Text>{requirement.title}</Text>,
+            },
+            {
+              key: "framework",
+              header: t("tests.framework"),
+              width: proportional(5, { minWidth: 0 }),
               renderCell: (requirement) => (
-                <TightStack>
-                  <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>
-                  <Mark kind="framework" id={requirement.framework}>
-                    <Text color="secondary">{frameworkGroup(requirement.framework, requirement.frameworkName).name}</Text>
-                  </Mark>
-                </TightStack>
+                <Mark kind="framework" id={requirement.framework}>
+                  <Text color="secondary">{frameworkGroup(requirement.framework, requirement.frameworkName).name}</Text>
+                </Mark>
               ),
             },
-            { key: "title", header: t("tests.title"), renderCell: (requirement) => <Text>{requirement.title}</Text> },
           ]}
         />
       </Region>
@@ -454,55 +456,63 @@ function TestDetails({
   const scoped = permissions.flatMap(({ label, raw }) => (raw ? [{ label, raw }] : []));
   return (
     <>
-      <DetailRegion title={t("tests.howDecided")}>
-        {extraChecks && <Text>{extraChecks}</Text>}
-        <Facts placement="stack">{conditionItems(current)}</Facts>
-      </DetailRegion>
+      <Region level={2} title={t("tests.howDecided")}>
+        <ContentStack>
+          {extraChecks && <Text>{extraChecks}</Text>}
+          <RecordTexts>
+            <RecordText label={t("tests.passesWhen")}>{current.passesWhen}</RecordText>
+            <RecordText label={t("tests.failsWhen")}>{current.failsWhen}</RecordText>
+            <RecordText label={t("tests.insufficientWhen")}>{current.insufficientWhen}</RecordText>
+          </RecordTexts>
+        </ContentStack>
+      </Region>
       <DetailRegion title={t("tests.howToFix")}>
         <Text>{entry.howToFix}</Text>
         {setupNote && (
-          <Facts placement="stack">
-            <MetadataListItem label={t("tests.setup")}>{setupNote}</MetadataListItem>
-          </Facts>
+          <RecordTexts>
+            <RecordText label={t("tests.setup")}>{setupNote}</RecordText>
+          </RecordTexts>
         )}
       </DetailRegion>
-      <DetailRegion title={t("tests.reads")}>
-        <Facts placement="stack">
-          <MetadataListItem label={t("tests.resourceScope")}>{entry.resourceScope}</MetadataListItem>
-          <MetadataListItem label={t("tests.permissionsTitle")}>
-            {permissions.length === 0 ? (
-              <Text color="secondary">{t("tests.noneRequired")}</Text>
-            ) : (
-              <TightStack>
-                {permissions.map((permission) => <Text key={permission.raw ?? permission.label}>{permission.label}</Text>)}
-              </TightStack>
-            )}
-          </MetadataListItem>
-        </Facts>
-        <TechnicalDetails
-          facts={[
-            {
-              label: t("tests.providerScopes"),
-              value: scoped.length > 0 ? (
+      <Region level={2} title={t("tests.reads")}>
+        <ContentStack>
+          <RecordTexts>
+            <RecordText label={t("tests.resourceScope")}>{entry.resourceScope}</RecordText>
+            <RecordText label={t("tests.permissionsTitle")}>
+              {permissions.length === 0 ? (
+                <Text color="secondary">{t("tests.noneRequired")}</Text>
+              ) : (
                 <TightStack>
-                  {scoped.map((permission) => (
-                    <ItemLines
-                      key={permission.raw}
-                      lead={<Text>{permission.label}</Text>}
-                      supporting={(
-                        <MachineText as="span" type="supporting" color="secondary">
-                          <BreakAtSeparators value={permission.raw} />
-                        </MachineText>
-                      )}
-                    />
-                  ))}
+                  {permissions.map((permission) => <Text key={permission.raw ?? permission.label}>{permission.label}</Text>)}
                 </TightStack>
-              ) : null,
-            },
-            { label: t("common.rule"), value: <Identifier value={entry.version} label={t("tests.ruleVersion")} isWhole /> },
-          ]}
-        />
-      </DetailRegion>
+              )}
+            </RecordText>
+          </RecordTexts>
+          <TechnicalDetails
+            facts={[
+              {
+                label: t("tests.providerScopes"),
+                value: scoped.length > 0 ? (
+                  <TightStack>
+                    {scoped.map((permission) => (
+                      <ItemLines
+                        key={permission.raw}
+                        lead={<Text>{permission.label}</Text>}
+                        supporting={(
+                          <MachineText as="span" type="supporting" color="secondary">
+                            <BreakAtSeparators value={permission.raw} />
+                          </MachineText>
+                        )}
+                      />
+                    ))}
+                  </TightStack>
+                ) : null,
+              },
+              { label: t("common.rule"), value: <Identifier value={entry.version} label={t("tests.ruleVersion")} isWhole /> },
+            ]}
+          />
+        </ContentStack>
+      </Region>
     </>
   );
 }
@@ -764,14 +774,24 @@ export default function TestRecord({
             access={access}
             ruleId={entry.ruleId}
             owner={owner}
-            hasControls={mergeMappedControls(loaded).length > 0}
             onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
             onReload={() => void detail.load()}
             onAccessChange={onAccessChange}
           />
         </MetadataListItem>
       )}
-      <MetadataListItem label={t("tests.runs")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
+      {!reviewer && hasTestOwnership(access, owner, mergeMappedControls(loaded).length > 0) && (
+        <MetadataListItem label={t("remediation.ownership")}>
+          <TestOwnership
+            access={access}
+            ruleId={entry.ruleId}
+            owner={owner}
+            onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
+            onAccessChange={onAccessChange}
+          />
+        </MetadataListItem>
+      )}
+      <MetadataListItem label={t("tests.schedule")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
     </Facts>
   );
 
@@ -797,9 +817,8 @@ export default function TestRecord({
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
       plainFacts
-      leadFacts={[t("tests.latestResult"), t("tests.lastCompleteRun")]}
+      leadFacts={[t("tests.latestResult"), t("tests.connection"), t("common.owner"), t("tests.lastCompleteRun")]}
       keepsLeadFacts
-      compactOnPhone
     >
       {activeTab === "runs" && (
         <TestOutcome
@@ -823,26 +842,11 @@ export default function TestRecord({
       {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} isUnderOutcome={activeTab === "runs"} />}
       <LeftOutResources resources={loaded.leftOut} access={access} />
       {(fix || summary || why) && (
-        <ContentStack>
-          {fix && (
-            <TightStack>
-              <Text type="supporting" color="secondary">{t("tests.peekHowToFix")}</Text>
-              <WrittenText as="p">{fix}</WrittenText>
-            </TightStack>
-          )}
-          {summary && (
-            <TightStack>
-              <Text type="supporting" color="secondary">{t("tests.whatItChecks")}</Text>
-              <WrittenText as="p">{summary}</WrittenText>
-            </TightStack>
-          )}
-          {why && (
-            <TightStack>
-              <Text type="supporting" color="secondary">{t("tests.peekWhy")}</Text>
-              <WrittenText as="p">{why}</WrittenText>
-            </TightStack>
-          )}
-        </ContentStack>
+        <RecordTexts>
+          {fix && <RecordText label={t("tests.peekHowToFix")}><WrittenText>{fix}</WrittenText></RecordText>}
+          {summary && <RecordText label={t("tests.whatItChecks")}><WrittenText>{summary}</WrittenText></RecordText>}
+          {why && <RecordText label={t("tests.peekWhy")}><WrittenText>{why}</WrittenText></RecordText>}
+        </RecordTexts>
       )}
       {activeTab === "runs" && (
         <Region

@@ -1,7 +1,7 @@
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::Sha256;
 
 use open_compliance_core::{
@@ -29,6 +29,8 @@ const SIGNATURE_PREFIX: &str = "v1=";
 const EMAIL_SUBJECT_MAX: usize = 200;
 /// Maximum Slack Block Kit `header` `plain_text` length (`https://docs.slack.dev/reference/block-kit/blocks/header-block`).
 const SLACK_HEADER_MAX: usize = 150;
+/// Characters Slack allows in a section block.
+const SLACK_SECTION_MAX: usize = 3000;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -126,13 +128,7 @@ pub(super) fn policy_links_email(
 
     let first = deliveries.iter().min_by_key(|delivery| delivery.due_on)?;
     let copy = POLICY_MAIL.get(language).unwrap_or(&POLICY_MAIL["en"]);
-    let date = |on: NaiveDate| {
-        if language == "en" {
-            format_date(on)
-        } else {
-            on.to_string()
-        }
-    };
+    let date = |on: NaiveDate| notice_mail::words(language).date(on);
     let workspace = sanitize_single_line(first.workspace_name.as_deref().unwrap_or(PRODUCT));
     let due = date(first.due_on);
     let days = ACKNOWLEDGEMENT_LINK_DAYS.to_string();
@@ -211,6 +207,9 @@ pub struct DigestLine {
     /// Whether nothing reads what the task is about any more, so it can be closed without proof.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     source_gone: bool,
+    /// How many approved changes the line stands for, when it is more than the one its title names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    approved_changes: Option<i64>,
     /// The picture an email shows before it.
     #[serde(default)]
     icon: RowIcon,
@@ -231,6 +230,15 @@ pub struct Failures {
 }
 
 impl DigestLine {
+    /// The title in `language`. A failed check is listed under its test's title.
+    fn title(&self, language: &str) -> String {
+        let words = notice_mail::words(language);
+        match self.approved_changes {
+            Some(count) => words.approved_changes.of(count),
+            None => words.work_title(&self.title, language),
+        }
+    }
+
     /// The title on a channel that people other than the recipient read.
     fn shared_title(&self) -> &str {
         if self.new_hire {
@@ -271,10 +279,13 @@ fn without_name(text: &str) -> &str {
 fn consequence(kind: NotificationEventKind) -> Option<&'static str> {
     match kind {
         NotificationEventKind::TrustCenterProofExpiring => Some(
-            "After that day your Trust Center shows only the framework's name, without \"Compliant\"",
+            "After that day your Trust Center shows this framework by name only, without a status",
         ),
         NotificationEventKind::TrustCenterProofExpired => {
-            Some("Your Trust Center now shows only the framework's name, without \"Compliant\"")
+            Some("Your Trust Center now shows this framework by name only, without a status")
+        }
+        NotificationEventKind::BackupOverdue => {
+            Some("On the server, \"docker compose logs backup\" says why")
         }
         _ => None,
     }
@@ -395,13 +406,17 @@ pub enum Message {
         headline: String,
         /// The headline for the reader's language. Not known for an event stored before this was kept.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        said: Option<Said>,
+        said: Option<Box<Said>>,
         /// The records a batch names, when it names more than one.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         items: Vec<String>,
         /// The same items for the reader's language, when the server wrote them.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         items_said: Vec<Said>,
+        /// What each assignment asks of the reader: one for the record the headline names, or one for each
+        /// item, and none for work that is no longer theirs. The email says it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        asks: Vec<Option<Ask>>,
         /// Failed checks by test, for the email. Not known for an event stored before this was kept.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         failures: Vec<Failures>,
@@ -475,6 +490,39 @@ pub(super) fn notification_path(path: &str) -> &str {
     }
 }
 
+/// Where the app keeps a notice about a missing backup. Whoever may open this page gets the notice.
+pub(crate) const BACKUP_PATH: &str = "/setup-check?item=backup";
+
+/// Where such a notice leads: what to do is on the server, not on a page of the app.
+const BACKUP_GUIDE: &str = "https://secoa.ai/docs/workspace-recovery#back-up-every-night";
+
+/// The address a notice's path stands for outside the app.
+fn address(origin: &str, path: &str) -> String {
+    if path == BACKUP_PATH {
+        BACKUP_GUIDE.to_owned()
+    } else {
+        format!("{origin}{path}")
+    }
+}
+
+/// What an assignment asks of its owner, by the kind of the record, and the day it is due.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ask {
+    pub(super) of: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) due_on: Option<NaiveDate>,
+}
+
+impl Ask {
+    /// `Upload the evidence · Due 8 Jan 2027`, or `None` when nothing is known of it.
+    fn text(&self, words: &notice_mail::Words, today: NaiveDate) -> Option<String> {
+        let due = self.due_on.map(|day| words.due_detail(day, day < today));
+        let parts: Vec<String> = words.ask(&self.of).into_iter().chain(due).collect();
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    }
+}
+
 impl Message {
     /// The digest of a member's due work and the updates they chose to get in it, or nothing
     /// when there is neither.
@@ -484,7 +532,10 @@ impl Message {
                 .items
                 .into_iter()
                 .map(|item| DigestLine {
-                    title: item.title,
+                    title: item.approved_changes.map_or(item.title, |count| {
+                        notice_mail::words(UNTRANSLATED).approved_changes.of(count)
+                    }),
+                    approved_changes: item.approved_changes,
                     due_on: item.due_on,
                     overdue: item.overdue,
                     leaver: Some(item.leaver),
@@ -521,6 +572,13 @@ impl Message {
             if lines.is_empty() && updates.is_empty())
     }
 
+    /// Adds what the assignments it names ask of the reader.
+    pub(super) fn ask(&mut self, of_reader: Vec<Option<Ask>>) {
+        if let Self::Update { asks, .. } = self {
+            *asks = of_reader;
+        }
+    }
+
     /// Leaves out the names of leavers and new hires, for a channel that people other than the recipient read.
     pub(crate) fn shared(&self) -> Self {
         let mut message = self.clone();
@@ -548,6 +606,18 @@ impl Message {
         match self {
             Self::Update { kind, headline, .. } => full_line(*kind, headline),
             _ => self.summary(),
+        }
+    }
+
+    /// The title of the message in the inbox. The backup's leaves out the command, which the reading pane shows.
+    pub(crate) fn inbox_title(&self) -> String {
+        match self {
+            Self::Update {
+                kind: NotificationEventKind::BackupOverdue,
+                headline,
+                ..
+            } => headline.clone(),
+            _ => self.digest_line(),
         }
     }
 
@@ -612,7 +682,20 @@ impl Message {
 
     /// The canonical signed-in view the message points to. Opening it still requires sign-in.
     fn link(&self, origin: &str) -> String {
-        format!("{origin}{}", self.link_path())
+        address(origin, &self.link_path())
+    }
+
+    /// What the link of [`Self::link`] says on a channel, which is always in English.
+    fn link_label(&self) -> String {
+        if self.leads_to_guide() {
+            "Open the backup guide".to_owned()
+        } else {
+            format!("Open in {PRODUCT}")
+        }
+    }
+
+    fn leads_to_guide(&self) -> bool {
+        self.link_path() == BACKUP_PATH
     }
 
     /// The path of [`Self::link`], without the origin.
@@ -722,9 +805,9 @@ impl Message {
                 overdue,
                 ..
             } => {
-                let state = if *overdue { "overdue" } else { "due" };
+                let state = if *overdue { "was due" } else { "is due" };
                 format!(
-                    "Please review and acknowledge {policy_title} (version {revision}), which is {state} on {}.",
+                    "Please review and acknowledge {policy_title} (version {revision}), which {state} on {}.",
                     format_date(*due_on)
                 )
             }
@@ -733,14 +816,14 @@ impl Message {
                 kind,
                 headline,
                 items,
-                more,
                 ..
             } => {
                 if items.is_empty() {
                     format!("{}.", full_line(*kind, headline))
                 } else {
+                    let (items, more) = self.listed(UNTRANSLATED);
                     let mut listed = items.join(", ");
-                    if *more > 0 {
+                    if more > 0 {
                         listed.push_str(&format!(" and {more} more"));
                     }
                     format!("{headline}: {listed}.")
@@ -793,7 +876,7 @@ impl Message {
     /// What the message says, for its reader's language. An event stored before its words were kept has none.
     pub(super) fn said(&self) -> Option<Said> {
         match self {
-            Self::Update { said, .. } => said.clone(),
+            Self::Update { said, .. } => said.as_deref().cloned(),
             Self::CollectionIncomplete { runs, raised_at } => Some(Said {
                 count: Some(*runs),
                 date: Some(raised_at.date_naive()),
@@ -873,10 +956,8 @@ impl Message {
                 if !lines.is_empty() {
                     body.push_str(&format!("{}\n\n", words.work));
                     for line in lines {
-                        // A failed check is listed under its test's title.
-                        let title = test_title_search::translated(&line.title, language);
-                        let title = title.as_deref().unwrap_or(&line.title);
-                        let mut text = words.due_line(title, line.due_on, line.overdue);
+                        let mut text =
+                            words.due_line(&line.title(language), line.due_on, line.overdue);
                         if line.source_gone {
                             text = format!("{} {}", words.sentence(&text), words.source_gone);
                         }
@@ -895,7 +976,10 @@ impl Message {
                     body.push_str(&format!("{}\n\n", words.updates));
                     for update in updates {
                         let text = update.text(language);
-                        body.push_str(&format!("- {text}\n  {origin}{}\n", update.link_path));
+                        body.push_str(&format!(
+                            "- {text}\n  {}\n",
+                            address(origin, &update.link_path)
+                        ));
                     }
                     if *more_updates > 0 {
                         body.push_str(&format!("- {}\n", words.more(*more_updates)));
@@ -908,7 +992,7 @@ impl Message {
                 kind,
                 headline,
                 items,
-                more,
+                asks,
                 ..
             } => {
                 let told = told.map_or_else(
@@ -916,13 +1000,24 @@ impl Message {
                     |told| words.sentence(&told),
                 );
                 body.push_str(&format!("{told}\n"));
+                let today = Utc::now().date_naive();
+                let ask = |index: usize| asks.get(index)?.as_ref()?.text(words, today);
+                if items.is_empty()
+                    && let Some(ask) = ask(0)
+                {
+                    body.push_str(&format!("{ask}\n"));
+                }
                 if !items.is_empty() {
                     body.push('\n');
-                    for index in 0..items.len() {
-                        body.push_str(&format!("- {}\n", self.item(index, language)));
+                    let (items, more) = self.listed(language);
+                    for (index, item) in items.into_iter().enumerate() {
+                        body.push_str(&format!("- {item}\n"));
+                        if let Some(ask) = ask(index) {
+                            body.push_str(&format!("  {ask}\n"));
+                        }
                     }
-                    if *more > 0 {
-                        body.push_str(&format!("- {}\n", words.more(*more)));
+                    if more > 0 {
+                        body.push_str(&format!("- {}\n", words.more(more)));
                     }
                 }
             }
@@ -939,7 +1034,12 @@ impl Message {
                 body.push_str(&format!("{told}\n"));
             }
         }
-        body.push_str(&format!("\n{}\n{}\n", words.open, self.link(origin)));
+        let open = if self.leads_to_guide() {
+            format!("{}:", words.backup_guide)
+        } else {
+            words.open.clone()
+        };
+        body.push_str(&format!("\n{open}\n{}\n", self.link(origin)));
         let subject = subject.unwrap_or_else(|| self.title());
         (sanitize_email_header(&subject), body)
     }
@@ -975,7 +1075,11 @@ impl Message {
             .and_then(|said| said.text(language));
         let plain = Page {
             heading: headline.trim_end_matches(['.', '。']).to_owned(),
-            button: link(&words.page.details),
+            button: link(if self.leads_to_guide() {
+                &words.backup_guide
+            } else {
+                &words.page.details
+            }),
             why: Some(words.page.why_notice.clone()),
             ..Page::default()
         };
@@ -993,8 +1097,7 @@ impl Message {
                     let detail = words.due_detail(line.due_on, line.overdue);
                     Row {
                         icon: line.icon,
-                        title: test_title_search::translated(&line.title, language)
-                            .unwrap_or_else(|| line.title.clone()),
+                        title: line.title(language),
                         detail: Some(if line.source_gone {
                             format!("{} {}", words.sentence(&detail), words.source_gone)
                         } else {
@@ -1010,7 +1113,7 @@ impl Message {
                         .text(language)
                         .trim_end_matches(['.', '。'])
                         .to_owned(),
-                    url: Some(format!("{origin}{}", update.link_path)),
+                    url: Some(address(origin, &update.link_path)),
                     ..Row::default()
                 });
                 let mut groups = Vec::new();
@@ -1112,8 +1215,11 @@ impl Message {
                 category,
                 items,
                 more,
+                asks,
                 ..
             } => {
+                let today = Utc::now().date_naive();
+                let ask = |index: usize| asks.get(index)?.as_ref()?.text(words, today);
                 let consequence = match told {
                     Some(told) => (told != headline).then_some(told),
                     None => consequence(*kind).map(|sentence| words.sentence(sentence)),
@@ -1121,6 +1227,7 @@ impl Message {
                 let rows = (0..items.len()).map(|index| Row {
                     icon: category_icon(*category),
                     title: self.item(index, language),
+                    detail: ask(index),
                     ..Row::default()
                 });
                 let groups = (!items.is_empty()).then(|| Group {
@@ -1136,7 +1243,10 @@ impl Message {
                         NotificationCategory::AuditorFollowUps => Drawing::Envelope,
                         _ => Drawing::Clipboard,
                     },
-                    paragraphs: consequence.into_iter().collect(),
+                    paragraphs: consequence
+                        .into_iter()
+                        .chain(items.is_empty().then(|| ask(0)).flatten())
+                        .collect(),
                     groups: groups.into_iter().collect(),
                     ..plain
                 }
@@ -1168,6 +1278,41 @@ impl Message {
             },
             Self::Record { .. } => plain,
         }
+    }
+
+    /// What a batch names as text, in `language`, and how many more there are. Failed checks are named by
+    /// test, as the page does: one test that failed for many targets must not hide the others.
+    fn listed(&self, language: &str) -> (Vec<String>, i64) {
+        let Self::Update {
+            items,
+            more,
+            failures,
+            more_failures,
+            ..
+        } = self
+        else {
+            return (Vec::new(), 0);
+        };
+        if failures.is_empty() {
+            let items = (0..items.len()).map(|index| self.item(index, language));
+            return (items.collect(), *more);
+        }
+        let words = &notice_mail::words(language).page;
+        let tests = failures.iter().map(|failure| {
+            let title = test_title_search::translated(&failure.title, language)
+                .unwrap_or_else(|| failure.title.clone());
+            let results = if failure.undecided {
+                &words.results_undecided
+            } else {
+                &words.results_failed
+            };
+            if failure.count > 1 {
+                format!("{title} ({})", results.of(failure.count))
+            } else {
+                title
+            }
+        });
+        (tests.collect(), *more_failures)
     }
 
     /// One of the records a batch names, in `language`.
@@ -1264,7 +1409,7 @@ impl Message {
                             .iter()
                             .map(|update| json!({
                                 "text": update.text,
-                                "link": format!("{origin}{}", update.link_path),
+                                "link": address(origin, &update.link_path),
                             }))
                             .collect::<Vec<_>>()
                     );
@@ -1324,6 +1469,84 @@ impl Message {
         payload.to_string().into_bytes()
     }
 
+    /// The body of a direct Slack message to one member: what [`Self::email`] says and no more, with
+    /// a link to the record and one to the member's own choices. The text is plain, so a record's
+    /// title draws no link, mention or picture.
+    pub(super) fn slack_direct(&self, origin: &str, language: &str) -> Value {
+        let words = notice_mail::words(language);
+        let (subject, text) = self.email(origin, language);
+        // The app's name already stands above every message.
+        let headline = subject
+            .strip_prefix(PRODUCT)
+            .and_then(|rest| rest.strip_prefix(": "))
+            .unwrap_or(&subject);
+        // The address at the end of the email is the button line below.
+        let link = self.link(origin);
+        let told = text
+            .strip_suffix(&format!("{link}\n"))
+            .and_then(|text| text.trim_end().rsplit_once('\n'))
+            .map_or(text.as_str(), |(told, _)| told)
+            .trim();
+        // The header already says the first line, unless it had to be cut short there.
+        let told = match told.split_once('\n').unwrap_or((told, "")) {
+            (first, rest)
+                if first.trim_end_matches('.') == headline.trim_end_matches('.')
+                    && headline.chars().count() <= SLACK_HEADER_MAX =>
+            {
+                rest.trim()
+            }
+            _ => told,
+        };
+        let label = if self.leads_to_guide() {
+            &words.backup_guide
+        } else {
+            &words.page.details
+        };
+        let mut blocks = vec![json!({
+            "type": "header",
+            "text": {
+                "type": "plain_text",
+                "text": clamp_chars(headline, SLACK_HEADER_MAX),
+                "emoji": false,
+            },
+        })];
+        if !told.is_empty() {
+            blocks.push(json!({
+                "type": "section",
+                "text": {
+                    "type": "plain_text",
+                    "text": clamp_chars(told, SLACK_SECTION_MAX),
+                    "emoji": false,
+                },
+            }));
+        }
+        let slack_link = |url: &str, label: &str| {
+            format!(
+                "<{}|{}>",
+                escape_slack_mrkdwn(url),
+                escape_slack_mrkdwn(label)
+            )
+        };
+        blocks.push(json!({
+            "type": "section",
+            "text": { "type": "mrkdwn", "text": slack_link(&link, label) },
+        }));
+        blocks.push(json!({
+            "type": "context",
+            "elements": [{
+                "type": "mrkdwn",
+                "text": slack_link(&format!("{origin}/settings/notifications"), &words.slack_choose),
+            }],
+        }));
+        json!({
+            // Shown in the push notification and read by screen readers.
+            "text": escape_slack_mrkdwn(headline),
+            "blocks": blocks,
+            "unfurl_links": false,
+            "unfurl_media": false,
+        })
+    }
+
     /// Slack Incoming Webhook Block Kit payload with mandatory top-level plain-text `text`
     /// fallback (required for mobile push and screen readers).
     pub fn slack(&self, origin: &str, workspace: &str) -> Vec<u8> {
@@ -1331,7 +1554,7 @@ impl Message {
         let header_text = clamp_chars(&title, SLACK_HEADER_MAX);
         let summary = sanitize_single_line(&self.summary());
         let link = self.link(origin);
-        let open = format!("<{}|Open in {PRODUCT}>", escape_slack_mrkdwn(&link));
+        let open = format!("<{}|{}>", escape_slack_mrkdwn(&link), self.link_label());
         let (fallback, section_text) = if says_the_same(&header_text, &summary) {
             (format!("{title} ({link})"), open)
         } else {
@@ -1419,7 +1642,7 @@ impl Message {
                         "actions": [
                             {
                                 "type": "Action.OpenUrl",
-                                "title": format!("Open in {PRODUCT}"),
+                                "title": self.link_label(),
                                 "url": link,
                             },
                         ],
@@ -1583,9 +1806,27 @@ mod tests {
             };
             let told = NotificationEventKind::ALL
                 .into_iter()
-                .filter(|kind| *kind != NotificationEventKind::VendorSignalChanged)
+                .filter(|kind| {
+                    !matches!(
+                        kind,
+                        NotificationEventKind::VendorSignalChanged
+                            | NotificationEventKind::FindingReported
+                    )
+                })
                 .map(|kind| headline(kind.as_str()))
-                .chain(["check_undecided", "revoked", "engagement_invited"].map(headline))
+                .chain(
+                    [
+                        "check_undecided",
+                        "revoked",
+                        "engagement_invited",
+                        "returned_unassigned",
+                        "finding_confirmed",
+                        "finding_resolved",
+                        "finding_still_open",
+                        "finding_inconclusive",
+                    ]
+                    .map(headline),
+                )
                 .chain(
                     [
                         "failed",
@@ -1641,6 +1882,37 @@ mod tests {
                 assert!(said.text(language).is_some(), "{language} {said:?}");
                 assert!(said.subject(language).is_some(), "{language} {said:?}");
             }
+        }
+
+        // One test that failed for many targets leaves the other failed tests in sight, in the email and in chat.
+        let failed = |title: &str, count| Failures {
+            title: title.to_owned(),
+            count,
+            undecided: false,
+            provider: None,
+            icon: RowIcon::Check,
+        };
+        let batch = Message::Update {
+            kind: NotificationEventKind::CheckFailed,
+            category: NotificationCategory::FailedChecks,
+            headline: "14 checks failed".to_owned(),
+            said: None,
+            items: vec!["Public storage".to_owned(); 10],
+            items_said: Vec::new(),
+            asks: Vec::new(),
+            failures: vec![failed("Public storage", 13), failed("Root sign-in", 1)],
+            more_failures: 0,
+            at: None,
+            more: 4,
+            target_kind: "check".to_owned(),
+            target_id: "1".to_owned(),
+            link_path: "/evidence?result=failed".to_owned(),
+        };
+        let (_, body) = batch.email("https://app.example", UNTRANSLATED);
+        let chat = String::from_utf8(batch.slack("https://app.example", "acme")).unwrap();
+        assert_eq!(body.matches("Public storage").count(), 1, "{body}");
+        for sent in [body, chat] {
+            assert!(sent.contains("13 results did not pass") && sent.contains("Root sign-in"));
         }
 
         let long_title = "A".repeat(400);

@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, Trigger,
+    Config, Connector, Failure, Trigger,
     rules::{self, Assessment, Outcome, Parameters, Receipt},
 };
 use crate::{
@@ -27,6 +27,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState, ConnectedFence},
     errors,
+    token_account::{self, TokenAccount, configured_for},
 };
 
 /// Each Anthropic permission the connector's credential needs and why.
@@ -104,7 +105,9 @@ pub struct RunResult {
 #[schema(as = AnthropicConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has an Anthropic organization configured.
+    /// Whether this workspace has an Anthropic organization configured: in the deployment settings
+    /// or, on a server that hosts several workspaces, with the organization ID and Admin API key
+    /// it saved.
     configured: bool,
     /// The Anthropic organization the connection reads.
     #[schema(required = true)]
@@ -131,15 +134,7 @@ pub struct Connection {
     latest_run: Option<Run>,
 }
 
-type Anthropic = Option<Extension<Arc<Config>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(anthropic: &Anthropic, workspace: &str) -> Option<Arc<Config>> {
-    anthropic
-        .as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+type Anthropic = Option<Extension<Arc<Connector>>>;
 
 /// The request names the signed-in member; one naming anyone else is refused.
 fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
@@ -305,7 +300,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&anthropic, &member.workspace_id);
+    let config = configured_for(&anthropic, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -338,19 +335,19 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&anthropic, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&anthropic, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) = connector_inventory::lock_connected_fence(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Anthropic,
-    )
-    .await
-    .map_err(errors::database_unavailable)?
-    else {
+    if connector_inventory::lock_connected_fence(&mut tx, &member.workspace_id, Provider::Anthropic)
+        .await
+        .map_err(errors::database_unavailable)?
+        == ConnectedFence::Disconnected
+    {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
-    };
-    let claim = super::store::claim_now_with_fence(&mut tx, &member.workspace_id, inventory_fence)
+    }
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::AnthropicRunInProgress))?;
@@ -399,7 +396,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&anthropic, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&anthropic, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

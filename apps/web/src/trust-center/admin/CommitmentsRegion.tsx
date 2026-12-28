@@ -12,6 +12,7 @@ import { ListRow, Rows } from "../../ui/layout";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
+import { PREVIEW_LINES } from "./constants";
 import { withItem, withItemMoved, type ListedItem } from "./listChange";
 import { COMMITMENT_ICON_NAMES, COMMITMENT_ICONS } from "../public/commitmentIcons";
 import { EmptyState } from "../../ui/states";
@@ -86,7 +87,6 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
     >
       <TextInput
         label={t("commitment.name")}
-        labelTooltip={t("commitment.nameHint")}
         value={title}
         isDisabled={busy}
         onChange={(value) => {
@@ -228,7 +228,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
                 key={`${index}:${commitment.title}`}
                 title={<bdi>{commitment.title}</bdi>}
                 body={(
-                  <Text color="secondary" maxLines={1}>
+                  <Text color="secondary" maxLines={PREVIEW_LINES}>
                     {commitment.group && <><bdi>{commitment.group}</bdi>{" · "}</>}
                     <bdi>{commitment.description}</bdi>
                   </Text>
@@ -250,7 +250,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
               />
             ))}
           </Rows>
-        ) : <EmptyState variant="first-use" hint={t("commitment.emptyHint")}>{t("commitment.empty")}</EmptyState>}
+        ) : <EmptyState variant="first-use">{t("commitment.empty")}</EmptyState>}
       </Region>
 
       <OverlayPresence value={editing ?? null}>

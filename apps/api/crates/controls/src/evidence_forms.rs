@@ -77,9 +77,24 @@ pub async fn submit(
     let (kind, na) = input.evidence.validate()?;
     let (key, label) = kind.labels();
     let targets = input.evidence.targets()?;
-    for &(id, _) in &targets {
+    let mut control_titles = Vec::with_capacity(targets.len());
+    for &(id, revision) in &targets {
         require_control(&mut tx, &member, id, true).await?;
         require_own_control(&mut tx, &member, id).await?;
+        // A revision keeps its title, so a retry reads the same one.
+        let control_title: String = sqlx::query_scalar(
+            "SELECT COALESCE((SELECT revised.definition->>'title' FROM program_control_revisions revised
+                              WHERE revised.workspace_id=control.workspace_id AND revised.control_id=control.id
+                                AND revised.revision=$3), control.title)
+             FROM program_controls control WHERE control.workspace_id=$1 AND control.id=$2",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(revision)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
+        control_titles.push(control_title);
     }
 
     let store = documents::storage(&state)?;
@@ -88,7 +103,10 @@ pub async fn submit(
         if na { " (not applicable)" } else { "" },
         input.evidence.evidence_on.format("%d %b %Y")
     );
-    let bytes = serde_json::to_vec_pretty(&input.evidence).map_err(|_| invalid())?;
+    let bytes = input
+        .evidence
+        .document(&title, &control_titles)
+        .into_bytes();
     let file = documents::verify_import_file(
         &documents::configured(limits),
         &format!("{key}.txt"),

@@ -3,6 +3,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     openai::{Config, SETTINGS, client::AuthToken},
@@ -94,7 +96,9 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::OpenaiConnection;
-    if token_readable(Path::new(&config.token_file())).await {
+    if let Some(path) = config.token_file()
+        && token_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the admin key from OPEN_COMPLIANCE_OPENAI_ADMIN_KEY_FILE.")
     } else {

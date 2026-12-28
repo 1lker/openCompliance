@@ -8,11 +8,9 @@ import { usePageHeadingId } from "../ui/layout";
  * instead of repeating the title, while preserving the group's accessible name via `labelledBy`.
  */
 export default function GitHubNotSetUp({
-  consequence,
   access,
   headingId,
 }: {
-  consequence: string;
   access: WorkspaceAccess | undefined;
   headingId?: string;
 }) {
@@ -21,7 +19,6 @@ export default function GitHubNotSetUp({
     <ConnectorNotSetUp
       provider="github"
       labelledBy={headingId ?? pageHeadingId}
-      consequence={consequence}
       access={access}
     />
   );

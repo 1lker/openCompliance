@@ -203,6 +203,17 @@ fn limit_new_hire(row: &mut Value) {
     }
 }
 
+/// Whether an asset is a person's account. Its name is their email address or login.
+fn is_account(asset: &Value) -> bool {
+    asset["kind"] == "account"
+}
+
+fn remove_name(value: &mut Value) {
+    if let Some(row) = value.as_object_mut() {
+        row.remove("name");
+    }
+}
+
 /// Project sensitive registers before selecting a row, including when a write
 /// returns the same register. Never pass through new fields added by the app.
 pub(crate) fn limit_fields(
@@ -284,6 +295,39 @@ pub(crate) fn limit_fields(
                 page.remove("summary");
             }
         }
+        "/assets" | "/assets/{id}" => {
+            if let Some(assets) = data.get_mut("assets").and_then(Value::as_array_mut) {
+                for asset in assets.iter_mut().filter(|asset| is_account(asset)) {
+                    remove_name(asset);
+                }
+            }
+            if is_account(&data["asset"]) {
+                remove_name(&mut data["asset"]);
+                if let Some(history) = data.get_mut("history").and_then(Value::as_array_mut) {
+                    for event in history {
+                        for side in ["before", "after"] {
+                            if let Some(values) = event.get_mut(side) {
+                                remove_name(values);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // A process runs on assets, and its link keeps an asset's name without its kind. An
+        // account's name is an email address, so the links give the asset IDs alone.
+        "/governance" => {
+            if let Some(records) = data.get_mut("records").and_then(Value::as_array_mut) {
+                for record in records
+                    .iter_mut()
+                    .filter(|record| record["kind"] == "process")
+                {
+                    if let Some(links) = record.get_mut("links") {
+                        *links = summaries(links, &["id"]);
+                    }
+                }
+            }
+        }
         "/me/inbox" => {
             if let Some(items) = data.get_mut("items").and_then(Value::as_array_mut) {
                 for item in items {
@@ -321,10 +365,15 @@ pub(crate) fn limit_fields(
                             | "audit_requests_added"
                             | "trust_center_proof_expiring"
                             | "trust_center_proof_expired"
-                            | "requested_task_finished",
+                            | "policy_exception_ending"
+                            | "requested_task_finished"
+                            | "returned_for_changes"
+                            | "retest_ready"
+                            | "finding_reported",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",
+                        Some("backup_overdue") => "No nightly backup has finished in time",
                         Some("mention") => "You were mentioned in a comment",
                         Some("comment_reply") => "There is a reply in your comment thread",
                         Some("break_glass_sign_in") => {
@@ -371,7 +420,17 @@ pub(crate) fn limit_fields(
                 );
             }
             if let Some(sources) = data.get_mut("sources") {
-                *sources = summaries(sources, &["kind", "repositoryId", "rosterId"]);
+                *sources = summaries(
+                    sources,
+                    &[
+                        "kind",
+                        "repositoryId",
+                        "rosterId",
+                        "directory",
+                        "readAt",
+                        "needsRun",
+                    ],
+                );
             }
             data
         }
@@ -1076,7 +1135,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_risks",
         title: "Risks",
-        description: "The risk register: each risk's rating, treatment, owner and status.",
+        description: "The risk register: each risk's rating, treatment, owner and status. Where suggested is true, the rating and treatment are library suggestions nobody has confirmed: report the risk as not assessed.",
         path: "/program/risks",
         arguments: &[
             text("query", "q", "Text the risk's title or statement contains."),
@@ -1124,7 +1183,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "get_risk",
         title: "Risk",
-        description: "One risk with its assessment, treatment and acceptance.",
+        description: "One risk with its assessment, treatment and acceptance. Where suggested is true, the rating and treatment are library suggestions nobody has confirmed: report the risk as not assessed.",
         path: "/program/risks/{id}",
         arguments: &[path("id", "The risk's ID from list_risks.")],
     },
@@ -2026,7 +2085,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_business_processes",
         title: "Business processes",
-        description: "Business impact analysis: processes with tolerable downtime and recovery targets.",
+        description: "Business impact analysis: processes with tolerable downtime and recovery targets. Linked assets can come as IDs only; list_assets has the names it may show.",
         path: "/governance?kind=process",
         arguments: &[REGISTER_PAGE],
     },
@@ -3057,6 +3116,21 @@ mod tests {
                 "/program/devices",
                 json!({"devices":[{"name":"Example laptop","serialNumber":"123","owner":person}]}),
                 json!({"devices":[{"name":"Example laptop","serialNumber":"123","owner":{"id":"1"}}]}),
+            ),
+            (
+                "/assets?q=x",
+                json!({"assets":[{"id":"1","kind":"account","name":"private@example.test"},{"id":"2","kind":"system","name":"Keep"}]}),
+                json!({"assets":[{"id":"1","kind":"account"},{"id":"2","kind":"system","name":"Keep"}]}),
+            ),
+            (
+                "/assets/{id}",
+                json!({"asset":{"id":"1","kind":"account","name":"private@example.test"},"history":[{"id":"3","event":"renamed","before":{"name":"private@example.test"},"after":{"name":"private@example.test"}}]}),
+                json!({"asset":{"id":"1","kind":"account"},"history":[{"id":"3","event":"renamed","before":{},"after":{}}]}),
+            ),
+            (
+                "/governance?kind=process",
+                json!({"records":[{"id":"1","kind":"process","links":[{"id":"1","title":"private@example.test"}]},{"id":"2","kind":"obligation","links":[{"id":"3","title":"Keep"}]}]}),
+                json!({"records":[{"id":"1","kind":"process","links":[{"id":"1"}]},{"id":"2","kind":"obligation","links":[{"id":"3","title":"Keep"}]}]}),
             ),
             (
                 "/processing-activities/{id}",

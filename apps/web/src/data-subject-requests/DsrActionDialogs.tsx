@@ -1017,7 +1017,7 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
         inputMode="numeric"
         placeholder={t("dsr.notSet")}
         description={settings.retentionDays === null
-          ? t("dsr.retentionUnset")
+          ? undefined
           : t("dsr.currentRetention", { count: settings.retentionDays, value: formatNumber(settings.retentionDays) })}
         value={retentionText}
         onChange={(value) => { setRetentionText(value); mutation.clearErrors(); }}

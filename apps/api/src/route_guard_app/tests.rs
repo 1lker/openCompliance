@@ -1435,7 +1435,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 67] = [
+const KNOWN_FILES: [&str; 70] = [
     "src/route_guard_app.rs",
     "crates/audit/src/vendors.rs",
     "crates/aws/src/aws_connector.rs",
@@ -1466,6 +1466,7 @@ const KNOWN_FILES: [&str; 67] = [
     "crates/kandji/src/kandji.rs",
     "crates/fleet/src/fleet.rs",
     "crates/personio/src/personio.rs",
+    "crates/hibob/src/hibob.rs",
     "crates/auth0/src/auth0.rs",
     "crates/tailscale/src/tailscale.rs",
     "crates/sentinelone/src/sentinelone.rs",
@@ -1492,6 +1493,7 @@ const KNOWN_FILES: [&str; 67] = [
     "crates/onepassword/src/onepassword.rs",
     "crates/pagerduty/src/pagerduty_connector.rs",
     "crates/parsers/src/prowler_imports/parser.rs",
+    "crates/posture/src/resource_policy.rs",
     "crates/qualys-vmdr/src/qualys_vmdr.rs",
     "crates/remediation/src/remediation_tasks.rs",
     "crates/render/src/render_connector.rs",
@@ -1503,6 +1505,7 @@ const KNOWN_FILES: [&str; 67] = [
     "crates/tenable-vm/src/tenable_vm.rs",
     "crates/vercel/src/vercel.rs",
     "crates/views/src/test_catalog_routes.rs",
+    "crates/websites/src/websites.rs",
 ];
 
 fn api_production_files(root: &Path) -> Vec<PathBuf> {
@@ -1764,6 +1767,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/public/trust-center/{slug}/entries"),
     // Serves a published Trust Center document attachment to anonymous visitors while published.
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
+    // The revision in force of a policy a member chose to publish, and nothing else of it.
+    ("GET", "/public/trust-center/{slug}/policies/{id}/download"),
     // Serves the favicon an operator set for the public Trust Center page, or the icon made from
     // the workspace's logo, only while that page is public.
     ("GET", "/public/trust-center/{slug}/favicon"),
@@ -1789,6 +1794,16 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // A visitor asks for documents published on request; the request opens nothing until an
     // operator approves it, and the per-workspace hourly and waiting limits bound it.
     ("POST", "/public/trust-center/{slug}/access-requests"),
+    // The token from the email opens only the request it was sent for; reading changes nothing.
+    (
+        "POST",
+        "/public/trust-center/{slug}/access-requests/unconfirmed",
+    ),
+    // The single-use email token proves the request came from its address.
+    (
+        "POST",
+        "/public/trust-center/{slug}/access-requests/confirm",
+    ),
     // The unguessable token of an approved access link, stored only as a digest, is the credential.
     ("GET", "/public/trust-center/{slug}/access/{token}"),
     // The holder of an approved access link accepts the confidentiality terms.

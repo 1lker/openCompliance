@@ -57,7 +57,7 @@ pub fn parse(body: &str) -> Parsed {
             continue;
         }
         match field.trim().to_ascii_lowercase().as_str() {
-            "contact" if is_contact(value) && !value.chars().all(is_plain) => {
+            "contact" if is_contact(value) && !is_plain(value) => {
                 parsed.has_hidden_contact = true;
             }
             "contact"
@@ -68,9 +68,7 @@ pub fn parse(body: &str) -> Parsed {
                 parsed.contacts.push(value.to_owned());
             }
             "policy"
-                if parsed.policy.is_none()
-                    && value.starts_with("https://")
-                    && value.chars().all(is_plain) =>
+                if parsed.policy.is_none() && value.starts_with("https://") && is_plain(value) =>
             {
                 parsed.policy = Some(value.to_owned());
             }

@@ -895,7 +895,10 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
 fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
     use super::{
         archive::parse_ciso_backup_file,
-        constants::{HELD_BYTES_FLOOR, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES},
+        constants::{
+            ENTRY_PATH_BYTES_MAX, HELD_BYTES_FLOOR, HELD_BYTES_PER_PATH_PART,
+            MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
+        },
         drata_snapshot::{DRATA_SNAPSHOT_JSON_NAME, parse_drata_snapshot_file},
         test_support::build_tar_gz,
     };
@@ -1004,6 +1007,34 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
     );
     assert_eq!(
         parse_drata_snapshot_file(&together_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+
+    // Names count like content: one that is too long is refused, and so are more empty files than
+    // one archive may hold.
+    let long_name = format!("{}f", "a/".repeat(ENTRY_PATH_BYTES_MAX / 2));
+    let long_name_path = dir.path().join("long-name.tar.gz");
+    std::fs::write(&long_name_path, build_tar_gz(&[(&long_name, b"")])).unwrap();
+    let refused = ArchiveError::Invalid("archive entry path is too long");
+    assert_eq!(
+        parse_ciso_backup_file(&long_name_path).unwrap_err(),
+        refused
+    );
+    assert_eq!(
+        parse_drata_snapshot_file(&long_name_path).unwrap_err(),
+        refused
+    );
+    let in_parts = &long_name[2..];
+    let held = ENTRY_PATH_BYTES_MAX / 2 * usize::try_from(HELD_BYTES_PER_PATH_PART).unwrap();
+    let count = usize::try_from(HELD_BYTES_FLOOR).unwrap() / held;
+    let empty_path = dir.path().join("empty-files.tar.gz");
+    std::fs::write(
+        &empty_path,
+        build_tar_gz(&vec![(in_parts, b"".as_slice()); count]),
+    )
+    .unwrap();
+    assert_eq!(
+        parse_ciso_backup_file(&empty_path).unwrap_err(),
         ArchiveError::TooLarge
     );
 

@@ -56,7 +56,6 @@ function LinkedRecordPicker({
   noun,
   recordHeader,
   description,
-  searchDescription,
   selected,
   onChange,
   loadPage,
@@ -70,7 +69,6 @@ function LinkedRecordPicker({
   noun: string;
   recordHeader: string;
   description?: string;
-  searchDescription: string;
   selected: readonly LinkedOption[];
   onChange: (next: LinkedOption[]) => void;
   loadPage: (token: string | null, search: string, signal: AbortSignal) => Promise<PageResult>;
@@ -244,7 +242,6 @@ function LinkedRecordPicker({
             search={search}
             onSearch={handleSearch}
             searchLabel={t("searchRecords", { noun })}
-            searchDescription={searchDescription}
             loading={loading}
             error={loadError ?? undefined}
             onRetry={() => void fetchPage(retryState.token, search, retryState.append)}
@@ -300,7 +297,6 @@ export function AffectedSystemsField({
       noun={t("scopeEntries")}
       recordHeader={t("scopeEntry")}
       description={t("systemsEntitiesOrEnvironmentsFromProgramScope")}
-      searchDescription={t("pressEnterToSearchScopeEntries")}
       selected={selected}
       onChange={onChange}
       loadPage={loadPage}
@@ -348,7 +344,6 @@ export function LinkedControlsField({
       hideLabel={t("hideControls")}
       noun={t("controlsNoun")}
       recordHeader={t("controlLabel")}
-      searchDescription={t("pressEnterToSearchControls")}
       selected={selected}
       onChange={onChange}
       loadPage={loadPage}
@@ -394,7 +389,6 @@ export function LinkedRisksField({
       hideLabel={t("hideRisks")}
       noun={t("risksNoun")}
       recordHeader={t("riskLabel")}
-      searchDescription={t("pressEnterToSearchRisks")}
       selected={selected}
       onChange={onChange}
       loadPage={loadPage}
@@ -439,7 +433,6 @@ export function LinkedDocumentsField({
       hideLabel={t("hideEvidenceDocuments")}
       noun={t("evidenceDocuments")}
       recordHeader={t("documentLabel")}
-      searchDescription={t("pressEnterToSearchEvidenceDocuments")}
       selected={selected}
       onChange={onChange}
       loadPage={loadPage}

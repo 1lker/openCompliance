@@ -21,13 +21,14 @@ use super::{
     },
     test_support::{
         ACCOUNT_ID, ACCOUNT_SLUG, FakeNetlify, LEGACY_SECRET_CANARY, Page, SECRET_CANARY,
-        SITE_APP_ID, TOKEN, env_var_json, full_settings, sample_hr_roster, site_json, token_file,
+        SITE_APP_ID, SITE_DOCS_ID, TOKEN, env_var_json, full_settings, sample_hr_roster, site_json,
+        token_file,
     },
 };
 use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, FailingResource, Outcome, health::HealthState,
-        portable,
+        portable, untested::passes_once_stopped,
     },
     hr_roster::Recorded,
     test_settings::{Settings, Value as SettingValue},
@@ -120,6 +121,43 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
     }
 
     let mut inputs = collected.receipt.inputs;
+
+    // Disabling a site is no proof that what failed on it was fixed.
+    let mut in_use = inputs.clone();
+    let mut old = in_use.sites[0].clone();
+    old.id = "site-old".to_owned();
+    old.force_ssl = Some(false);
+    in_use.sites.push(old);
+    in_use
+        .site_certificates
+        .insert("site-old".to_owned(), rules::CertificateRead::Missing);
+    in_use.site_databases.insert(
+        "site-old".to_owned(),
+        rules::DatabaseRead::Provisioned { snapshots: vec![] },
+    );
+    let mut env = in_use.site_env[SITE_APP_ID].clone();
+    env.vars.push(rules::EnvVar {
+        key: "STRIPE_API_TOKEN".to_owned(),
+        is_secret: false,
+        scopes: Vec::new(),
+        contexts: vec![rules::EnvContext {
+            context: "all".to_owned(),
+            context_parameter: None,
+            value_id: None,
+        }],
+        updated_at: None,
+        updated_by_email: None,
+    });
+    env.scan_overrides.scan_disabled_contexts = vec!["production".to_owned()];
+    in_use.site_env.insert("site-old".to_owned(), env);
+    let mut disabled = in_use.clone();
+    disabled.sites.last_mut().unwrap().state = Some("disabled".to_owned());
+    let stopped = passes_once_stopped(
+        &rules::results(WORKSPACE, &in_use, collected.started_at),
+        &rules::results(WORKSPACE, &disabled, collected.started_at),
+    );
+    assert_eq!(stopped.len(), 6, "{stopped:?}");
+
     let owner = inputs
         .members
         .iter_mut()
@@ -173,6 +211,27 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
         assert_eq!(check.outcome(), Outcome::Failed);
         assert!(check.failing_resources().is_empty());
     }
+
+    // A site deleted between two pages moves one that was not read yet onto the first page. The
+    // second look at that page finds it, and its failure counts.
+    let first = format!("/api/v1/{ACCOUNT_SLUG}/sites?page=1&per_page=100");
+    let second = format!("/api/v1/{ACCOUNT_SLUG}/sites?page=2&per_page=100");
+    let site = |id: &str, force| site_json(id, id, Some("a.northwind.example"), force, true, None);
+    let next = format!("<{}>; rel=\"next\"", fake.link(&second));
+    let page = |sites| Page::ok(sites).header("link", &next);
+    fake.set(
+        &first,
+        vec![
+            page(json!([site(SITE_APP_ID, true), site("site-gone", true)])),
+            page(json!([site(SITE_APP_ID, true), site("site-moved", false)])),
+        ],
+    );
+    fake.set(&second, vec![Page::ok(json!([site(SITE_DOCS_ID, true)]))]);
+    let moved = run_fixture(&fake, &full_settings(), Some(sample_hr_roster())).await;
+    let inputs = &moved.receipt.inputs;
+    assert_eq!(inputs.sites_error, Some(rules::SourceError::PaginationGap));
+    let results = rules::results(WORKSPACE, inputs, moved.started_at);
+    assert_eq!(by_rule(&results)[https].outcome(), Outcome::Failed);
 }
 
 #[tokio::test]

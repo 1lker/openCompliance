@@ -22,8 +22,8 @@ type Provenance = {
  */
 export type FrameworkMark = Provenance & { decision: "file" | "monogram"; text: string };
 
-/** What a connector reads, which is the glyph of its tile: source code, a directory of accounts, a cloud, a chat workspace or mail domains. */
-export type ConnectorTile = "code" | "directory" | "cloud" | "chat" | "mail";
+/** What a connector reads, which is the glyph of its tile: source code, a directory of accounts, a cloud, a chat workspace, mail domains or websites. */
+export type ConnectorTile = "code" | "directory" | "cloud" | "chat" | "mail" | "web";
 
 /**
  * A connector shows the owner's logo (`file`, listed in `markAssets`) or our own tile (`tile`) where the owner
@@ -356,6 +356,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     guidelinesUrl: "not_found",
     rule: "The connector checks the customer's own email domain; there is no third-party brand to show.",
     checkedOn: "2026-12-06",
+  },
+  websites: {
+    decision: "tile",
+    tile: "web",
+    researchId: "websites",
+    researchDecision: "name-only",
+    owner: "none (no external brand)",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
+    rule: "The connector tests the customer's own websites; there is no third-party brand to show.",
+    checkedOn: "2026-12-25",
   },
   azure: {
     decision: "file",
@@ -753,6 +764,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Personio's official emblem vector from Simple Icons (matching Personio's 2024 brand mark on personio.com): black on light, white on dark.",
     checkedOn: "2026-12-11",
   },
+  hibob: {
+    decision: "file",
+    tile: "directory",
+    researchId: "hibob",
+    researchDecision: "use-official-mark",
+    owner: "Hi Bob Ltd. / Hi Bob, Inc.",
+    sourceUrl: "https://www.hibob.com/",
+    guidelinesUrl: "https://www.hibob.com/privacy/terms-and-conditions/",
+    rule: "HiBob's official rose-red (#EE164F) Hi emblem with white lettering, cut from its official website logo on hibob.com, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-11",
+  },
   auth0: {
     decision: "file",
     tile: "directory",
@@ -928,6 +950,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     guidelinesUrl: "https://www.zendesk.com/company/agreements-and-terms/",
     rule: "Zendesk's own geometric Z emblem from zendesk.com's official favicon SVG, the files its vendor entry uses: Kale (#03363D) on light, white (#FFFFFF) on dark.",
     checkedOn: "2026-12-18",
+  },
+  custom_lists: {
+    decision: "tile",
+    tile: "directory",
+    researchId: "custom-lists",
+    researchDecision: "name-only",
+    owner: "none (no external brand)",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
+    rule: "Lists the workspace sends from its own systems; there is no third-party brand to show.",
+    checkedOn: "2026-12-26",
   },
   people_joins: {
     decision: "tile",
@@ -2802,6 +2835,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "fleet", connectorMarks.fleet, "fleet.svg", "any", 24, 24),
   assetOf("connector", "personio", connectorMarks.personio, "personio-light.svg", "light", 24, 24),
   assetOf("connector", "personio", connectorMarks.personio, "personio-dark.svg", "dark", 24, 24),
+  assetOf("connector", "hibob", connectorMarks.hibob, "hibob.svg", "any", 37, 35),
   assetOf("connector", "auth0", connectorMarks.auth0, "auth0-light.svg", "light", 26.4, 32.3),
   assetOf("connector", "auth0", connectorMarks.auth0, "auth0-dark.svg", "dark", 26.4, 32.3),
   assetOf("connector", "tailscale", connectorMarks.tailscale, "tailscale-light.svg", "light", 169, 169, "https://cdn.sanity.io/files/w77i7m8x/production/a426ba5f63316745e108a18a6dbbfed6970752fd.zip?dl="),

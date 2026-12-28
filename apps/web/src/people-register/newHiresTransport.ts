@@ -11,6 +11,7 @@ import { MAX_DUE_OFFSET_DAYS } from "./constants";
 import { periodParams } from "./offboardingTransport";
 import type { LeaverPeriod, NewHireStateFilter } from "./route";
 import { todayUtc } from "./today";
+import { csvSeparator } from "../shared/download";
 
 type Schemas = components["schemas"];
 export type NewHireRecord = Schemas["NewHireRecord"];
@@ -82,6 +83,8 @@ function isStep(value: unknown): value is NewHireStep {
       : value.completedOn === null)
     && isNonNegativeSafeInteger(value.done) && isNonNegativeSafeInteger(value.total)
     && isNullable(value.detail, isNonBlankString)
+    && Array.isArray(value.questionsPassed) && value.questionsPassed.every((passed) =>
+      isRecord(passed) && isNonBlankString(passed.training) && isNonNegativeSafeInteger(passed.questionVersion))
     && typeof value.confirmable === "boolean" && typeof value.evidenceRequired === "boolean"
     && (value.confirmation === null || isConfirmation(value.confirmation))
     && (value.evidence === "removed" ? isRemoval(value.removal) : value.removal === null);
@@ -242,7 +245,8 @@ export async function exportNewHires(access: WorkspaceAccess, period: LeaverPeri
   signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
   if (access.role !== "operator") throw new ControlScopeError();
   const params = periodParams(period);
-  const response = await fetch(`${path}/export${params.size ? `?${params}` : ""}`, { cache: "no-store", signal });
+  params.set("separator", csvSeparator());
+  const response = await fetch(`${path}/export?${params}`, { cache: "no-store", signal });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => undefined);
     throw new ApiError(response.status, errorCodeFromPayload(payload), payload);

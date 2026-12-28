@@ -200,8 +200,8 @@ async fn collect_with(
 
 /// Determines whether Microsoft Entra ID group resolution is available for `workspace`,
 /// respecting both configuration and whether Entra ID is disconnected on the Connectors screen.
-async fn entra_group_context<'a>(
-    pool: &PgPool,
+pub(crate) async fn entra_group_context<'a>(
+    db: impl sqlx::PgExecutor<'_>,
     workspace: &'a str,
     directory: Option<&'a dyn GroupDirectory>,
 ) -> Result<GroupContext<'a>, sqlx::Error> {
@@ -214,7 +214,7 @@ async fn entra_group_context<'a>(
     )
     .bind(workspace)
     .bind(Provider::Entra.as_str())
-    .fetch_one(pool)
+    .fetch_one(db)
     .await?;
     if disconnected {
         Ok(GroupContext::Disconnected)

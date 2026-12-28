@@ -39,7 +39,7 @@ use crate::{
     access::AccessPolicy,
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Outcome, Provider, health::HealthState,
-        portable,
+        portable, untested::passes_once_stopped,
     },
     hr_roster::{Person, Recorded, Roster, Status as HrStatus},
     server_secret::EncryptionSecret,
@@ -1597,6 +1597,106 @@ async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards
         check_of(&suspended_drops, "render-log-stream-configured").outcome(),
         Outcome::Passed
     );
+
+    // A pass says it passed over what is suspended, for every test that skips it.
+    let mut in_use = compliant_inputs();
+    let anywhere = || {
+        Some(vec![CidrEntry {
+            cidr_block: "0.0.0.0/0".to_owned(),
+            description: None,
+        }])
+    };
+    for (index, id) in [(0, "srv-old"), (1, "srv-old-site")] {
+        let mut service = in_use.services[index].clone();
+        service.id = id.to_owned();
+        service.auto_deploy_trigger = Some("commit".to_owned());
+        service.render_subdomain_policy = Some("enabled".to_owned());
+        service.ip_allow_list = anywhere();
+        in_use.services.push(service);
+        let mut read = in_use.service_custom_domains[SVC_WEB_ID].clone();
+        read.domains[0].id = format!("cdm-{id}");
+        let mut unverified = read.domains[0].clone();
+        unverified.id = format!("cdm-new-{id}");
+        unverified.verification_status = Some("unverified".to_owned());
+        read.domains.push(unverified);
+        in_use.service_custom_domains.insert(id.to_owned(), read);
+    }
+    let restricted = in_use.parameters.restricted_service_ids.as_mut().unwrap();
+    restricted.push("srv-old".to_owned());
+    in_use.services[3].environment_id = None;
+    in_use.owner.as_mut().unwrap().ip_allow_list = anywhere();
+    let mut headers = in_use.service_headers[SVC_STATIC_ID].clone();
+    headers.headers.clear();
+    in_use
+        .service_headers
+        .insert("srv-old-site".to_owned(), headers);
+    let mut database = in_use.postgres[0].clone();
+    database.id = "dpg-old".to_owned();
+    database.version = Some("9".to_owned());
+    database.disk_autoscaling_enabled = Some(false);
+    database.ip_allow_list = anywhere();
+    in_use.postgres.push(database);
+    // An old version can't have High Availability, so that test needs a database of its own.
+    let mut single = in_use.postgres[0].clone();
+    single.id = "dpg-old-single".to_owned();
+    single.high_availability_enabled = Some(false);
+    in_use.postgres.push(single);
+    for read in ["dpg-old", "dpg-old-single"] {
+        let recovery = in_use.postgres_recovery[PG_PRIMARY_ID].clone();
+        in_use.postgres_recovery.insert(read.to_owned(), recovery);
+        let credentials = in_use.postgres_credentials[PG_PRIMARY_ID].clone();
+        in_use
+            .postgres_credentials
+            .insert(read.to_owned(), credentials);
+    }
+    let mut recovery = in_use.postgres_recovery[PG_PRIMARY_ID].clone();
+    recovery.recovery.as_mut().unwrap().recovery_status = "NOT_AVAILABLE".to_owned();
+    in_use
+        .postgres_recovery
+        .insert("dpg-old".to_owned(), recovery);
+    let mut credentials = in_use.postgres_credentials[PG_PRIMARY_ID].clone();
+    credentials.credentials[0].created_at = Some(in_use.observed_at - Duration::days(4000));
+    in_use
+        .postgres_credentials
+        .insert("dpg-old".to_owned(), credentials);
+    let mut store = in_use.key_value[0].clone();
+    store.id = "red-old".to_owned();
+    store.version = Some("5".to_owned());
+    store.ip_allow_list = anywhere();
+    in_use.key_value.push(store);
+    let mut disk = in_use.disks[0].clone();
+    disk.id = "dsk-old".to_owned();
+    disk.service_id = Some("srv-old".to_owned());
+    in_use.disks.push(disk);
+    let mut snapshots = in_use.disk_snapshots[DISK_PROD_ID].clone();
+    snapshots.snapshots.clear();
+    in_use
+        .disk_snapshots
+        .insert("dsk-old".to_owned(), snapshots);
+    in_use
+        .resource_log_streams
+        .extend(
+            ["srv-old", "dpg-old", "red-old"].map(|id| ResourceLogStream {
+                resource_id: id.to_owned(),
+                setting: "drop".to_owned(),
+                endpoint: None,
+            }),
+        );
+    let mut suspended = in_use.clone();
+    for service in &mut suspended.services[3..] {
+        service.suspended = Some("suspended".to_owned());
+    }
+    for database in &mut suspended.postgres[1..] {
+        database.suspended = Some("suspended".to_owned());
+    }
+    suspended.key_value[1].status = Some("suspended".to_owned());
+    let results = |inputs: &Inputs| evaluate_all(inputs, inputs.observed_at, inputs.observed_at);
+    let stopped = passes_once_stopped(&results(&in_use), &results(&suspended));
+    assert_eq!(stopped.len(), 16, "{stopped:?}");
+    // Without their list, any custom domain may be on the suspended service.
+    suspended.service_custom_domains.remove("srv-old");
+    let domains = check_of(&suspended, "render-custom-domains-verified");
+    assert_eq!(domains.passed_over().unwrap(), ["custom-domain"]);
 
     // eval_all_members_mfa checks is_team_workspace, not just !is_personal_workspace.
     let mut non_team = compliant_inputs();

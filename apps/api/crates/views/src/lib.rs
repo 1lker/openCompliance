@@ -7,6 +7,7 @@
 
 pub mod api_status;
 pub mod asset_routes;
+pub mod backup_watch;
 pub mod check_routes;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
@@ -37,10 +38,11 @@ pub mod test_settings_routes;
 pub mod test_tickets;
 pub mod trends;
 pub mod workspace_activity;
+pub mod workspace_areas;
 pub mod workspace_usage;
 
 use open_compliance_anthropic::anthropic;
-use open_compliance_audit::{access_reviews, audit_engagement, vendors};
+use open_compliance_audit::{access_reviews, audit_engagement, system_accounts, vendors};
 use open_compliance_auth0::auth0;
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
@@ -54,13 +56,14 @@ use open_compliance_connectors::{
     test_title_search, token_account,
 };
 use open_compliance_controls::{
-    check_review, check_review_store, control_register, evidence_documents, framework_packs,
-    isms_registers, left_out_resources, people_register, test_applicability, test_catalog,
+    check_review, check_review_store, control_register, devices, evidence_documents,
+    external_findings, framework_packs, isms_registers, left_out_resources, people_register,
+    test_applicability, test_catalog,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, canonical_json, capabilities,
-    config, errors, limits, net_guard, notification_events, page_cursor, people, route_guard,
-    secret_wipe, server_secret, valid_id, validation,
+    config, errors, evidence_store, limits, net_guard, notification_events, page_cursor, people,
+    route_guard, secret_wipe, server_secret, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;
@@ -76,8 +79,9 @@ use open_compliance_gitlab::gitlab;
 use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_hetzner::hetzner;
+use open_compliance_hibob::hibob;
 use open_compliance_hr::{bamboohr, deel, rippling};
-use open_compliance_identity::members;
+use open_compliance_identity::{members, workspace_brand};
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
 use open_compliance_jira::jira;

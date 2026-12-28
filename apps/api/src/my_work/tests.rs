@@ -53,10 +53,7 @@ fn app(pool: &PgPool, due_soon_days: Option<u16>) -> Router {
 }
 
 async fn today(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
-        .fetch_one(pool)
-        .await
-        .unwrap()
+    open_compliance_core::test_support::utc_today(pool).await
 }
 
 fn ahead(day: NaiveDate, days: u64) -> NaiveDate {
@@ -128,6 +125,7 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "data_subject_request",
             "incident_follow_up",
             "training",
+            "device_statement",
             "mention",
             "ad_hoc_task",
             "access_review",
@@ -283,8 +281,14 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
             .and_then(|route| route.requirement.admits())
             .unwrap_or_else(|| panic!("{method} {path} is declared for members"))
     };
+    // Recording that a change was carried out admits fewer members than editing it.
+    let implement = requirement("POST", "/changes/{id}/implement");
+    let (implementations, registers): (Vec<&&Source>, Vec<&&Source>) = SOURCES
+        .iter()
+        .partition(|source| source.kind == WorkKind::ChangeRecord && source.asks == implement);
+    assert_eq!(implementations.len(), 1);
     let source_for = |kind: WorkKind| {
-        let matching: Vec<_> = SOURCES
+        let matching: Vec<_> = registers
             .iter()
             .filter(|source| source.kind.as_str() == kind.as_str())
             .collect();
@@ -396,6 +400,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "corrective_action",
             "incident_follow_up",
             "training",
+            "device_statement",
             "mention",
             "ad_hoc_task",
             "access_review",
@@ -415,6 +420,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "data_subject_request",
             "incident_follow_up",
             "training",
+            "device_statement",
             "mention",
             "leaver_membership",
             "access_review",

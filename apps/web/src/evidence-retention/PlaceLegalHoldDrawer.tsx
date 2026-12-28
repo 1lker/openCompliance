@@ -5,6 +5,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import { codePointLength } from "../shared/decoders";
 import { RETENTION_RECORD_ID_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts } from "../ui/layout";
+import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { EVIDENCE_RETENTION_CLASSES } from "./classScope";
@@ -41,6 +42,7 @@ export function PlaceLegalHoldDrawer({
   access,
   defaultEvidenceClass,
   defaultRecordId,
+  documentTitle,
   recordOptions,
   onPlaced,
   onAccessChange,
@@ -50,6 +52,8 @@ export function PlaceLegalHoldDrawer({
   access: WorkspaceAccess;
   defaultEvidenceClass?: EvidenceRetentionClass;
   defaultRecordId?: string;
+  /** Title of the document `defaultRecordId` is a version of. */
+  documentTitle?: string;
   recordOptions?: ReadonlyArray<{ value: string; label: string }>;
   onPlaced?: (holdId?: string) => void;
   onAccessChange?: (error?: ApiError) => void;
@@ -264,7 +268,10 @@ export function PlaceLegalHoldDrawer({
           <ContentStack>
             <Facts placement="stack">
               <MetadataListItem label={t("retention.record")}>
-                <Identifier value={recordId} label={t("retention.place.recordLabel")} />
+                <TightStack>
+                  {documentTitle && <Text>{documentTitle}</Text>}
+                  <Identifier value={recordId} label={t("retention.place.recordLabel")} />
+                </TightStack>
               </MetadataListItem>
             </Facts>
             <Actions>

@@ -5,8 +5,11 @@ import { ChartAxis } from "./ChartAxis";
 import { useStepReader, type ChartStep } from "./useStepReader";
 import "./charts.css";
 
-/** How much of a whole was done at the end of one step; null where nothing was recorded. */
-export type ProgressPoint = { done: number; of: number } | null;
+/**
+ * How much of a whole was done at the end of one step, with what the whole leaves out in words; null where nothing was
+ * recorded.
+ */
+export type ProgressPoint = { done: number; of: number; note?: string } | null;
 
 type Position = { index: number; x: number; y: number };
 
@@ -50,12 +53,13 @@ export function ProgressTrend({ title, detail, label, unit, steps, values }: {
   values: readonly ProgressPoint[];
 }) {
   const { t } = useTranslation("trends");
+  const pointWords = (point: NonNullable<ProgressPoint>) => [unit(point.of), point.note].filter(Boolean).join(" · ");
   const reader = useStepReader({
     label,
     count: steps.length,
     valueText: (index) => {
       const point = values[index];
-      return `${steps[index]?.label}, ${point ? `${formatCount(point.done)} ${unit(point.of)}` : t("notRecorded")}`;
+      return `${steps[index]?.label}, ${point ? `${formatCount(point.done)} ${pointWords(point)}` : t("notRecorded")}`;
     },
   });
   const first = values.findIndex((point) => point !== null);
@@ -73,7 +77,7 @@ export function ProgressTrend({ title, detail, label, unit, steps, values }: {
       <div className="oc-chart-readout" aria-hidden="true">
         <p className="oc-chart-figure">
           <span className="oc-chart-value">{shown ? formatCount(shown.done) : "–"}</span>
-          <span className="oc-chart-unit">{shown ? unit(shown.of) : t("notRecorded")}</span>
+          <span className="oc-chart-unit">{shown ? pointWords(shown) : t("notRecorded")}</span>
         </p>
         <p className="oc-chart-period">
           <span>{steps[reader.index]?.label}</span>

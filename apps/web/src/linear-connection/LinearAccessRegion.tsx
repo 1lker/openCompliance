@@ -28,12 +28,10 @@ function authModeLabel(authMode: LinearAuthMode | null): string {
  */
 export default function LinearAccessRegion({
   scopes,
-  description,
   configured,
   authMode,
 }: {
   scopes: readonly LinearScope[];
-  description: string;
   configured: boolean;
   authMode: LinearAuthMode | null;
 }) {
@@ -45,16 +43,11 @@ export default function LinearAccessRegion({
     <ConnectorHelpRegion
       notes={(
         <Text color="secondary">
-          {authMode === "oauth_app"
-            ? t("providers.linear.grantTheOAuthAppAccessToEachConfigured")
-            : authMode === "token_file"
-              ? t("providers.linear.grantTheTokenAccessToEachConfiguredPrivate")
-              : t("providers.linear.worksOnEveryLinearPlanIncludingFreePrivate")}
+          {t("providers.linear.worksOnEveryLinearPlanIncludingFreePrivate")}
         </Text>
       )}
       title={t("providers.common.access")}
       meta={t("providers.common.scopes", { count: displayedScopes.length, amount: connectorCount(displayedScopes.length) })}
-      description={description}
     >
       {configured && (
         <Facts placement="page" aria-label={t("providers.common.credentialModel")}>

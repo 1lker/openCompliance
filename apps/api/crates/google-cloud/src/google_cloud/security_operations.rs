@@ -314,6 +314,14 @@ fn judge_service(
     }
 }
 
+/// The name of VM Threat Detection while it is not on. The test needs it only when a VM runs.
+pub(crate) fn vm_threat_detection_not_on(snapshot: &Snapshot) -> Option<&str> {
+    if !enabled_services(snapshot, &[(VM_THREAT_DETECTION, "")]).is_empty() {
+        return None;
+    }
+    service_state(snapshot, VM_THREAT_DETECTION)?["name"].as_str()
+}
+
 fn scc_threat_detection_enabled(snapshot: &Snapshot) -> Evaluation {
     let services = &snapshot.scc_services;
     let mut gaps = services.gaps.clone();

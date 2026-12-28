@@ -55,7 +55,7 @@ export function TransferAssessments({ vendor, access, onAccessChange }: Props) {
   const next = data?.nextBefore;
   return (
     <Region title={title} actions={vendor.status !== "ended" && data ? (
-      <Button variant="ghost" label={t("impact.new")} onClick={() => setEditing(vendor)} />
+      <Button variant="secondary" label={t("impact.new")} onClick={() => setEditing(vendor)} />
     ) : undefined}>
       {query.isError && (
         <PageFailure kind={data ? "refresh" : "load"} title={t("impact.failed")}

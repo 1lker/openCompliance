@@ -23,9 +23,9 @@ use crate::aws_connector::{
     source::{
         BackupJob, BackupPlan, BackupPlanRule, BackupSelection, BackupVaultDetails, CallError,
         Ec2Instance, InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource,
-        InspectorFinding, LogEventsPage, LogGroup, ManagedInstance, Page, ProtectedResource,
-        RestoreJob, S3Bucket, S3ObjectLockRead, SecurityHubControlStatus,
-        SecurityHubRuntimeFinding, SsmAssociation, SsmComplianceItem,
+        InspectorCvss, InspectorFinding, InspectorReport, LogEventsPage, LogGroup, ManagedInstance,
+        MetadataService, Page, ProtectedResource, RestoreJob, S3Bucket, S3ObjectLockRead,
+        SecurityHubControlStatus, SecurityHubRuntimeFinding, SsmAssociation, SsmComplianceItem,
     },
 };
 
@@ -170,6 +170,37 @@ fn ec2_instances_dry_run(client: &aws_sdk_ec2::Client) -> DescribeInstancesFluen
     client.describe_instances().dry_run(true)
 }
 
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_InstanceMetadataOptionsResponse.html
+fn metadata_service(
+    state: &aws_sdk_ec2::types::InstanceStateName,
+    options: Option<&aws_sdk_ec2::types::InstanceMetadataOptionsResponse>,
+) -> MetadataService {
+    use aws_sdk_ec2::types::{InstanceMetadataOptionsState, InstanceStateName};
+    use open_compliance_posture::servers::{MetadataAccess, metadata_access};
+
+    if matches!(
+        state,
+        InstanceStateName::ShuttingDown | InstanceStateName::Terminated
+    ) {
+        return MetadataService::Terminated;
+    }
+    let Some(options) = options else {
+        return MetadataService::Unread;
+    };
+    if options.state() != Some(&InstanceMetadataOptionsState::Applied) {
+        return MetadataService::Unread;
+    }
+    match metadata_access(
+        options.http_endpoint().map(|state| state.as_str()),
+        options.http_tokens().map(|state| state.as_str()),
+    ) {
+        Some(MetadataAccess::Off) => MetadataService::Off,
+        Some(MetadataAccess::TokensRequired) => MetadataService::TokensRequired,
+        Some(MetadataAccess::TokensOptional) => MetadataService::TokensOptional,
+        None => MetadataService::Unread,
+    }
+}
+
 pub(super) async fn ec2_instances(
     config: &SdkConfig,
     token: Option<String>,
@@ -223,6 +254,8 @@ pub(super) async fn ec2_instances(
                 public_ip,
                 private_ips,
                 is_windows,
+                left_out: false,
+                metadata: metadata_service(state, instance.metadata_options()),
             });
         }
     }
@@ -331,6 +364,78 @@ pub(super) async fn inspector_account_status(
     }
 }
 
+/// The CVSS 3 score of a finding, or its CVSS 4 one. Several sources may each state a score; the
+/// highest is taken, so that their order never changes the record.
+fn parse_inspector_cvss(package: &Value) -> Option<InspectorCvss> {
+    package
+        .get("cvss")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|stated| {
+            let version = json_str(stated.get("version"))?;
+            let score = stated.get("baseScore").and_then(Value::as_f64)?;
+            let known = version.starts_with('3') || version.starts_with('4');
+            (known && (0.0..=10.0).contains(&score)).then_some(InspectorCvss {
+                version,
+                score_tenths: (score * 10.0).round() as i16,
+                vector: json_str(stated.get("scoringVector"))?,
+            })
+        })
+        .max_by_key(|cvss| {
+            (
+                cvss.version.starts_with('3'),
+                cvss.score_tenths,
+                cvss.vector.clone(),
+            )
+        })
+}
+
+fn parse_inspector_report(entry: &Value) -> InspectorReport {
+    let package = entry.get("packageVulnerabilityDetails");
+    let code = entry.get("codeVulnerabilityDetails");
+    let strings = |of: Option<&Value>, name: &str| -> Vec<String> {
+        of.and_then(|details| details.get(name))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|value| json_str(Some(value)))
+            .collect()
+    };
+    let mut references = strings(package, "referenceUrls");
+    references.extend(strings(code, "referenceUrls"));
+    references.extend(json_str(package.and_then(|p| p.get("sourceUrl"))));
+    let mut packages: Vec<String> = package
+        .and_then(|details| details.get("vulnerablePackages"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|found| {
+            let name = json_str(found.get("name"))?;
+            let version = json_str(found.get("version"))
+                .map(|version| format!(" {version}"))
+                .unwrap_or_default();
+            // Inspector writes NotAvailable where no version fixes it.
+            let fixed = json_str(found.get("fixedInVersion"))
+                .filter(|fixed| !fixed.eq_ignore_ascii_case("NotAvailable"))
+                .map(|fixed| format!(" (fixed in {fixed})"))
+                .unwrap_or_default();
+            Some(format!("{name}{version}{fixed}"))
+        })
+        .collect();
+    packages.sort();
+    packages.dedup();
+    InspectorReport {
+        account: json_str(entry.get("awsAccountId")),
+        title: json_str(entry.get("title")),
+        description: json_str(entry.get("description")),
+        last_observed_at: parse_json_timestamp(entry.get("lastObservedAt")),
+        cvss: package.and_then(parse_inspector_cvss),
+        references,
+        related: strings(package, "relatedVulnerabilities"),
+        packages,
+    }
+}
+
 fn parse_inspector_findings_page(body: &Value) -> Result<Page<InspectorFinding>, CallError> {
     let list = body
         .get("findings")
@@ -357,6 +462,7 @@ fn parse_inspector_findings_page(body: &Value) -> Result<Page<InspectorFinding>,
             vulnerability_id: json_str(pkg.and_then(|p| p.get("vulnerabilityId"))),
             resource_type: json_str(first_res.and_then(|r| r.get("type"))),
             resource_id: json_str(first_res.and_then(|r| r.get("id"))),
+            report: parse_inspector_report(entry),
         });
     }
     Ok(Page {
@@ -371,9 +477,15 @@ pub(super) async fn inspector_findings(
     token: Option<String>,
 ) -> Result<Page<InspectorFinding>, CallError> {
     let url = inspector_url(region, "/findings/list")?;
+    // For the register, suppressed findings too: they are not fixed.
+    let (comparison, value) = if session.inspector_feed.on() {
+        ("NOT_EQUALS", "CLOSED")
+    } else {
+        ("EQUALS", "ACTIVE")
+    };
     let mut payload = json!({
         "filterCriteria": {
-            "findingStatus": [{ "comparison": "EQUALS", "value": "ACTIVE" }]
+            "findingStatus": [{ "comparison": comparison, "value": value }]
         },
         "maxResults": INSPECTOR_FINDINGS_PAGE,
     });
@@ -405,6 +517,7 @@ fn parse_inspector_coverage_page(
         let resource_id = json_str(entry.get("resourceId")).ok_or(CallError::Unavailable)?;
         let scan_status = entry.get("scanStatus");
         items.push(InspectorCoveredResource {
+            account: json_str(entry.get("accountId")),
             resource_id,
             resource_type: json_str(entry.get("resourceType")),
             scan_type: json_str(entry.get("scanType")),
@@ -1170,12 +1283,11 @@ pub(super) async fn security_hub_runtime_findings(
             .filter(|id| !id.is_empty())
             .ok_or(CallError::Unavailable)?
             .to_owned();
-        let resource_id = finding
+        let resource_arn = finding
             .resources()
             .first()
             .and_then(|r| r.id())
-            .filter(|id| !id.is_empty())
-            .map(sigv4::short_arn_id);
+            .filter(|id| !id.is_empty());
         items.push(SecurityHubRuntimeFinding {
             control_id,
             compliance_status: finding
@@ -1187,7 +1299,8 @@ pub(super) async fn security_hub_runtime_findings(
                 .and_then(|w| w.status())
                 .map(|s| s.as_str().to_owned()),
             record_state: finding.record_state().map(|s| s.as_str().to_owned()),
-            resource_id,
+            resource_id: resource_arn.map(sigv4::short_arn_id),
+            resource_arn: resource_arn.map(str::to_owned),
         });
     }
     Ok(Page {

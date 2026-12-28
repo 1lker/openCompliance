@@ -812,14 +812,14 @@ run_area4() {
     trivy_ignore_args=(--ignorefile "$REPO_ROOT/.trivyignore")
   fi
 
-  log "Area 4: scanning digest-pinned OCI images from Dockerfile, compose.yaml, compose.https.yaml"
+  log "Area 4: scanning digest-pinned OCI images from Dockerfile, compose.yaml, compose.https.yaml, compose.auto-https.yaml"
   local images=()
   mapfile -t images < <(python3 - "$SRC_DIR" <<'PY'
 import os, re, sys
 root = sys.argv[1]
 pat = re.compile(r"(?:FROM|image:)\s+([a-z0-9._/-]+:[a-zA-Z0-9._-]+@sha256:[0-9a-f]{64})")
 seen = []
-for rel in ("Dockerfile", "compose.yaml", "compose.https.yaml"):
+for rel in ("Dockerfile", "compose.yaml", "compose.https.yaml", "compose.auto-https.yaml"):
     p = os.path.join(root, rel)
     if not os.path.isfile(p):
         continue
@@ -1069,16 +1069,16 @@ run_area6() {
       cargo +nightly --offline fuzz build --fuzz-dir "$fuzz_work" --codegen-units 16
   ) > "$dir/logs/build.log" 2>&1
 
-  local targets=(prowler_json uploaded_evidence csv_redaction csv_change_records_public migration_archives register_csv)
+  local targets=(prowler_json uploaded_evidence csv_redaction csv_change_records_public migration_archives register_csv questionnaire_files policy_word publisher_files saml_response)
   FUZZ_PIDS=()
   local t bin
   for t in "${targets[@]}"; do
-    mkdir -p "$fuzz_dir/corpus/$t"
+    mkdir -p "$fuzz_dir/corpus/$t" "$fuzz_work/corpus/$t"
     bin="$fuzz_work/target/$fuzz_triple/release/$t"
     [[ -x "$bin" ]] || die "expected compiled fuzz binary missing: $bin"
     log "Area 6: launching $t (${FUZZ_SECONDS}s, max_len=65536, rss=2048 MiB)"
     "$bin" \
-      "$fuzz_dir/corpus/$t" \
+      "$fuzz_dir/corpus/$t" "$fuzz_work/corpus/$t" \
       -artifact_prefix="$dir/artifacts/${t}-" \
       -max_total_time="$FUZZ_SECONDS" \
       -max_len=65536 \

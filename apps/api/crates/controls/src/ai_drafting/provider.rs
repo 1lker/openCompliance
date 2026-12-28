@@ -8,6 +8,7 @@ use open_compliance_core::{
     net_guard::{self, HttpGuardPolicy, PrivateOrigins},
     oidc_provider::MAX_RESPONSE_BYTES,
     secret_wipe::WipedString,
+    validation::seen,
 };
 use serde_json::Value;
 use std::{sync::LazyLock, time::Duration};
@@ -85,8 +86,9 @@ fn extract(bytes: &[u8], key: Option<&WipedString>) -> Result<String, AppError> 
     let text = body
         .pointer("/choices/0/message/content")
         .and_then(Value::as_str)
-        .ok_or_else(unavailable)?
-        .trim();
+        .map(seen)
+        .ok_or_else(unavailable)?;
+    let text = text.trim();
     if text.is_empty()
         || text.chars().count() > DRAFT_OUTPUT_CHARS
         || key.is_some_and(|k| text.contains(k.as_str()))
@@ -150,5 +152,29 @@ mod tests {
         let response = br#"{"choices":[{"message":{"content":"Bearer synthetic"}}]}"#;
         assert!(extract(response, Some(&key)).is_err());
         assert!(extract(br#"{"error":"internal details"}"#, None).is_err());
+        // What the answer holds that is not shown is taken out first.
+        let hidden = |text: &str| json!({"choices":[{"message":{"content":text}}]}).to_string();
+        let split = hidden("Bearer syn\u{200b}thetic");
+        assert!(extract(split.as_bytes(), Some(&key)).is_err());
+        let tagged = hidden("Yes.\u{e0053}\u{e0065}\u{e0063}\u{e0072}\u{e0065}\u{e0074}");
+        assert_eq!(extract(tagged.as_bytes(), Some(&key)).unwrap(), "Yes.");
+        // What shapes the letter or picture beside it stays: a Persian, a Sinhala and a Japanese
+        // name, a heart, a key and a family.
+        for shown in [
+            "\u{639}\u{644}\u{6cc}\u{200c}\u{631}\u{636}\u{627}",
+            "\u{dc1}\u{dca}\u{200d}\u{dbb}\u{dd3}",
+            "\u{845b}\u{e0100}",
+            "\u{2764}\u{fe0f}\u{200d}\u{1f525}",
+            "1\u{fe0f}\u{20e3}",
+            "\u{1f469}\u{1f3fd}\u{200d}\u{1f4bb}",
+        ] {
+            assert_eq!(seen(shown), shown);
+        }
+        // Beside other letters, or twice in a row, nobody sees it.
+        assert_eq!(seen("a\u{200c}b\u{200d}\u{fe0f}c\u{e0100}"), "abc");
+        assert_eq!(
+            seen("\u{2764}\u{fe0f}\u{fe0f}\u{e0101}"),
+            "\u{2764}\u{fe0f}"
+        );
     }
 }

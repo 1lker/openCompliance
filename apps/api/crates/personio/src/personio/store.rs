@@ -97,13 +97,17 @@ pub(crate) async fn write_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
-    hr_roster::record(
+    if !hr_roster::record_unless_erased(
         connection,
         config.workspace(),
         Provider::Personio,
         &rules::roster(&receipt.inputs),
+        collected.started_at,
     )
-    .await?;
+    .await?
+    {
+        return Err(RunError::Superseded);
+    }
     if let Some(member) = member {
         access::event(
             connection,

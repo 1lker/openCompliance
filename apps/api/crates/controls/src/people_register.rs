@@ -11,6 +11,7 @@
 
 pub mod departures;
 pub mod details;
+pub mod hr_active;
 
 use axum::{
     Json,
@@ -445,6 +446,8 @@ pub struct PeopleRegisterQuery {
     pub overdue: Option<bool>,
     /// Only people in this group.
     pub group: Option<String>,
+    /// Only leavers whom the HR system lists as active. Needs `status` `left` or `all`.
+    pub hr_active: Option<bool>,
     /// Only people whose details a privacy request can erase through their entry.
     pub erasable: Option<bool>,
     /// 1-based page number.
@@ -558,7 +561,7 @@ const PEOPLE_CTE: &str = "WITH latest_screening AS (
          SELECT person.id, person.display_name, person.email, person.department,
                 manager.id AS manager_id, manager.display_name AS manager_name, manager.email AS manager_email,
                 CASE WHEN person.member_id IS NOT NULL THEN 'member'
-                     WHEN person.external_ref ~ '^(rippling|bamboohr|deel|personio):' THEN 'hr_roster'
+                     WHEN person.external_ref ~ '^(rippling|bamboohr|deel|personio|hibob):' THEN 'hr_roster'
                      WHEN person.external_ref ~ '^(google_workspace|okta|entra):'
                           THEN split_part(person.external_ref, ':', 1)
                      ELSE 'manual' END AS source,
@@ -720,6 +723,12 @@ pub async fn list(
 
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
 
+    let only_hr_active: Option<Vec<i64>> = if query.hr_active.unwrap_or(false) {
+        let listed = hr_active::listed_active(&mut tx, &member.workspace_id, None).await?;
+        Some(listed.active.into_keys().collect())
+    } else {
+        None
+    };
     let rows = sqlx::query_as::<_, PeoplePageRow>(sqlx::AssertSqlSafe(format!(
         "{PEOPLE_CTE},
          {SECTIONED}
@@ -738,6 +747,7 @@ pub async fn list(
                 OR lower(COALESCE(people.email, '')) LIKE $3
                 OR lower(COALESCE(people.department, '')) LIKE $3)
            AND (NOT $8 OR people.erasable)
+           AND ($9::bigint[] IS NULL OR people.id = ANY($9))
            AND (NOT $4 OR people.policies_overdue > 0 OR people.trainings_overdue > 0)
            AND ($5::bigint IS NULL OR EXISTS (
                 SELECT 1 FROM policy_audience_group_members membership
@@ -759,6 +769,7 @@ pub async fn list(
     .bind(PAGE_SIZE)
     .bind((page - 1) * PAGE_SIZE)
     .bind(query.erasable.unwrap_or(false))
+    .bind(only_hr_active)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

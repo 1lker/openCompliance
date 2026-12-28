@@ -244,6 +244,7 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
           onRetry={() => { void versions.refetch(); void uses.refetch(); }} />
       ) : undefined}
       plainFacts
+      leadFacts={[t("evidence.owner"), t("evidence.lastUploaded"), t("evidence.classification")]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("evidence.owner")}><MemberPerson person={document.owner} /></MetadataListItem>
@@ -306,14 +307,13 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
             <OutcomeSection id={USES_SECTION} title={t("evidence.record.usedFor")}>
               {counting.length > 0
                 ? <UseRows uses={counting} label={t("evidence.record.usedFor")} newestVersion={document.currentVersion.version} />
-                : <ContentStack>
-                  <Text color="secondary">{t(canPin ? "evidence.record.noUsesHint" : "evidence.record.noUses")}</Text>
-                  {canPin && (
+                : canPin
+                  ? (
                     <Actions>
                       <Button label={t("evidence.pinToControl")} variant="secondary" onClick={() => setOpened({ kind: "pin" })} />
                     </Actions>
-                  )}
-                </ContentStack>}
+                  )
+                  : <Text color="secondary">{t("evidence.record.noUses")}</Text>}
             </OutcomeSection>
           )}
           {ended.length > 0 && (

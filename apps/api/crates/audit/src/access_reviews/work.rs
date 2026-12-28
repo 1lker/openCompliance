@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use open_compliance_controls::offboarding::ANNOUNCE_WITHIN_DAYS;
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool, types::Json};
 
 use super::AccessReviewFormerManager;
 use crate::{
@@ -17,7 +17,7 @@ use crate::{
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
-    people::person_sql,
+    people::{PersonRef, person_sql},
     route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM},
 };
 
@@ -380,6 +380,27 @@ pub(super) async fn read_signers_left(
     .bind(review)
     .fetch_one(connection)
     .await
+}
+
+/// The members who may sign the open review off, by name.
+pub(super) async fn read_signers(
+    connection: &mut PgConnection,
+    workspace: &str,
+    review: i64,
+) -> Result<Vec<PersonRef>, sqlx::Error> {
+    let signers: Vec<Json<PersonRef>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {person} FROM access_reviews review
+         CROSS JOIN LATERAL unnest({signers}) AS signer(member_id)
+         WHERE review.workspace_id=$1 AND review.id=$2 AND review.signed_off_at IS NULL
+         ORDER BY signer.member_id",
+        person = person_sql!("review.workspace_id", "signer.member_id"),
+        signers = signers(),
+    )))
+    .bind(workspace)
+    .bind(review)
+    .fetch_all(connection)
+    .await?;
+    Ok(signers.into_iter().map(|Json(signer)| signer).collect())
 }
 
 /// The program managers who could have signed the review off without having taken part, but lost

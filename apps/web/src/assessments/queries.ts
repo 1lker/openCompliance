@@ -16,6 +16,22 @@ export type Harm = Schema["SubjectRisk"];
 export type Options = Schema["AssessmentOptions"];
 export type Approval = Pick<Schema["ApprovePrivacyAssessment"], "kind" | "id">;
 export const viewOf = (kind: Kind) => (kind === "dpia" ? "dpias" : "transfer-assessments");
+/** The newest version of an activity's own DPIA, among `records`. Its first activity is the one it belongs to. */
+const newestDpia = (activityId: string, records: readonly Version[] = []) =>
+  records.find((record) => record.activityIds[0] === activityId && !record.superseded);
+/** An unfinished version: neither approved nor sent to the approver it names. */
+const isDraft = ({ legacy, fields }: Version) =>
+  !legacy && fields.status !== "approved" && !(fields.status === "in_review" && fields.approverId);
+/** The unfinished version an activity's DPIA stands at. */
+export function openDpiaDraft(activityId: string, records?: readonly Version[]) {
+  const newest = newestDpia(activityId, records);
+  return newest && isDraft(newest) ? newest : undefined;
+}
+/** The version an activity's DPIA stands at when it came from the full form, which alone asks for the purposes. */
+export function fullFormDpia(activityId: string, records?: readonly Version[]) {
+  const newest = newestDpia(activityId, records);
+  return newest && (isDraft(newest) || newest.fields.purposes) ? newest : undefined;
+}
 export const canManage = (access: WorkspaceAccess) => !isRoleRestricted(access, "processing-activities");
 
 const base = "/api/privacy-assessments";

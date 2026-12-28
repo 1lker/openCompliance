@@ -7,7 +7,7 @@ use crate::{
     capabilities::Capability,
     control_register::PAGE_SIZE,
     errors::{conflict, database_input, database_unavailable, forbidden, not_found, unprocessable},
-    evidence_documents::{names_as_seen_by, readable_sql},
+    evidence_documents::{is_nameable, names_as_seen_by, readable_sql},
     people::{self, person_sql},
     route_guard::READ_CHANGES,
     validation::{parse_positive_id, positive_id},
@@ -190,9 +190,9 @@ const CHANGE_SELECT_PREFIX: &str = concat!(
             (btrim(c.risk_impact_note) <> ''),
             (btrim(c.testing_note) <> '' AND btrim(c.rollback_plan) <> ''),
             (c.approved_at IS NOT NULL
-                OR (c.change_type = 'standard' AND c.state IN ('approved', 'implemented', 'closed'))),
+                OR (c.change_type = 'standard' AND c.state IN ('approved', 'implemented', 'closed', 'not_carried_out'))),
             (c.implemented_at IS NOT NULL),
-            (c.closed_at IS NOT NULL OR c.state = 'closed')
+            (c.state <> 'not_carried_out' AND (c.closed_at IS NOT NULL OR c.state = 'closed'))
         ] AS checklist,
         c.source,
         c.source_name,
@@ -790,15 +790,25 @@ pub(crate) async fn require_system_in_workspace(
 
 /// Resolves each evidence document ID to its latest version in the workspace, locking the target
 /// versions `FOR SHARE`, refusing tombstoned versions with `409 evidence_tombstoned`, and refusing
-/// any missing or cross-workspace document with `422 unknown_evidence_document`.
+/// any missing or cross-workspace document, and one the member may not open, with
+/// `422 unknown_evidence_document`.
 pub(crate) async fn resolve_evidence_documents(
     connection: &mut PgConnection,
-    workspace_id: &str,
+    member: &Member,
     document_ids: &[i64],
 ) -> Result<Vec<(i64, i32)>, AppError> {
     if document_ids.is_empty() {
         return Ok(Vec::new());
     }
+    for &document in document_ids {
+        if !is_nameable(&mut *connection, member, document)
+            .await
+            .map_err(database_unavailable)?
+        {
+            return Err(unprocessable(ErrorCode::UnknownEvidenceDocument));
+        }
+    }
+    let workspace_id = member.workspace_id.as_str();
     sqlx::query(
         "SELECT pg_advisory_xact_lock_shared(
              hashtextextended('evidence-retention-lifecycle:' || $1 || ':uploaded_documents', 0)
@@ -865,6 +875,48 @@ pub(crate) async fn append_history(
     .bind(from_state)
     .bind(to_state)
     .bind(note)
+    .bind(request_id)
+    .bind(request_digest)
+    .execute(connection)
+    .await
+    .map_err(database_input)?;
+    Ok(())
+}
+
+/// Ends the locked, approved changes `ids` as not carried out, each with its own history entry and
+/// activity event.
+pub(crate) async fn end_not_carried_out(
+    connection: &mut PgConnection,
+    member: &Member,
+    ids: &[i64],
+    reason: &str,
+    request_id: &str,
+    request_digest: &[u8],
+) -> Result<(), AppError> {
+    sqlx::query(
+        "WITH ended AS (
+             UPDATE change_records
+             SET state = 'not_carried_out',
+                 closed_at = statement_timestamp(),
+                 closed_by_member_id = $3,
+                 closure_note = $4,
+                 updated_at = statement_timestamp()
+             WHERE workspace_id = $1 AND id = ANY($2)
+         ), history AS (
+             INSERT INTO change_record_history
+                 (workspace_id, change_id, action, actor_member_id, from_state, to_state, note,
+                  request_id, request_digest)
+             SELECT $1, id, $5, $3, 'approved', 'not_carried_out', $4, $6, $7
+             FROM unnest($2::bigint[]) id
+         )
+         INSERT INTO access_events (workspace_id, member_id, kind, change_record_id)
+         SELECT $1, $3, 'change_record_not_carried_out', id FROM unnest($2::bigint[]) id",
+    )
+    .bind(&member.workspace_id)
+    .bind(ids)
+    .bind(&member.member_id)
+    .bind(reason)
+    .bind(ChangeHistoryAction::NotCarriedOut.as_str())
     .bind(request_id)
     .bind(request_digest)
     .execute(connection)

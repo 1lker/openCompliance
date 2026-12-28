@@ -232,7 +232,8 @@ async fn fabricated_inaccessible_or_missing_citations_cannot_be_approved() {
             "unverified",
         ),
         (
-            r#"{"request": "Share the approval.", "citations": []}"#,
+            // Characters that nobody sees go, also when they are written as escapes.
+            r#"{"request": "Share\u200b the\udb40\udc41 approval.", "citations": []}"#,
             "uncited",
         ),
     ] {
@@ -258,6 +259,7 @@ async fn fabricated_inaccessible_or_missing_citations_cannot_be_approved() {
         .await;
         assert_eq!(status, StatusCode::CREATED);
         assert_eq!(created["draft"]["citationState"], expected);
+        assert_eq!(created["draft"]["text"], "Share the approval.");
         let decisions = format!(
             "{path}/{}/decisions",
             created["draft"]["id"].as_str().unwrap()

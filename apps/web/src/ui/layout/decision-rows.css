@@ -79,6 +79,19 @@
   padding-block: var(--spacing-2);
 }
 
+/* Prose stands under the columns, which then start on one line with the buttons. */
+.oc-decision-row:has(> .oc-decision-text) {
+  align-items: start;
+  padding-block: var(--spacing-3);
+}
+
+.oc-decision-text {
+  grid-column: 2 / -1;
+  max-inline-size: 42rem;
+  padding-block-start: var(--spacing-1);
+  color: var(--color-text-primary);
+}
+
 .oc-decision-row:hover {
   background-color: var(--color-overlay-hover);
 }
@@ -303,7 +316,15 @@
 }
 
 .oc-decision-row:has(> .oc-decision-toggle) > .oc-decision-end {
+  grid-column: -2;
+  grid-row: 1;
   padding-inline-end: 2.5rem;
+}
+
+.oc-decision-row:has(> .oc-decision-text) > .oc-decision-end {
+  grid-column: -2;
+  grid-row: 1;
+  margin-block: -0.375rem;
 }
 
 @media (pointer: coarse) {
@@ -362,11 +383,20 @@
     grid-column: 2;
   }
 
-  .oc-decision-end {
+  .oc-decision-end,
+  .oc-decision-row:has(> :is(.oc-decision-toggle, .oc-decision-text)) > .oc-decision-end {
     grid-column: 2 / -1;
+    grid-row: auto;
     flex-wrap: wrap;
     justify-content: start;
-    margin-block-start: var(--spacing-1);
+    margin-block: var(--spacing-1) 0;
+    padding-inline-end: 0;
+  }
+
+  /* The name shares its line with the arrow. */
+  .oc-decision-row:has(> .oc-decision-end):has(> .oc-decision-toggle) > .oc-decision-who {
+    grid-row: 1;
+    padding-inline-end: 2.5rem;
   }
 }
 
@@ -383,12 +413,21 @@
     grid-column: 2 / -1;
   }
 
+  .oc-decision-row > .oc-decision-text {
+    grid-row: 2;
+    padding-block-start: 0;
+  }
+
   .oc-decision-row:has(> .oc-decision-end) {
     grid-template-columns: 1.75rem minmax(0, 1fr);
   }
 
   .oc-decision-row:has(> .oc-decision-end) > :nth-child(n + 2) {
     grid-column: 2;
+  }
+
+  .oc-decision-row:has(> .oc-decision-end):has(> .oc-decision-toggle) > .oc-decision-mark {
+    grid-row: 1;
   }
 
   .oc-decision-row[data-selected] > .oc-decision-end,

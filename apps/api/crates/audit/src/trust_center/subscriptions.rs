@@ -1,10 +1,10 @@
 //! Email ownership is proved by an expiring, single-use link. Visiting a link never writes.
 //! Neither the public API nor the operator response reveals any subscriber address.
 use super::*;
-use crate::validation::valid_mailbox;
+use crate::validation::{mailbox_spellings, valid_mailbox};
 
 /// A language the Trust Center's emails are written in.
-#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum SubscriptionLanguage {
     En,
@@ -75,13 +75,50 @@ pub async fn subscribe(
     if mailer.is_none() {
         return Err(AppError::service_unavailable(ErrorCode::AccessUnavailable));
     }
+    if is_blocked(&mut tx, &slug, &email).await? {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(StatusCode::ACCEPTED);
+    }
+    let asked: Vec<(String, i32)> = sqlx::query_as(
+        "SELECT email, confirmations_sent FROM trust_center_subscribers
+         WHERE workspace_id = $1 AND confirmed_at IS NULL",
+    )
+    .bind(&slug)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mailbox = mailbox_key(&email);
+    let sent: usize = asked
+        .iter()
+        .filter(|(asked, _)| mailbox_key(asked) == mailbox)
+        .map(|(_, sent)| usize::try_from(*sent).unwrap_or_default())
+        .sum();
+    if sent >= access_requests::MAX_UNCONFIRMED_MAILS {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(StatusCode::ACCEPTED);
+    }
+    // The address keeps the spelling it was first stored in, so nobody stands in the list twice.
+    let stored: Option<String> = sqlx::query_scalar(
+        "SELECT email FROM trust_center_subscribers
+         WHERE workspace_id = $1 AND lower(email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)
+         ORDER BY confirmed_at, id LIMIT 1",
+    )
+    .bind(&slug)
+    .bind(mailbox_spellings(&email))
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let email = stored.unwrap_or(email);
     // A repeat request cannot change an active subscription or continually invalidate links.
-    // Renewing a pending request discards its old confirmation and creates a fresh one.
+    // Renewing a pending request discards its old confirmation and creates a fresh one, a few times
+    // at most, so the form cannot fill a stranger's mailbox.
     let pending: Option<i64> = sqlx::query_scalar(
         "INSERT INTO trust_center_subscribers AS s (workspace_id, email, language)
          VALUES ($1, $2, $3)
          ON CONFLICT (workspace_id, lower(email)) DO UPDATE SET
-             language = EXCLUDED.language, requested_at = statement_timestamp()
+             language = EXCLUDED.language, requested_at = statement_timestamp(),
+             confirmations_sent = s.confirmations_sent + 1
          WHERE s.confirmed_at IS NULL AND s.requested_at < statement_timestamp() - interval '15 minutes'
          RETURNING id",
     )

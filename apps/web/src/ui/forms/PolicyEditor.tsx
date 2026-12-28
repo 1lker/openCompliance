@@ -9,6 +9,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node } from "@tiptap/pm/model";
 import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
+import { countPlaceholders } from "../../shared/placeholders";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { tokenRanges } from "./markdownSource";
 import { extensions, openMarkdown, writeMarkdown } from "./policyMarkdown";
@@ -108,6 +109,7 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
     </>
   );
   const { tokens, headings } = locations(editor.state.doc, placeholders);
+  const placeholderCount = countPlaceholders(tokens.map(({ from, to }) => editor.state.doc.textBetween(from, to)));
   const mention = editor.isFocused ? mentionAtCursor(editor) : undefined;
   return (
     <div className="pe-field" inert={isDisabled} onBlur={event => {
@@ -117,7 +119,7 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
       <div className="pe-label">
         <Text as="span" type="label" weight="semibold">{label}</Text>
         {tokens.length > 0 && (
-          <Button variant="ghost" size="sm" label={t("policies.placeholdersLeft", { count: tokens.length, value: formatInlineCount(tokens.length) })}
+          <Button variant="ghost" size="sm" label={t("policies.placeholdersLeft", { count: placeholderCount, value: formatInlineCount(placeholderCount) })}
             onClick={() => editor.chain().focus().setTextSelection(
               tokens.find(token => token.from >= editor.state.selection.to) ?? tokens[0]!,
             ).scrollIntoView().run()} />

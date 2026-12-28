@@ -18,7 +18,8 @@ use super::{
         self, CreateInput, DestinationKindParam, DestinationTestHooks, NotificationDestination,
         NotificationSeal, UpdateInput,
     },
-    store::{self, CHANNELS, Delivery, EMAIL, SLACK, STATUSES, TEAMS, WEBHOOK},
+    slack_direct,
+    store::{self, CHANNELS, Delivery, EMAIL, SLACK, SLACK_DIRECT, STATUSES, TEAMS, WEBHOOK},
     worker,
 };
 use crate::{
@@ -36,7 +37,7 @@ fn default_enabled() -> bool {
     true
 }
 
-fn require_non_demo(member: &Member) -> Result<(), AppError> {
+pub(super) fn require_non_demo(member: &Member) -> Result<(), AppError> {
     if member.workspace_id == DEMO_WORKSPACE {
         return Err(errors::not_found());
     }
@@ -220,8 +221,8 @@ pub struct Notifications {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NotificationDeliveryDetail {
-    access: Member,
-    delivery: Delivery,
+    pub(super) access: Member,
+    pub(super) delivery: Delivery,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -351,7 +352,7 @@ async fn page(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let mut last = store::last_attempts(tx, &member.workspace_id)
+    let mut last = store::last_attempts(tx, &member.workspace_id, &[EMAIL, WEBHOOK])
         .await
         .map_err(errors::database_unavailable)?;
     let destinations = destinations::list(tx, &member.workspace_id)
@@ -432,7 +433,7 @@ fn log_page(query: Result<Query<LogQuery>, QueryRejection>) -> Result<LogPage, A
     params(
         ("after" = Option<String>, Query, description = "Use nextAfter from the preceding page"),
         ("status" = Option<String>, Query, description = "Only deliveries in this state: pending, sent, failed or suppressed"),
-        ("channel" = Option<String>, Query, description = "Only deliveries on this channel: email, webhook, slack or teams")
+        ("channel" = Option<String>, Query, description = "Only deliveries on this channel: email, webhook, slack, teams or slack_direct")
     ),
     responses(
         (status = 200, description = "Workspace notification channels, destinations, reminder defaults and delivery log, newest first", body = Notifications),
@@ -603,6 +604,13 @@ pub async fn retry_delivery(
             let ch = match source.channel.as_str() {
                 EMAIL if config.smtp.is_some() => EMAIL,
                 WEBHOOK if config.webhook.is_some() => WEBHOOK,
+                SLACK_DIRECT
+                    if slack_direct::connected(&mut tx, &member.workspace_id)
+                        .await
+                        .map_err(errors::database_unavailable)? =>
+                {
+                    SLACK_DIRECT
+                }
                 _ => return Err(errors::conflict(ErrorCode::NotificationsNotConfigured)),
             };
             (ch, None)

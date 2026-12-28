@@ -747,7 +747,9 @@ pub async fn remove_erased(
                SELECT 1 FROM policy_directory_people person
                WHERE person.workspace_id = account.workspace_id AND person.active
                  AND (person.id = account.erased_person_id
-                      OR person.external_ref = account.provider || ':' || account.account_id))",
+                      OR person.external_ref = account.provider || ':' || account.account_id
+                      OR (account.state = 'active'
+                          AND lower(btrim(person.email)) = lower(btrim(account.email)))))",
         "DELETE FROM people_source_accounts account
          USING policy_directory_people person
          WHERE account.workspace_id = $1 AND account.provider = $2 AND account.state = 'deleted'

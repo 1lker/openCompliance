@@ -1,5 +1,6 @@
 import { ApproveButton } from "../assessments/ApproveButton";
-import { type Approval, useAssessments } from "../assessments/queries";
+import { type Approval, fullFormDpia, openDpiaDraft, useAssessments, type Version } from "../assessments/queries";
+import { AssessmentFacts } from "../assessments/AssessmentRecord";
 import { LinkedAssessments } from "../assessments/Assessments";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
@@ -12,7 +13,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -33,13 +33,16 @@ import {
   ContentStack,
   Facts,
   InlineFacts,
-  ItemLines,
   Page,
   PageFailure,
+  RecordText,
+  RecordTexts,
   Region,
-  Rows,
   TabPanel,
   TightStack,
+  Timeline,
+  TimelineEntry,
+  type TimelineEntryProps,
 } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -56,7 +59,7 @@ import {
   ChangeReviewIntervalDialog,
   MarkReviewedDialog,
 } from "./ActivityReviewDialog";
-import DpiaRecordDrawer from "./DpiaRecordDrawer";
+import { ActivityDpiaDrawer } from "./ActivityDpiaDrawer";
 import DpiaScreeningDrawer from "./DpiaScreeningDrawer";
 import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
 import ProcessingActivityLinkedPeek, { type LinkedRecordPeekTarget } from "./ProcessingActivityLinkedPeek";
@@ -94,6 +97,7 @@ import {
   isApprovedDpiaDecision,
   legalBasisKeys,
   editableDpia,
+  isDpiaOutdated,
   matchingCurrentDpia,
   processingActivityChangeLabel,
   processingActivityErrorKey,
@@ -200,23 +204,23 @@ function DetailsTab({
           </Facts>
 
           {hasProseDetails && (
-            <Facts placement="stack">
+            <RecordTexts>
               {activity.controllerDetails && (
-                <MetadataListItem label={t("processing.controllerDetails")}>
+                <RecordText label={t("processing.controllerDetails")}>
                   <WrittenText>{activity.controllerDetails}</WrittenText>
-                </MetadataListItem>
+                </RecordText>
               )}
               {activity.legalBasisNotes && (
-                <MetadataListItem label={t("processing.legalBasisNotes")}>
+                <RecordText label={t("processing.legalBasisNotes")}>
                   <WrittenText>{activity.legalBasisNotes}</WrittenText>
-                </MetadataListItem>
+                </RecordText>
               )}
               {activity.reviewNote && (
-                <MetadataListItem label={t("processing.latestReviewNote")}>
+                <RecordText label={t("processing.latestReviewNote")}>
                   <WrittenText>{activity.reviewNote}</WrittenText>
-                </MetadataListItem>
+                </RecordText>
               )}
-            </Facts>
+            </RecordTexts>
           )}
         </ContentStack>
       </Region>
@@ -352,8 +356,8 @@ function ScreeningDetails({ screening, outcome }: { screening: DpiaScreening; ou
         )}
       </Facts>
 
-      <Facts placement="stack">
-        <MetadataListItem label={t("processing.triggeredCriteria")}>
+      <RecordTexts>
+        <RecordText label={t("processing.triggeredCriteria")}>
           {triggered.length > 0 ? (
             <TightStack>
               {triggered.map((key) => (
@@ -363,13 +367,13 @@ function ScreeningDetails({ screening, outcome }: { screening: DpiaScreening; ou
           ) : (
             <Text color="secondary">{t("processing.noCriteria")}</Text>
           )}
-        </MetadataListItem>
+        </RecordText>
         {screening.reason && (
-          <MetadataListItem label={t("processing.reason")}>
+          <RecordText label={t("processing.reason")}>
             <WrittenText>{screening.reason}</WrittenText>
-          </MetadataListItem>
+          </RecordText>
         )}
-      </Facts>
+      </RecordTexts>
 
       <Collapsible defaultIsOpen={false} trigger={<Text as="span">{t("processing.showAnswers")}</Text>}>
         <ContentStack>
@@ -430,15 +434,15 @@ function DpiaRecordMetadata({
           />
         </MetadataListItem>
       </Facts>
-      <Facts placement="stack">
-        <MetadataListItem label={t("processing.description")}>
+      <RecordTexts>
+        <RecordText label={t("processing.description")}>
           <WrittenText>{record.description}</WrittenText>
-        </MetadataListItem>
-        <MetadataListItem label={t("processing.necessity")}>
+        </RecordText>
+        <RecordText label={t("processing.necessity")}>
           <WrittenText>{record.necessityAndProportionality}</WrittenText>
-        </MetadataListItem>
+        </RecordText>
         {record.risks.length > 0 && (
-          <MetadataListItem label={t("processing.linkedRisks")}>
+          <RecordText label={t("processing.linkedRisks")}>
             <TightStack>
               {record.risks.map((risk) => (
                 <OriginScope key={risk.id} origin={originLabel}>
@@ -458,20 +462,20 @@ function DpiaRecordMetadata({
                 </OriginScope>
               ))}
             </TightStack>
-          </MetadataListItem>
+          </RecordText>
         )}
-        <MetadataListItem label={t("processing.measures")}>
+        <RecordText label={t("processing.measures")}>
           <WrittenText>{record.measures}</WrittenText>
-        </MetadataListItem>
-        <MetadataListItem label={t("processing.residualRisk")}>
+        </RecordText>
+        <RecordText label={t("processing.residualRisk")}>
           <WrittenText>{record.residualRisk ?? t("processing.missing")}</WrittenText>
-        </MetadataListItem>
+        </RecordText>
         {record.dpoAdvice && (
-          <MetadataListItem label={t("processing.dpoAdvice")}>
+          <RecordText label={t("processing.dpoAdvice")}>
             <WrittenText>{record.dpoAdvice}</WrittenText>
-          </MetadataListItem>
+          </RecordText>
         )}
-      </Facts>
+      </RecordTexts>
     </ContentStack>
   );
 }
@@ -483,6 +487,8 @@ function DpiaTab({
   latestDpia,
   waitingScreening,
   waitingDpia,
+  dpiaDraft,
+  updatesDpia,
   useHeavyPeek,
   activeLinkedPeek,
   onOpenScreening,
@@ -495,6 +501,9 @@ function DpiaTab({
   latestDpia: DpiaRecord | null;
   waitingScreening: DpiaScreening | null;
   waitingDpia: DpiaRecord | null;
+  dpiaDraft: Version | undefined;
+  /** The DPIA form opens on an earlier version, also on one from before the latest screening. */
+  updatesDpia: boolean;
   useHeavyPeek: boolean;
   activeLinkedPeek: LinkedRecordPeekTarget | null;
   onOpenScreening: () => void;
@@ -524,11 +533,15 @@ function DpiaTab({
   const canRecordDpia =
     activity.status === "active"
     && (activity.dpiaStatus === "required" || activity.dpiaStatus === "completed" || currentScreening?.outcome === "required");
-  // While a version waits, its own region stands in for "DPIA required" and holds the update.
-  const showDpiaRegion = currentDpia !== null || supersededDpias.length > 0 || (!waitingDpia && (
+  // While a version waits or is a draft, its own region stands in for "DPIA required" and holds the update.
+  const isDpiaOpen = Boolean(waitingDpia || dpiaDraft);
+  const isWaitingOutdated = waitingDpia !== null && isDpiaOutdated(waitingDpia, currentScreening);
+  const showDpiaRegion = currentDpia !== null || supersededDpias.length > 0 || (!isDpiaOpen && (
     activity.dpiaStatus === "required"
     || activity.dpiaStatus === "completed"
     || currentScreening?.outcome === "required"));
+
+  const needsDpia = !currentDpia && !isDpiaOpen && (activity.dpiaStatus === "required" || currentScreening?.outcome === "required");
 
   const updateDpiaButton = (label: string) =>
     canRecordDpia ? <Button label={label} variant="secondary" onClick={onOpenDpia} /> : undefined;
@@ -553,22 +566,42 @@ function DpiaTab({
       )}
       {waitingDpia && (
         <Region
-          title={t("approval.dpiaWaits", { name: personName(waitingDpia.approver) })}
+          title={t(isWaitingOutdated ? "approval.dpiaSent" : "approval.dpiaWaits", { name: personName(waitingDpia.approver) })}
           meta={t("processing.versionNumber", { number: formatInlineCount(waitingDpia.version) })}
           actions={(
             <>
               {updateDpiaButton(t("processing.updateDpia"))}
-              {approveButton({ kind: "dpia", id: waitingDpia.id }, waitingDpia.approver, t(dpiaDecisionKeys[waitingDpia.decision]))}
+              {!isWaitingOutdated && approveButton({ kind: "dpia", id: waitingDpia.id }, waitingDpia.approver, t(dpiaDecisionKeys[waitingDpia.decision]))}
             </>
           )}
         >
-          <DpiaRecordMetadata
-            record={waitingDpia}
-            originLabel={activity.name}
-            useHeavyPeek={useHeavyPeek}
-            activeLinkedPeek={activeLinkedPeek}
-            onOpenLinked={onOpenLinked}
-          />
+          <ContentStack>
+            {isWaitingOutdated && (
+              <Banner
+                status="warning"
+                collapsible={false}
+                title={t(currentScreening?.outcome === "required" ? "approval.screeningChanged" : "approval.notRequired")}
+              />
+            )}
+            <DpiaRecordMetadata
+              record={waitingDpia}
+              originLabel={activity.name}
+              useHeavyPeek={useHeavyPeek}
+              activeLinkedPeek={activeLinkedPeek}
+              onOpenLinked={onOpenLinked}
+            />
+          </ContentStack>
+        </Region>
+      )}
+      {dpiaDraft && (
+        <Region
+          title={t("processing.dpiaDraft")}
+          meta={t("processing.versionNumber", { number: formatInlineCount(dpiaDraft.version) })}
+          actions={activity.status === "active"
+            ? <Button label={t("processing.continueDraft")} variant="secondary" onClick={onOpenDpia} />
+            : undefined}
+        >
+          <AssessmentFacts row={dpiaDraft} />
         </Region>
       )}
       <Region
@@ -613,7 +646,7 @@ function DpiaTab({
         <Region
           title={t("processing.assessment")}
           meta={currentDpia ? t("processing.versionNumber", { number: formatInlineCount(currentDpia.version) }) : undefined}
-          actions={waitingDpia ? undefined : updateDpiaButton(currentDpia ? t("processing.updateDpia") : t("processing.recordDpia"))}
+          actions={isDpiaOpen ? undefined : updateDpiaButton(currentDpia || updatesDpia ? t("processing.updateDpia") : t("processing.recordDpia"))}
         >
           <ContentStack>
             {currentDpia ? (
@@ -624,24 +657,27 @@ function DpiaTab({
                 activeLinkedPeek={activeLinkedPeek}
                 onOpenLinked={onOpenLinked}
               />
-            ) : !waitingDpia && (activity.dpiaStatus === "required" || currentScreening?.outcome === "required") ? (
+            ) : needsDpia && supersededDpias.length > 0 ? (
+              <Banner status="warning" collapsible={false} title={t("processing.dpiaBeforeScreening")} />
+            ) : needsDpia ? (
               <EmptyState
                 isCompact
                 headingLevel={3}
                 title={t("processing.noDpiaYet")}
-                description={t("processing.assessmentHint")}
               />
             ) : null}
 
             {supersededDpias.length > 0 && (
               <ContentStack>
                 {currentDpia && <Divider />}
-                <Text color="secondary">
-                  {t("processing.superseded", {
-                    count: supersededDpias.length,
-                    number: formatInlineCount(supersededDpias.length),
-                  })}
-                </Text>
+                {!needsDpia && (
+                  <Text color="secondary">
+                    {t("processing.superseded", {
+                      count: supersededDpias.length,
+                      number: formatInlineCount(supersededDpias.length),
+                    })}
+                  </Text>
+                )}
                 {supersededDpias.map((record) => (
                   <Collapsible
                     key={record.id}
@@ -680,6 +716,7 @@ interface ActivityTimelineEvent {
   stream: ActivityStreamKind;
   at: string;
   atMs: number;
+  sign: Pick<TimelineEntryProps, "icon" | "tone">;
   title: string;
   actor: PersonRecord;
   singleOperator?: boolean;
@@ -730,6 +767,7 @@ function ActivityTab({
         stream: "revisions",
         at: rev.revisedAt,
         atMs: Date.parse(rev.revisedAt),
+        sign: { icon: rev.revision === 1 ? "oc:add" : rev.change === "reviewed" ? "oc:inReview" : "oc:draft" },
         title: t("processing.revisionEvent", {
           number: formatInlineCount(rev.revision),
           change: processingActivityChangeLabel(rev.change),
@@ -746,6 +784,7 @@ function ActivityTab({
         stream: "screenings",
         at: screening.screenedAt,
         atMs: Date.parse(screening.screenedAt),
+        sign: { icon: screening.awaitingApproval ? "oc:sent" : "oc:applicability" },
         title: t(screening.awaitingApproval ? "approval.screeningSentEvent" : "processing.screeningEvent", { outcome: t(dpiaScreeningOutcomeKeys[screening.outcome]) }),
         actor: screening.screenedBy,
         singleOperator: screening.singleOperator,
@@ -760,6 +799,7 @@ function ActivityTab({
         stream: "dpias",
         at: record.recordedAt,
         atMs: Date.parse(record.recordedAt),
+        sign: { icon: "oc:risks" },
         title: t("processing.dpiaEvent", {
           number: formatInlineCount(record.version),
           decision: t(dpiaDecisionKeys[record.decision]),
@@ -883,7 +923,7 @@ function ActivityTab({
   }
 
   return (
-    <Region title={t("processing.eventLog")}>
+    <Region title={t("processing.eventLog")} isTitleHidden>
       <ContentStack>
         {failed && (
           <PageFailure
@@ -903,34 +943,24 @@ function ActivityTab({
             isCompact
             headingLevel={3}
             title={page === 1 ? t("processing.noEvents") : t("processing.noOlderEvents")}
-            description={
-              page === 1
-                ? t("processing.eventsHint")
-                : t("processing.newerEvents")
-            }
           />
         ) : (
-          <Rows kind="log" aria-label={t("processing.events")}>
+          <Timeline aria-label={t("processing.events")}>
             {pageEvents.map((event) => (
-              <ListItem
+              <TimelineEntry
                 key={event.id}
-                label={<Text weight="semibold">{event.title}</Text>}
-                description={(
-                  <ItemLines>
-                    <Person
-                      person={event.actor}
-                      inline
-                      secondary={[
-                        event.singleOperator ? t("processing.noIndependentApprover") : null,
-                        <DateText value={event.at} withTime />,
-                      ]}
-                    />
-                    {event.detail && <WrittenText>{event.detail}</WrittenText>}
-                  </ItemLines>
-                )}
-              />
+                {...event.sign}
+                title={event.title}
+                at={<DateText value={event.at} withTime />}
+                by={[
+                  <Person key="by" person={event.actor} inline />,
+                  event.singleOperator && t("processing.noIndependentApprover"),
+                ]}
+              >
+                {event.detail && <WrittenText as="p">{event.detail}</WrittenText>}
+              </TimelineEntry>
             ))}
-          </Rows>
+          </Timeline>
         )}
 
         {showPagination && (
@@ -1100,7 +1130,10 @@ export default function ProcessingActivityRecordPage({
     activity.dpiaStatus,
     matchingCurrentDpia(detail.latestScreening, detail.latestDpia),
   );
-  const dpiaToEdit = editableDpia(detail);
+  // A DPIA the activity no longer needs is read, not edited.
+  const dpiaToEdit = detail.waitingDpia && detail.latestScreening?.outcome === "not_required" ? null : editableDpia(detail);
+  const dpiaDraft = openDpiaDraft(activity.id, linked.data?.records);
+  const updatesDpia = dpiaToEdit !== null || fullFormDpia(activity.id, linked.data?.records) !== undefined;
   const activeLinkedPeek = overlay === null ? linkedPeek : null;
 
   const menuItems: MoreMenuProps["items"] =
@@ -1109,9 +1142,9 @@ export default function ProcessingActivityRecordPage({
           { label: t("processing.markReviewed"), onClick: () => openOverlay("review") },
           { label: t("processing.changeInterval"), onClick: () => openOverlay("interval") },
           { label: t("processing.screen"), onClick: () => openOverlay("screen") },
-          ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || dpiaToEdit !== null
+          ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || dpiaToEdit !== null || dpiaDraft
             ? [{
-                label: dpiaToEdit !== null || displayDpiaStatus === "completed" ? t("processing.updateDpia") : t("processing.recordDpia"),
+                label: dpiaDraft ? t("processing.continueDpiaDraft") : updatesDpia || displayDpiaStatus === "completed" ? t("processing.updateDpia") : t("processing.recordDpia"),
                 onClick: () => openOverlay("dpia"),
               }]
             : []),
@@ -1165,7 +1198,7 @@ export default function ProcessingActivityRecordPage({
       </OverlayPresence>
 
       <OverlayPresence value={overlay === "dpia"}>
-        <DpiaRecordDrawer
+        <ActivityDpiaDrawer
           access={access}
           activity={activity}
           latestDpia={dpiaToEdit}
@@ -1339,6 +1372,8 @@ export default function ProcessingActivityRecordPage({
             latestDpia={detail.latestDpia}
             waitingScreening={detail.waitingScreening}
             waitingDpia={detail.waitingDpia}
+            dpiaDraft={dpiaDraft}
+            updatesDpia={updatesDpia}
             useHeavyPeek={useHeavyPeek}
             activeLinkedPeek={activeLinkedPeek}
             onOpenScreening={() => openOverlay("screen")}

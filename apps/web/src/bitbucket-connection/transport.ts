@@ -257,6 +257,7 @@ function isRetrospectiveApproval(value: unknown): value is BitbucketRetrospectiv
     && isNullableString(value.approverBitbucketUuid)
     && isTimestamp(value.approvedAt)
     && typeof value.reason === "string"
+    && (value.recordedByName === undefined || isNullableString(value.recordedByName))
   );
 }
 

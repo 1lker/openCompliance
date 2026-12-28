@@ -16,7 +16,6 @@
   "answered": "Réponse déjà fournie",
   "source": "Source",
   "references": "Références du site web",
-  "domainHelp": "Nous recherchons également des informations de sécurité sur le site pour suggérer des réponses au questionnaire.",
   "kinds": {
     "security": "Aperçu de la sécurité",
     "dpa": "Accord de traitement des données",
@@ -29,8 +28,6 @@
     "pci_dss": "PCI DSS"
   },
   "breaches": "Avis publics de violation de données",
-  "breachesNone": "Aucune violation répertoriée pour ce domaine.",
-  "breachesUnread": "Le catalogue des violations de données n’a pas été consulté.",
   "breachesUnreadable_one": "{{number}} violation répertoriée n’a pas pu être lue.",
   "breachesUnreadable_other": "{{number}} violations répertoriées n’ont pas pu être lues.",
   "breachesUnreadable_many": "{{number}} violations répertoriées n’ont pas pu être lues.",

@@ -42,6 +42,232 @@ async fn window(
     .unwrap();
 }
 
+/// An Okta run over `org` that finished at `at`; `complete` says whether it read every administrator.
+async fn okta_run(pool: &PgPool, workspace: &str, org: &str, at: &str, complete: bool) {
+    let administrators = json!([
+        {"userId":"00uada","roles":[
+            {"roleType":"SUPER_ADMIN","label":"Super Administrator","groupId":null},
+            {"roleType":"CUSTOM","label":"Help desk","groupId":"00gdesk","inactive":true}]},
+        {"userId":"00ugone","roles":[{"roleType":"ORG_ADMIN","label":null,"groupId":null}]}
+    ]);
+    let receipt = json!({"inputs":{
+        "administrators": if complete { administrators } else { Value::Null },
+        "accounts": [{"userId":"00uada","login":"ada@northwind.example","status":"SUSPENDED",
+            "factors":[],"authenticatorEnrollments":null,"groupIds":["00gdesk"]}]}});
+    sqlx::query(
+        "INSERT INTO okta_runs (workspace_id, org, trigger, started_at, finished_at, outcome,
+             complete, check_id, receipt, administrators_read_at)
+         VALUES ($1, $2, 'scheduled', $3::text::timestamptz, $3::text::timestamptz,
+             'insufficient_evidence', false, 'okta-check', $4,
+             CASE WHEN $5 THEN $3::text::timestamptz END)",
+    )
+    .bind(workspace)
+    .bind(org)
+    .bind(at)
+    .bind(sqlx::types::Json(receipt))
+    .bind(complete)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The administrators of Okta and Entra ID become a population only from a run that read all of
+/// them since the period started, and the audit team sees none before it is released.
+async fn administrators_are_listed_only_from_a_full_read(
+    app: &Router,
+    pool: &PgPool,
+    workspace: &str,
+    populations: &str,
+    operator: &str,
+    reviewer: &str,
+) {
+    let mut generate = json!({"workspaceId":workspace,"memberId":"operator",
+        "kind":"administrator_accounts","directory":"okta"});
+    // No run at all, and a kind that has no directory.
+    assert_eq!(
+        call(app, populations, operator, Some(generate.clone()))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let mut other_kind = generate.clone();
+    other_kind["kind"] = json!("people_joined");
+    assert_eq!(
+        call(app, populations, operator, Some(other_kind)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // A full read before the period, one of another org, and one in the period that stopped
+    // early: none of them is a list to sample from.
+    let org = "northwind.okta.example";
+    okta_run(pool, workspace, org, "2025-12-31T23:00:00Z", true).await;
+    okta_run(
+        pool,
+        workspace,
+        "old.okta.example",
+        "2026-01-01T12:00:00Z",
+        true,
+    )
+    .await;
+    okta_run(pool, workspace, org, "2026-01-02T08:00:00Z", false).await;
+    let source = |listed: &Value| {
+        listed["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|source| source["directory"] == "okta")
+            .cloned()
+            .unwrap()
+    };
+    let (_, listed) = call(app, populations, operator, None).await;
+    assert_eq!(source(&listed).get("readAt"), None, "{listed}");
+    // The last run missed a part, so another run alone is no help.
+    assert_eq!(source(&listed).get("needsRun"), None, "{listed}");
+    assert_eq!(
+        call(app, populations, operator, Some(generate.clone())).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"administrators_not_read_in_full"})
+        )
+    );
+
+    // The last full read in the period counts, not a later one outside it.
+    okta_run(pool, workspace, org, "2026-01-02T09:00:00Z", true).await;
+    okta_run(pool, workspace, org, "2026-01-02T10:00:00Z", true).await;
+    okta_run(pool, workspace, org, "2026-01-09T10:00:00Z", true).await;
+    let (_, listed) = call(app, populations, operator, None).await;
+    assert_eq!(source(&listed)["readAt"], "2026-01-02T10:00:00Z");
+    let (status, created) = call(app, populations, operator, Some(generate.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let population = &created["population"];
+    assert_eq!(population["rowCount"], 2);
+    assert_eq!(population["periodUntil"], "2026-01-02T10:00:00Z");
+    assert_eq!(population["completeness"], "incomplete");
+    let rule = population["rule"].as_str().unwrap();
+    assert!(
+        rule.contains(org) && rule.contains("2026-01-02T10:00:00Z"),
+        "{rule}"
+    );
+    let path = format!("{populations}/{}", population["id"].as_str().unwrap());
+    let (_, detail) = call(app, &path, operator, None).await;
+    assert_eq!(detail["rows"][0]["label"], "ada@northwind.example");
+    assert_eq!(
+        detail["rows"][0]["facts"],
+        json!({"userId":"00uada","login":"ada@northwind.example","status":"SUSPENDED","roles":[
+            {"role":"Super Administrator","type":"SUPER_ADMIN","throughGroup":null,"inactive":false},
+            {"role":"Help desk","type":"CUSTOM","throughGroup":"00gdesk","inactive":true}]})
+    );
+    assert_eq!(detail["rows"][1]["label"], "00ugone");
+
+    // Not released, so the audit team neither lists nor opens it, and it never generates one.
+    let (_, seen) = call(app, populations, reviewer, None).await;
+    assert_eq!(seen["sources"], json!([]));
+    assert!(!seen.to_string().contains("Okta"), "{seen}");
+    assert_eq!(
+        call(app, &path, reviewer, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    generate["memberId"] = json!("reviewer");
+    assert_eq!(
+        call(app, populations, reviewer, Some(generate.clone()))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Entra ID: the first full read after the period, with members, guests and applications, and
+    // roster entries that hold no role left out.
+    let role = |held: &str, on_demand: bool| json!([{"role":"Global Administrator","held":held,"scope":"tenant","onDemand":on_demand}]);
+    let holder = |id: &str, name: &str, kind: &str, roles: Value| {
+        json!({"objectId":id,"displayName":name,"userPrincipalName":null,"enabled":null,
+            "kind":kind,"roles":roles,"exclusion":null})
+    };
+    let id = |last: u32| format!("00000000-0000-4000-8000-{last:012}");
+    let evidence = json!({"capability":{"satisfied":0,"total":0},
+        "enforcement":{"satisfied":0,"total":0},"securityDefaults":null,
+        "eligibleAssignments":"read","eligibleGroupMembers":"read","registrationDetails":"read",
+        "conditionalAccess":"read","differences":[],
+        "accounts":[{"objectId":id(1),"displayName":"Lena Vogel",
+            "userPrincipalName":"lena@northwind.example","enabled":false,
+            "roles":role("group", true),"capability":"not_read","registered":null,"methods":[],
+            "enforcement":"not_determined","enforcedBy":null,"policies":[],
+            "outcome":"insufficient_evidence","excluded":null,
+            "accountObservedAt":"2026-01-05T00:00:00Z","rolesObservedAt":"2026-01-05T00:00:00Z",
+            "registrationObservedAt":"2026-01-05T00:00:00Z",
+            "enforcementObservedAt":"2026-01-05T00:00:00Z"}],
+        "otherHolders":[holder(&id(2), "Sam Okafor", "guest", role("active", false)),
+            holder(&id(3), "Northwind deploy", "service_principal", role("active", false)),
+            holder(&id(4), "No role", "excluded", json!([]))]});
+    // A run from before the update does not say whether it read everyone: another run is enough.
+    sqlx::query(
+        "INSERT INTO entra_runs (workspace_id, tenant_id, started_at, finished_at, complete,
+             lease_expires_at, administrators_recorded)
+         VALUES ($1, $2, '2026-01-04', '2026-01-04', true, '2026-01-04', false)",
+    )
+    .bind(workspace)
+    .bind(id(9))
+    .execute(pool)
+    .await
+    .unwrap();
+    let (_, listed) = call(app, populations, operator, None).await;
+    assert!(
+        listed["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|source| source["directory"] == "entra" && source["needsRun"] == true),
+        "{listed}"
+    );
+    sqlx::query(
+        "INSERT INTO entra_runs (workspace_id, tenant_id, started_at, finished_at, complete,
+             evidence, check_id, lease_expires_at, administrators_read_at)
+         VALUES ($1, $2, '2026-01-05', '2026-01-05', false, $3, 'entra-check', '2026-01-05',
+             '2026-01-05T00:00:00Z')",
+    )
+    .bind(workspace)
+    .bind(id(9))
+    .bind(sqlx::types::Json(evidence))
+    .execute(pool)
+    .await
+    .unwrap();
+    generate["memberId"] = json!("operator");
+    generate["directory"] = json!("entra");
+    let (status, created) = call(app, populations, operator, Some(generate.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["population"]["rowCount"], 3);
+    let path = format!(
+        "{populations}/{}",
+        created["population"]["id"].as_str().unwrap()
+    );
+    let (_, detail) = call(app, &path, operator, None).await;
+    let facts = |row: usize| &detail["rows"][row]["facts"];
+    assert_eq!(detail["rows"][0]["label"], "lena@northwind.example");
+    assert_eq!(facts(0)["enabled"], false);
+    assert_eq!(facts(0)["roles"], role("group", true));
+    assert_eq!(facts(1)["accountType"], "guest");
+    assert_eq!(facts(2)["accountType"], "application");
+    let no_licence = "no licence for Privileged Identity Management";
+    let rule = |population: &Value| {
+        population["population"]["rule"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert!(!rule(&created).contains(no_licence));
+    // A tenant without the licence has no eligible holders, and the rule says so.
+    sqlx::query(
+        "UPDATE entra_runs SET evidence = evidence || '{\"eligibleAssignments\":\"refused\"}'
+         WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    let (status, created) = call(app, populations, operator, Some(generate)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert!(rule(&created).contains(no_licence));
+}
+
 /// The ordinals `sha256-rank-v1` takes, computed here independently of the server.
 fn ranked(seed: &str, digest: &str, rows: i32) -> Vec<i32> {
     let mut ranks: Vec<(String, i32)> = (1..=rows)
@@ -406,6 +632,16 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
         .0,
         StatusCode::FORBIDDEN
     );
+
+    administrators_are_listed_only_from_a_full_read(
+        &app,
+        &pool,
+        &workspace,
+        &populations,
+        &operator,
+        &reviewer,
+    )
+    .await;
 
     // The handoff package carries the released population with its draws, never the unreleased
     // versions, and its digest is the SHA-256 of the canonical rows it ships.

@@ -314,11 +314,27 @@ impl Config {
                 org_audit,
                 ..
             } => Ok(Credentials {
-                token: read_key_file(token_file).await.ok(),
+                token: saved_settings::credential_or(
+                    &mut *connection,
+                    Provider::Render,
+                    TOKEN_FILE_ENV,
+                    token_file,
+                    ApiKey::parse,
+                    async { read_key_file(token_file).await.ok() },
+                )
+                .await?,
                 org_audit: match org_audit {
                     Some((org_id, path)) => Some(OrgAudit {
                         org_id: org_id.clone(),
-                        token: read_key_file(path).await.ok(),
+                        token: saved_settings::credential_or(
+                            &mut *connection,
+                            Provider::Render,
+                            ORG_AUDIT_TOKEN_FILE_ENV,
+                            path,
+                            ApiKey::parse,
+                            async { read_key_file(path).await.ok() },
+                        )
+                        .await?,
                     }),
                     None => None,
                 },
@@ -960,14 +976,10 @@ async fn observe_with_tokens_latest(
     inputs.services = services.items;
     inputs.services_error = services.error;
 
-    let active_web_or_static: Vec<(String, bool)> = inputs
+    let web_or_static: Vec<(String, bool)> = inputs
         .services
         .iter()
-        .filter(|svc| {
-            svc.is_active()
-                && (svc.service_type.eq_ignore_ascii_case("web_service")
-                    || svc.service_type.eq_ignore_ascii_case("static_site"))
-        })
+        .filter(|svc| svc.is_active() && svc.has_custom_domains())
         .map(|svc| {
             (
                 svc.id.clone(),
@@ -975,7 +987,7 @@ async fn observe_with_tokens_latest(
             )
         })
         .collect();
-    for (service_id, is_static) in active_web_or_static {
+    for (service_id, is_static) in web_or_static {
         let domains = render.custom_domains(token, &service_id, deadline).await;
         inputs.service_custom_domains.insert(
             service_id.clone(),
@@ -1080,6 +1092,28 @@ async fn observe_with_tokens_latest(
     let env_groups = render.env_groups(token, &owner_id, deadline).await;
     inputs.env_groups = env_groups.items;
     inputs.env_groups_error = env_groups.error;
+
+    // The domains of a suspended service are read only to tell which ones a pass passed over, so a
+    // read that fails is no gap in the run. They come last, so that they never use up the rate limit
+    // the reads a test needs depend on.
+    let suspended: Vec<String> = inputs
+        .services
+        .iter()
+        .filter(|svc| !svc.is_active() && svc.has_custom_domains())
+        .map(|svc| svc.id.clone())
+        .collect();
+    for service_id in suspended {
+        let domains = render.custom_domains(token, &service_id, deadline).await;
+        if domains.error.is_none() {
+            inputs.service_custom_domains.insert(
+                service_id,
+                CustomDomainsRead {
+                    domains: domains.items,
+                    error: None,
+                },
+            );
+        }
+    }
 
     let primary_errors = [
         inputs.owner_error,

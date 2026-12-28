@@ -2,6 +2,7 @@ import type { components } from "../../generated/schema";
 
 export type PublicTrustCenter = components["schemas"]["PublicTrustCenter"];
 export type PublicTrustCenterDocument = components["schemas"]["PublicTrustCenterDocument"];
+export type PublicTrustCenterPolicy = components["schemas"]["PublicTrustCenterPolicy"];
 export type PublicSubprocessor = components["schemas"]["PublicSubprocessor"];
 export type PublicFramework = components["schemas"]["PublicFramework"];
 export type PublicCertificate = components["schemas"]["PublicCertificate"];

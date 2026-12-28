@@ -79,7 +79,7 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(OWN_CONTROLS),
                 control_register::manual_evidence::record,
             )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/controls/{id}/evidence-periods",
@@ -342,6 +342,10 @@ pub(super) fn routes() -> ApiRoutes {
                 control_register::evidence_items::link_check,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/controls/export",
+            route_guard::get(Members(OWN_CONTROLS), control_register::export::export),
         )
         .route(
             "/controls",

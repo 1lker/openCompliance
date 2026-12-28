@@ -1505,6 +1505,11 @@ pub(crate) fn results(
                 &source,
                 finished_at,
             );
+            let result = if rule.id == server_log_alerts::RULE.id {
+                result.passing_over(server_log_alerts::stopped_vms(snapshot))
+            } else {
+                result
+            };
             let Some(failures) = eval.failures.filter(|ids| !ids.is_empty()) else {
                 return result;
             };

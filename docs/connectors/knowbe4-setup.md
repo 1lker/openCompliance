@@ -1,6 +1,6 @@
 # KnowBe4 setup
 
-The KnowBe4 connector reads one KnowBe4 KSAT console over HTTPS using the read-only **KnowBe4 Reporting API**, joins non-archived training enrolments against the workspace's latest recorded HR people roster, and runs the **Every active person completed security awareness training within the required window** check (`knowbe4-training-completion@1`). All 24 endpoints on the KnowBe4 Reporting API are `GET`-only; Open Compliance never writes to KnowBe4. The connector is unavailable in public demo mode.
+The KnowBe4 connector reads one KnowBe4 KSAT console over HTTPS using the read-only **KnowBe4 Reporting API**, joins non-archived training enrolments against the workspace's latest recorded HR people roster, and runs the **Every active person completed security awareness training in the window** check (`knowbe4-training-completion@1`). All 24 endpoints on the KnowBe4 Reporting API are `GET`-only; Open Compliance never writes to KnowBe4. The connector is unavailable in public demo mode.
 
 ## Connect KnowBe4 step by step
 
@@ -25,7 +25,7 @@ The training check also needs a source of people, chosen under **People**, **Sou
    | `GET /v1/training/campaigns?exclude_percentages=true&cursor=0&per_page=500` | Training campaigns (`campaign_id`, `name`, `status`) so `Cancelled` campaigns are ignored. |
    | `GET /v1/training/enrollments?exclude_archived_users=true&include_campaign_id=true&include_store_purchase_id=true&include_employee_number=true&cursor=0&per_page=500` | Training enrolment records (`enrollment_id`, `user`, `campaign_id`, `campaign_name`, `module_name`, `status`, `enrollment_date`, `completion_date`) for non-archived users. |
 
-The Reporting API Bearer token stays in memory for each run only. It is never stored in PostgreSQL, logged, returned in HTTP responses, or written to receipts or checks, and redirects are disabled (`reqwest::redirect::Policy::none()`) so the `Authorization` header can never be forwarded elsewhere.
+The Reporting API Bearer token stays in memory for each run only. It is never stored in PostgreSQL, logged, returned in HTTP responses, or written to receipts or checks, and redirects are disabled (`reqwest::redirect::Policy::none()`) so the `Authorization` header can never be forwarded elsewhere. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 ## Connect the server
 
@@ -37,11 +37,11 @@ Store only the Reporting API Bearer token in a file on the server readable by th
 | `OPEN_COMPLIANCE_KNOWBE4_BASE_URL` | One of the five official KnowBe4 HTTPS regional Reporting API origins with no path, query, fragment, port, or userinfo: `https://us.api.knowbe4.com` (US), `https://eu.api.knowbe4.com` (EU), `https://ca.api.knowbe4.com` (CA), `https://uk.api.knowbe4.com` (UK), or `https://de.api.knowbe4.com` (DE). |
 | `OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE` | The container path of the file holding the KnowBe4 Reporting API Bearer token. With Docker Compose and `deploy/compose/knowbe4.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/knowbe4_api_key`. |
 
-An operator starts a manual run with `POST /api/connectors/knowbe4/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/knowbe4/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `knowbe4` in the connector inventory (`POST /api/connectors/inventory/knowbe4/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/knowbe4/reconnect` allows runs again.
+An operator starts a manual run with `POST /api/connectors/knowbe4/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/knowbe4/schedule`. Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator enables it. Disconnecting `knowbe4` in the connector inventory (`POST /api/connectors/inventory/knowbe4/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/knowbe4/reconnect` allows runs again.
 
 ## HR roster prerequisite and test settings
 
-This connector reads no HR system directly. Each run reads the latest people roster recorded for the same workspace by an HR connector (such as Rippling; see [Rippling setup](rippling-setup.md#rippling-setup)). Without a recorded roster, when the latest roster is incomplete, or when no active people exist on the roster, the run records `insufficient_evidence` naming why.
+This connector reads no HR system directly. Each run reads the latest people roster recorded for the same workspace by a connected HR system (BambooHR, Deel, Personio or Rippling) or by the people directory chosen under **People** > **Source**. Without a recorded roster, when the latest roster is incomplete, or when no active people exist on the roster, the run records `insufficient_evidence` naming why.
 
 Active HR people are matched case-insensitively by work email against active KnowBe4 users (`email` and `aliases`), falling back to non-cancelled enrolment emails when a user is absent from `/v1/users`. `Cancelled` campaigns are ignored. Any `Past Due` non-cancelled enrolment fails the person regardless of other completions; unrecognized enrolment statuses, expired completions alongside undated completions, missing work emails, collisions across multiple active people/users, or anonymized KnowBe4 consoles stay undecided (`insufficient_evidence`) rather than passing. Onboarding grace applies only to newly hired people with zero completions yet and never excuses `Past Due` or expired completions. Unmatched active HR people and unmatched active KnowBe4 users (with their HR status when known) are reported separately on the KnowBe4 screen.
 

@@ -35,15 +35,22 @@ export function useMissingInput<Field extends string>(missing: MissingInput<Fiel
 /**
  * The message under a picker or a group of fields that takes no `status` of its own. For a long list of choices, place
  * it above the list, after the line that counts what is selected.
+ *
+ * Every press of the form's main button focuses the note itself: the form cannot tell which control of a picker or a
+ * section would help, and the nearest one may be an optional field.
  */
 export function MissingNote({ status }: { status: MissingStatus | undefined }) {
   const note = useRef<HTMLDivElement>(null);
   const message = status?.message;
   useEffect(() => {
     if (!message) return;
-    // After the overlay moved focus to the picker, whose top may be a long list away from this line.
+    // After the overlay moved focus here, which scrolls only as far as the edge.
     const frame = requestAnimationFrame(() => note.current?.scrollIntoView({ block: "center" }));
     return () => cancelAnimationFrame(frame);
   }, [message]);
-  return message ? <FieldStatus ref={note} type="error" variant="detached" message={message} /> : null;
+  return message ? (
+    <div ref={note} tabIndex={-1} data-oc-missing-note="true">
+      <FieldStatus type="error" variant="detached" message={message} />
+    </div>
+  ) : null;
 }

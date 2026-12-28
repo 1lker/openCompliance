@@ -12,19 +12,15 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { ApiError as ApiRequestError, isAuthError } from "../shared/apiError";
-import { saveBlob } from "../shared/download";
-import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { useRegisterCsv } from "../register-export/useRegisterCsv";
 import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { SCOPE_CHANGE } from "../controls/ownerBatch";
 import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
-import { ControlScopeError } from "../controls/transport";
 import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
 import { connectorsViewTabs } from "../connectors/ConnectorsShell";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { RegisterImportDrawer } from "../register-import/RegisterImportDrawer";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
-import { useActionToast } from "../ui/feedback";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -75,13 +71,12 @@ import {
   ASSET_TYPES,
   MANUAL_SOURCE,
   attentionLabels,
-  kindLabels,
   kindPluralLabels,
-  exportAssets,
+  assetKindText,
+  assetListParams,
   isCloudSystem,
   providerLabel,
   reassignAssetOwners,
-  sourceLabel,
   typeLabels,
   stateLabels,
   type Asset,
@@ -137,12 +132,6 @@ const attentionCount: Record<AssetAttention, keyof AssetCounts> = {
   review_due: "reviewDue",
 };
 
-/** What an asset is and where it comes from, in two words: `GitHub repository`, or `System` for one recorded by hand. */
-export function assetKindText(asset: Pick<Asset, "kind" | "provider">): string {
-  const source = sourceLabel(asset);
-  return source ? translate(`source_${asset.kind}`, { source }) : kindLabels[asset.kind];
-}
-
 export function AssetStateText({ state }: { state: AssetState }) {
   return <RegisterLifecycle kind="asset" state={state} />;
 }
@@ -181,9 +170,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const assets = page?.assets ?? [];
   const filtered = hasAssetFilters(route);
 
-  const toast = useActionToast();
   const isAutoHeight = useIsAutoHeightViewport();
-  const [exporting, setExporting] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
   const batch = useOwnerBatchSelection<Asset>({
     access,
@@ -206,22 +193,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     },
   });
 
-  function downloadCsv() {
-    if (exporting || !page) return;
-    const count = page.matching;
-    setExporting(true);
-    void exportAssets(access, route, withRequestTimeout(new AbortController().signal, EXPORT_TIMEOUT_MS)).then(
-      ({ blob, filename }) => {
-        saveBlob(blob, filename);
-        toast.done(t("assetsDownloaded", { count, number: formatCount(count) }));
-      },
-      (failure: unknown) => {
-        if (isAuthError(failure)) onAccessChange(failure);
-        else if (failure instanceof ControlScopeError) onAccessChange();
-        else toast.failed(t(failure instanceof ApiRequestError && failure.code === "export_too_large" ? "tooManyAssetsToDownload" : "assetsNotDownloaded"));
-      },
-    ).finally(() => setExporting(false));
-  }
+  const csv = useRegisterCsv("assets", page && page.matching > 0 ? assetListParams(route) : null, onAccessChange, page?.matching);
 
   const navigate = (next: AssetsRoute, replace = true) =>
     onNavigateSearch(buildAssetsSearch(next), replace ? { replace: true, settled: true } : { settled: true });
@@ -486,7 +458,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           <PageHeaderMenu label={t("register-import:more.assets")}
             items={[
               { label: t("register-import:open"), onClick: () => setImportOpen(true) },
-              ...(page && page.matching > 0 ? [{ label: t("downloadCSV"), isDisabled: exporting, onClick: downloadCsv }] : []),
+              ...csv,
             ]} />
         )}
         notice={notice && batch.notice ? <ContentStack>{notice}{batch.notice}</ContentStack> : notice ?? batch.notice}
@@ -546,18 +518,17 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               actions={<ActionLink href={assetsHref({ ...route, openRecord: false, ...FIRST_PAGE })} label={t("goToTheFirstPage")} />}
             />
           ) : page && filtered ? (
-            <EmptyState
+            <OcEmptyState variant="no-results"
               headingLevel={2}
-              title={t("noAssetsMatch")}
-              description={t("changeOrClearTheSearchOrFilters")}
-              actions={(
+              action={(
                 <Button
                   label={t("clearFilters")}
                   variant="secondary"
                   onClick={() => updateFilters({ q: "", source: null, kind: null, type: null, ...ANY_PLACE, state: null, attention: null })}
                 />
-              )}
-            />
+              )}>
+              {t("noAssetsMatch")}
+            </OcEmptyState>
           ) : page && (
             <OcEmptyState variant="first-use" headingLevel={2}
               hint={inventory("awsInventory.empty")}>

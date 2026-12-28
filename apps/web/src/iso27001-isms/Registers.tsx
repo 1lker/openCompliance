@@ -1,7 +1,6 @@
 import { overflowLabels, formatCount } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -20,7 +19,7 @@ import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { useActionToast } from "../ui/feedback";
 import { WrittenText } from "../ui/WrittenText";
 import { DueText } from "../ui/status/DueText";
-import { Actions, EmptyState, Facts, InlineFacts, InlineRow, FilterBar, FilterSelector, ItemLines, PageFailure, Region, RegisterTable, TableRowButton, TightStack } from "../ui/layout";
+import { Actions, EmptyState, Facts, InlineFacts, InlineRow, FilterBar, FilterSelector, FullRevision, ItemLines, PageFailure, Region, RegisterTable, TableRowButton, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -111,9 +110,7 @@ function Snapshot({ record, previous, current, opensControls }: { record: Revisi
         </TightStack>
       )}
       {!current ? (
-        <Collapsible defaultIsOpen={false} trigger={<Text as="span">{t("showFullRevision")}</Text>}>
-          {fields}
-        </Collapsible>
+        <FullRevision label={t("showFullRevision")}>{fields}</FullRevision>
       ) : fields}
     </PeekBlock>
   );

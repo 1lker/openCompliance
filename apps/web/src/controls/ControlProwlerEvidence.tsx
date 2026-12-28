@@ -502,11 +502,6 @@ export default function ControlProwlerEvidence({
                       ? t("noProwlerScanFindingsHaveBeenRecordedFor")
                       : t("noCurrentProwlerScanFindingsAreRecordedFor")
                   }
-                  description={
-                    canImportScans
-                      ? t("importAProwlerAWSScanToRecordFindings")
-                      : t("findingsAppearHereAfterAnAdministratorOrProgram")
-                  }
                 />
               )}
 
@@ -698,13 +693,13 @@ export default function ControlProwlerEvidence({
               }
               description={
                 vm.attachAvailability?.kind === "allowed"
-                  ? t("attachAProwlerJSONOCSFReportFileTo")
+                  ? undefined
                   : vm.attachAvailability?.kind === "revision_conflict"
                     ? t("reloadTheCurrentControlRevisionBeforeAttachingA")
                     : vm.attachAvailability?.kind === "read_only_history"
                       && vm.attachAvailability.reason === "older_revision"
                       ? t("switchToTheCurrentControlRevisionToAttach")
-                      : t("anOperatorCanAttachAProwlerJSONOCSF")
+                      : undefined
               }
             />
           ) : null}

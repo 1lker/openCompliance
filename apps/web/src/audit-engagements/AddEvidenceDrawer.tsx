@@ -794,14 +794,12 @@ export default function AddEvidenceDrawer({
             isCompact
             headingLevel={3}
             title={auditT("thisEngagementIsClosed")}
-            description={auditT("closeThisDrawerToReturnToTheUpdatedEngagement")}
           />
         ) : error ? (
           <EmptyState
             isCompact
             headingLevel={3}
             title={auditT("noMoreRecordsCanBeAdded")}
-            description={auditT("closeThisDrawerToReturnToTheUpdatedEngagement")}
           />
         ) : (
           <EmptyState
@@ -940,11 +938,6 @@ export default function AddEvidenceDrawer({
                 <Heading level={3} accessibilityLevel={2} id="add-evidence-iso27001-heading">{auditT("iso27001StatementOfApplicabilityAndRiskSnapshots")}</Heading>
                 {browseIso27001Button}
               </InlineRow>
-              <Text as="p" color="secondary">
-                {canAddNewRecords
-                  ? auditT("shareAnApproved93ControlISOIEC270012022")
-                  : auditT("replaceTheSelected93ControlISOIEC270012022")}
-              </Text>
               {showIso27001Selectors && (
                 <Iso27001EvidenceSelectors
                   id="add-evidence-iso27001-selectors"

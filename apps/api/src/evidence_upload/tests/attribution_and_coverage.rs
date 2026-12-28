@@ -757,6 +757,44 @@ async fn idempotency_per_token_header_validation_orphan_cleanup_dates_and_return
         after["request"]["submission"]["document"]["uploadedThrough"],
         "Token one"
     );
+
+    // Evidence sent back after its assignee left tells those who manage the program, and opens its record.
+    fixture.member_with_presets("leaver", &[]).await;
+    for statement in [
+        "UPDATE control_evidence_requests SET assignee_member_id = 'leaver' WHERE workspace_id = $1",
+        "DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'leaver'",
+    ] {
+        sqlx::query(statement)
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    }
+    let (status, returned) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control_a}/evidence-requests/{request}/review"),
+        Some(&reviewer),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "reviewer-mgr", "requestId": "return-2",
+            "attempt": 2, "review": {"kind": "returned", "reason": "Include every page."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{returned}");
+    let told: Value = sqlx::query_scalar(
+        "SELECT recipient_scope || payload || jsonb_build_object('link', link_path) FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'returned_for_changes' ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&fixture.workspace)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(told["name"], "program_management", "{told}");
+    assert_eq!(told["unassigned"], true, "{told}");
+    assert_eq!(
+        told["link"],
+        format!("/controls?control={control_a}&request={request}")
+    );
 }
 
 #[tokio::test]

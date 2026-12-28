@@ -5,7 +5,6 @@ import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Identifier } from "../ui/Identifier";
@@ -29,7 +28,7 @@ export default function MicrosoftDefenderEndpointAccessRegion({
   credentialSource,
 }: {
   permissions: readonly MicrosoftDefenderEndpointPermission[];
-  description: ReactNode;
+  description?: string;
   clientId?: string | null;
   credentialSource?: MicrosoftDefenderEndpointCredentialSource | null;
 }) {

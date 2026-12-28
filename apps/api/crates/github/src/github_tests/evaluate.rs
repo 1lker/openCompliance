@@ -149,6 +149,11 @@ pub struct RepositoryFacts {
     pub code_scanning: CodeScanning,
     /// The open Dependabot, code scanning and secret scanning alerts.
     pub alerts: super::alerts::OpenAlerts,
+    /// Every Dependabot alert that is not fixed, as GitHub lists it. `None` when the run did not
+    /// ask, because the workspace keeps them out of its vulnerability register.
+    pub unfixed_dependabot: Option<Source<Vec<serde_json::Value>>>,
+    /// Whether the repository is archived. GitHub lists no Dependabot alerts of one that is.
+    pub archived: bool,
     /// The repository's `owner/name` as GitHub shows it now, which a rename or a transfer
     /// changes while its ID stays.
     pub full_name: String,

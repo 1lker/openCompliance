@@ -26,20 +26,36 @@ function confirmErrorKey(error: unknown): string {
 }
 
 /**
- * Reads and confirms the installation's restored-copy identity for workspace administrators.
+ * Reads the installation's restored-copy identity for workspace administrators.
  * Callers must only mount this hook when the signed-in member holds `workspace_administration:workspace`.
  */
-export function useInstallationIdentity(
-  access: WorkspaceAccess,
-  onAccessChange: (error?: ApiError) => void,
-) {
-  const queryClient = useQueryClient();
+export function useInstallationIdentity(access: WorkspaceAccess) {
   const query = useQuery<InstallationIdentity>({
     queryKey: installationIdentityKeys.all(access),
     queryFn: ({ signal }) => loadInstallationIdentity(access, withRequestTimeout(signal)),
     staleTime: STALE_TIME.short,
   });
 
+  const retry = useCallback(() => {
+    void query.refetch();
+  }, [query]);
+
+  const scopeFailure = query.isError && isRecoveryScopeFailure(query.error);
+
+  return {
+    identity: scopeFailure ? undefined : query.data,
+    loadFailed: query.isError && !scopeFailure,
+    retrying: query.isFetching,
+    retry,
+  };
+}
+
+/** Confirms the installation as production or as a drill copy, for the same workspace administrators. */
+export function useConfirmInstallation(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+) {
+  const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: (mode: ConfirmableInstallationMode) =>
       confirmInstallationIdentity(access, mode, withRequestTimeout()),
@@ -65,18 +81,5 @@ export function useInstallationIdentity(
     [access, mutation, onAccessChange, queryClient],
   );
 
-  const retry = useCallback(() => {
-    void query.refetch();
-  }, [query]);
-
-  const scopeFailure = query.isError && isRecoveryScopeFailure(query.error);
-
-  return {
-    identity: scopeFailure ? undefined : query.data,
-    loadFailed: query.isError && !scopeFailure,
-    retrying: query.isFetching,
-    retry,
-    confirming: mutation.isPending,
-    confirm,
-  };
+  return { confirming: mutation.isPending, confirm };
 }

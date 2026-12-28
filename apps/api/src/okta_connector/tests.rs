@@ -268,6 +268,17 @@ async fn an_operator_confirms_the_roster_and_runs_the_check_without_exposing_a_s
         .await
         .unwrap();
     assert_eq!(stored, run["receipt"]);
+    // The run read every administrator, so an audit population can be built from it.
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM okta_runs
+             WHERE workspace_id = $1 AND administrators_read_at = finished_at",
+            &workspace
+        )
+        .await,
+        1
+    );
     assert_eq!(
         count(
             &pool,

@@ -33,10 +33,15 @@
   },
   "timeline": {
     "showFull": "Revizyonun tamamını göster",
+    "showFullNumbered": "{{number}}. revizyonun tamamını göster",
     "changedFields": "Değişen alanlar",
     "was": "Önce",
     "now": "Şimdi",
     "changedTo": "şuna değişti"
+  },
+  "download": {
+    "serverBusy": "Sunucu şu anda meşgul. Bir dakika sonra yeniden indirin.",
+    "inProgress": "Başka bir indirme hazırlanıyor. O bitince yeniden deneyin."
   },
   "dialog": {
     "back": "Geri",
@@ -74,6 +79,9 @@
     "noChecksHint": "Kaydedilen doğrulama sonuçları burada görünecek."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Açık"
+    },
     "record": {
       "in_review": "İncelemede",
       "in_force": "Yürürlükte",
@@ -119,6 +127,13 @@
     "trust_center_document": {
       "published": "Yayımlandı",
       "withdrawn": "Yayından kaldırıldı"
+    },
+    "trust_center_policy": {
+      "not_public": "Yayımlanmadı",
+      "public": "Yayımlandı",
+      "waiting_for_revision": "Güncelleme bekliyor",
+      "not_in_force": "Artık yürürlükte değil",
+      "page_hidden": "Yayımlandı, sayfa gizli"
     },
     "trust_center_domain": {
       "unverified": "Doğrulanmadı",
@@ -462,7 +477,7 @@
       "late": "Geç",
       "open": "Açık",
       "overdue": "Gecikmiş",
-      "nothing_to_check": "Kontrol edilecek bir şey yok"
+      "nothing_to_check": "İzlenen bir şey yok"
     },
     "new_hire": {
       "in_progress": "Sürüyor",
@@ -485,7 +500,7 @@
       "late": "Geç kaldırıldı",
       "open": "Açık",
       "overdue": "Gecikmiş",
-      "nothing_to_check": "Kontrol edilecek bir şey yok"
+      "nothing_to_check": "İzlenen bir şey yok"
     },
     "training": {
       "complete": "Tamamlandı",
@@ -525,7 +540,7 @@
     "sheetPicker": "Sayfa",
     "sheetOf": "{{name}} sayfası, 1 / {{total}}",
     "noText": "Metin yok",
-    "textOnlyWord": "Yalnızca metin. Üst ve alt bilgiler, dipnotlar, yorumlar, düzen ve görseller indirilen dosyada.",
+    "textOnlyWord": "Yalnızca metin. Üst ve alt bilgi, dipnot, yorum, düzen ve görseller için indirin.",
     "textOnlySlides": "Yalnızca metin. Konuşmacı notları, düzen ve görseller indirilen dosyada.",
     "startOnly": "Bu dosyanın yalnızca başı gösteriliyor. Kalanı için dosyayı indirin.",
     "tooLarge": "Bu dosya burada önizlenemeyecek kadar büyük. Açmak için indirin.",
@@ -544,6 +559,11 @@
       "docx": "Word belgesi",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "Zararlı yazılım taraması bu dosyada bir şey buldu, bu yüzden dosya kaydedilmedi.",
+    "notScannable": "Zararlı yazılım taraması bu dosyanın tamamına bakamıyor, örneğin dosya parolalı olduğu için. Dosya kaydedilmedi.",
+    "unavailable": "Zararlı yazılım taraması yanıt vermiyor, bu yüzden dosya kaydedilmedi. Daha sonra yeniden deneyin."
   },
   "pdfCharacters": {
     "title": "Bu PDF'te bazı karakterler eksik",

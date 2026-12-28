@@ -23,6 +23,7 @@ import { namesThePage } from "./pageName";
 import { PUBLIC_SECTIONS } from "./sections";
 import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import type { AccessGrantState } from "./useAccessGrant";
+import { usePublicDownload } from "./usePublicDownload";
 import { ActionLink } from "../../ui/layout/ActionLink";
 
 type Field = "name" | "accepted";
@@ -45,6 +46,7 @@ export function AccessGrantPage({
   const { t: tv } = useTranslation("trust-visitor");
   useVisitorLanguage();
   const languageMenu = <VisitorLanguageMenu />;
+  const download = usePublicDownload();
   const [name, setName] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
@@ -177,7 +179,7 @@ export function AccessGrantPage({
         id={PUBLIC_SECTIONS.documents}
         title={t("tabs.documents")}
         actions={grant.ndaAcceptedAt && grant.ndaRecordPath ? (
-          <PublicDownload href={grant.ndaRecordPath} label={t("grant.copy")} />
+          <PublicDownload href={grant.ndaRecordPath} onFetch={(href) => download(href, t("access.nda"))} label={t("grant.copy")} />
         ) : undefined}
       >
         {grant.documents.length === 0 ? (
@@ -198,7 +200,7 @@ export function AccessGrantPage({
                   <PublicDownload
                     href={doc.downloadPath}
                     fileName={doc.fileName}
-                    onDownload={state.refresh}
+                    onFetch={(href) => download(href, doc.title).finally(state.refresh)}
                     label={t("download")}
                     aria-label={t("downloadTitle", { title: doc.title })}
                   />

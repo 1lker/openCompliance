@@ -226,6 +226,7 @@ pub(crate) struct SeverityDueDate {
     pub(super) due_on: NaiveDate,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum Filter<'a> {
     All,
     /// Tasks of a check's subject, of the check itself, or of a disposition on it.

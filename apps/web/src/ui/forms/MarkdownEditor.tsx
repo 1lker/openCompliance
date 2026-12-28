@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { MarkdownText } from "./MarkdownEditorPreview";
 import { lineOffset, markdownSections, tokenRanges, type MarkdownSection } from "./markdownSource";
+import { countPlaceholders } from "../../shared/placeholders";
 import "./fields.css";
 import "./markdown.css";
 
@@ -74,7 +75,7 @@ export function MarkdownEditor({
 
   const sections = useMemo(() => markdownSections(value), [value]);
   const ranges = useMemo(() => tokenRanges(value, placeholders), [value, placeholders]);
-  const remaining = useMemo(() => new Set(ranges.map(({ start, end }) => value.slice(start, end))), [ranges, value]);
+  const placeholderCount = useMemo(() => countPlaceholders(ranges.map(({ start, end }) => value.slice(start, end))), [ranges, value]);
 
   // A field in error is shown in Write, where the message and the text it is about are.
   const isError = status?.type === "error";
@@ -145,8 +146,6 @@ export function MarkdownEditor({
     textarea.setSelectionRange(next.start, next.end);
     textarea.scrollIntoView({ block: "nearest" });
   }
-
-  const placeholderCount = remaining.size;
 
   // The editor sits in a field of its own, so it keeps the same width as the other fields of the form.
   return (

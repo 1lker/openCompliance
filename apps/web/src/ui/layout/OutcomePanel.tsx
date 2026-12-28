@@ -40,7 +40,7 @@ export function OutcomeDetails({ children }: { children: ReactNode }) {
   return <div className="oc-outcome-details">{children}</div>;
 }
 
-type OutcomeTarget = { sectionId: string } | { href: string } | { onSelect: () => void };
+type OutcomeTarget = { sectionId: string } | { href: string; isCurrent?: boolean } | { onSelect: () => void };
 
 export type OutcomeStep = {
   key: string;
@@ -74,7 +74,7 @@ export function goToSection(sectionId: string, { isArrival = false } = {}) {
 
 function TargetText({ className, target, children }: { className: string; target?: OutcomeTarget; children: ReactNode }) {
   if (!target) return <span className={className}>{children}</span>;
-  if ("href" in target) return <a className={className} href={target.href}>{children}</a>;
+  if ("href" in target) return <a className={className} href={target.href} aria-current={target.isCurrent ? "true" : undefined}>{children}</a>;
   const select = "sectionId" in target ? () => goToSection(target.sectionId) : target.onSelect;
   return <button type="button" className={className} onClick={select}>{children}</button>;
 }

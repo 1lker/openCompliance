@@ -1,4 +1,4 @@
-import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pickEnglishSource } from "./src/i18n/englishSource";
@@ -161,6 +161,8 @@ const SCREENS_SHARING = 12;
 const FIRST_PAGE = 2;
 const SCREENS = 1;
 
+const changelogFile = fileURLToPath(new URL("../../CHANGELOG.md", import.meta.url));
+
 export default defineConfig({
   plugins: [
     react(),
@@ -189,6 +191,16 @@ export default defineConfig({
         for (const file of pdfjsResourceFiles()) {
           this.emitFile({ type: "asset", fileName: posix.join(pdfjsResourceBase, file.folder, file.name), source: readFileSync(file.path) });
         }
+      },
+    },
+    {
+      // Full changelog in the Help menu. The Dockerfile copies the file itself, because the web stage holds only this folder.
+      name: "changelog",
+      configureServer(server) {
+        server.middlewares.use("/changelog.md", (_, response) => void createReadStream(changelogFile).pipe(response));
+      },
+      generateBundle() {
+        if (existsSync(changelogFile)) this.emitFile({ type: "asset", fileName: "changelog.md", source: readFileSync(changelogFile) });
       },
     },
     {

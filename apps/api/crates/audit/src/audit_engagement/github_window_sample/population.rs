@@ -29,6 +29,9 @@ struct CaptureRow {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CaptureRecord {
     format_version: u8,
+    /// The GitHub it was read from, when that is not github.com.
+    #[serde(rename = "server")]
+    _server: Option<serde::de::IgnoredAny>,
     repository: String,
     repository_id: NonZeroU64,
     pull_request: NonZeroU64,

@@ -115,7 +115,7 @@ Changes under `.github/`, `deploy/`, the `Dockerfile` or the Compose files get a
 - pin every action to a full commit SHA, with the version in a comment;
 - pass event values (branch names, titles) to scripts through `env:`, never by `${{ }}` inside `run:`.
 
-The `Workflow security` check runs [zizmor](https://docs.zizmor.sh) and [actionlint](https://github.com/rhysd/actionlint) on every change to `.github/workflows/`.
+The `Workflow security` check runs [zizmor](https://docs.zizmor.sh) and [actionlint](https://github.com/rhysd/actionlint) on every change to `.github/workflows/` and `actions/`.
 
 ## Licence
 

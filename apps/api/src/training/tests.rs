@@ -447,6 +447,201 @@ async fn a_participant_completes_a_training_assigned_to_everyone_and_the_manager
     // A participant reads no one else's trainings and cannot write them.
     let (status, _) = fixture.get(TRAININGS, &fixture.sam).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    a_training_with_questions_is_complete_once_every_answer_is_right(&fixture).await;
+}
+
+/// The right answers stay on the server, a wrong answer records nothing, and the completion names the
+/// version of the questions that was answered.
+async fn a_training_with_questions_is_complete_once_every_answer_is_right(fixture: &Fixture) {
+    let questions = json!([
+        { "question": "Who do you tell first?", "options": ["Nobody", "Security"], "answer": 1 },
+        { "question": "When?", "options": ["At once", "Next week", "Never"], "answer": 0 },
+    ]);
+    let mut twice = questions.clone();
+    twice[0]["options"][1] = json!(" Nobody ");
+    let (status, refused) = fixture
+        .create("asked", json!({ "title": "Asked", "questions": twice }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused["error"], "training_questions_invalid");
+    let (status, created) = fixture
+        .create("asked", json!({ "title": "Asked", "questions": questions }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["questionVersions"][0]["questions"], questions);
+    let id = created["training"]["id"].as_str().unwrap();
+    let read_mine = || async {
+        let (_, mine) = fixture.get("/api/trainings/mine", &fixture.sam).await;
+        mine["trainings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let mine = read_mine().await;
+    assert_eq!(mine["questionVersion"], 1);
+    assert_eq!(
+        mine["questions"],
+        json!([
+            { "question": "Who do you tell first?", "options": ["Nobody", "Security"] },
+            { "question": "When?", "options": ["At once", "Next week", "Never"] },
+        ])
+    );
+
+    let (status, refused) = fixture
+        .post(
+            &format!("/api/trainings/{id}/complete"),
+            &fixture.sam,
+            "sam",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["error"], "training_questions_unanswered");
+
+    let answer = |version: i32, answers: Value| async move {
+        fixture
+            .post(
+                &format!("/api/trainings/{id}/answers"),
+                &fixture.sam,
+                "sam",
+                json!({ "questionVersion": version, "answers": answers }),
+            )
+            .await
+    };
+    assert_eq!(answer(1, json!([1])).await.0, StatusCode::BAD_REQUEST);
+    let (status, wrong) = answer(1, json!([0, 0])).await;
+    assert_eq!(status, StatusCode::OK, "{wrong}");
+    assert_eq!(wrong["wrong"], json!([0]));
+    assert_eq!(wrong["training"], mine);
+    assert_eq!(read_mine().await["state"], "due");
+
+    // A save that says nothing about questions keeps them; other questions are the next version.
+    let save = |read: Value, questions: Option<Value>| async move {
+        let mut body = json!({
+            "workspaceId": fixture.workspace, "memberId": "priya", "title": "Asked",
+            "materialKind": "video", "materialUrl": "https://videos.example.com/awareness",
+            "dueDays": 30, "audience": { "everyone": true },
+            "expectedUpdatedAt": read["training"]["updatedAt"],
+        });
+        if let Some(questions) = questions {
+            body["questions"] = questions;
+        }
+        let path = format!("{TRAININGS}/{id}");
+        let (status, saved) =
+            send(&fixture.app, Method::PUT, &path, &fixture.priya, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        saved
+    };
+    let kept = save(created.clone(), None).await;
+    assert_eq!(kept["training"]["questionVersion"], 1);
+    let changed = save(kept, Some(json!([questions[0]]))).await;
+    assert_eq!(changed["training"]["questionVersion"], 2);
+    let (status, stale) = answer(1, json!([1, 0])).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(stale["error"], "training_questions_changed");
+    let (status, right) = answer(2, json!([1])).await;
+    assert_eq!(status, StatusCode::OK, "{right}");
+    assert_eq!(right["wrong"], json!([]));
+    assert_eq!(right["training"]["state"], "complete");
+
+    // The version that was answered stays readable after the questions are removed.
+    let removed = save(changed, Some(json!([]))).await;
+    assert_eq!(removed["training"]["questionVersion"], Value::Null);
+    assert_eq!(removed["questionVersions"][0]["version"], 2);
+    let sam = removed["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|person| person["displayName"] == "Sam Ito")
+        .unwrap();
+    assert_eq!(sam["completion"]["questionVersion"], 2);
+    assert_eq!(sam["completion"]["selfAttested"], true);
+
+    // A manager's record of the same day keeps what it says and names the version passed after it.
+    let person = sam["personId"].as_str().unwrap();
+    let completion = sam["completion"]["id"].as_str().unwrap();
+    let path = format!("{TRAININGS}/{id}/completions/{completion}/withdraw");
+    let (status, withdrawn) = fixture
+        .post(&path, &fixture.priya, "priya", json!({}))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{withdrawn}");
+    let asked = save(removed.clone(), Some(questions.clone())).await;
+    assert_eq!(asked["training"]["questionVersion"], 3);
+    let (status, recorded) = fixture
+        .post(
+            &format!("{TRAININGS}/{id}/completions"),
+            &fixture.priya,
+            "priya",
+            json!({ "personId": person, "completedOn": Utc::now().date_naive(), "reference": "CERT-7" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(answer(3, json!([1, 0])).await.0, StatusCode::OK);
+    assert_eq!(answer(3, json!([1, 0])).await.0, StatusCode::OK);
+    let (_, detail) = fixture
+        .get(&format!("{TRAININGS}/{id}"), &fixture.priya)
+        .await;
+    let sam = detail["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["personId"] == person)
+        .unwrap();
+    assert_eq!(sam["completion"]["questionVersion"], 3);
+    assert_eq!(sam["completion"]["selfAttested"], false);
+    assert_eq!(sam["completion"]["reference"], "CERT-7");
+    let activity: Vec<_> = detail["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| {
+            (
+                event["kind"].as_str().unwrap(),
+                event["questionVersion"].as_i64(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        activity,
+        [
+            ("questions_passed", Some(3)),
+            ("completion_recorded", None),
+            ("questions_changed", Some(3)),
+            ("completion_withdrawn", None),
+            ("questions_changed", None),
+            ("completion_recorded", Some(2)),
+            ("questions_changed", Some(2)),
+            ("changed", None),
+            ("created", None),
+        ]
+    );
+
+    // The new hire checklist, which an audit samples, names the version too.
+    sqlx::query(
+        "INSERT INTO new_hires (workspace_id, person_id, start_on, added_by_member_id)
+         VALUES ($1, $2, $3, 'priya')",
+    )
+    .bind(&fixture.workspace)
+    .bind(person.parse::<i64>().unwrap())
+    .bind(Utc::now().date_naive())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (status, hires) = fixture.get("/api/program/new-hires", &fixture.priya).await;
+    assert_eq!(status, StatusCode::OK, "{hires}");
+    let trainings = hires["records"][0]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["key"] == "trainings")
+        .unwrap();
+    assert_eq!(
+        trainings["questionsPassed"],
+        json!([{ "training": "Asked", "questionVersion": 3 }])
+    );
 }
 
 #[tokio::test]
@@ -624,13 +819,23 @@ async fn a_group_training_reaches_only_its_group_and_follows_the_audience_when_i
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn another_workspaces_training_reads_exactly_like_no_training() {
     let fixture = fixture().await;
-    let other = fixture_in_other_workspace(&fixture).await;
+    let (other_workspace, other) = fixture_in_other_workspace(&fixture).await;
     let (_, created) = fixture.create("mine", json!({})).await;
     let id = created["training"]["id"].as_str().unwrap();
     let (missing_status, missing) = fixture.get(&format!("{TRAININGS}/999999999"), &other).await;
     let (status, theirs) = fixture.get(&format!("{TRAININGS}/{id}"), &other).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!((status, theirs), (missing_status, missing));
+    let mut answers = Vec::new();
+    for training in [id, "999999999"] {
+        let body = json!({
+            "workspaceId": other_workspace, "memberId": "omar", "questionVersion": 1, "answers": [0],
+        });
+        let path = format!("/api/trainings/{training}/answers");
+        answers.push(send(&fixture.app, Method::POST, &path, &other, Some(body)).await);
+    }
+    assert_eq!(answers[0].0, StatusCode::NOT_FOUND);
+    assert_eq!(answers[0], answers[1]);
     // A person's training tool records answer the same way across workspaces.
     let sam = fixture.person_id("sam").await;
     let records = |person: &str| format!("/api/program/people/{person}/training-records");
@@ -685,9 +890,10 @@ async fn another_workspaces_training_reads_exactly_like_no_training() {
     assert_eq!(theirs, fixture.get(&record("999999999"), &other).await);
 }
 
-async fn fixture_in_other_workspace(fixture: &Fixture) -> String {
+/// Another workspace and the session of its manager, `omar`.
+async fn fixture_in_other_workspace(fixture: &Fixture) -> (String, String) {
     let workspace = access::random_token().unwrap();
-    member(
+    let omar = member(
         &fixture.pool,
         &fixture.app,
         &workspace,
@@ -696,7 +902,8 @@ async fn fixture_in_other_workspace(fixture: &Fixture) -> String {
         Role::Operator,
         &[Preset::ComplianceManager],
     )
-    .await
+    .await;
+    (workspace, omar)
 }
 
 const CHART: &str = "/api/program/people/org-chart";

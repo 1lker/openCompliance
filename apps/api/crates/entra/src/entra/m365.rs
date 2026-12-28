@@ -641,7 +641,7 @@ impl M365Settings {
 
 pub(crate) fn add_m365_gap(coverage: Coverage, observed: bool, error: SourceError) -> Coverage {
     match error {
-        SourceError::Refused => coverage
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => coverage
             .and(observed, CoverageReason::MissingPermission)
             .and(observed, CoverageReason::OutOfLicence),
         SourceError::NotFound => coverage.and(observed, CoverageReason::OutOfLicence),
@@ -651,7 +651,7 @@ pub(crate) fn add_m365_gap(coverage: Coverage, observed: bool, error: SourceErro
 
 pub(crate) fn read_m365_error_text(error: SourceError, permission: &str, licence: &str) -> String {
     match error {
-        SourceError::Refused => format!(
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => format!(
             "Not observed: Microsoft Graph refused the request (403 or licence refusal). Requires {permission} and {licence}."
         ),
         SourceError::NotFound => format!(

@@ -452,6 +452,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/hibob.yaml",
+            &[(
+                "OPEN_COMPLIANCE_HIBOB_TOKEN_FILE",
+                "hibob_token",
+                "/run/secrets/hibob_token",
+            )],
+        ),
+        (
             "deploy/compose/auth0.yaml",
             &[(
                 "OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE",

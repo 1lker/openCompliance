@@ -10,7 +10,7 @@ import AssignTaskDrawer, { type AssignCopy } from "../connector-remediation/Assi
 import {
   assignTask, closeTask, loadDueDates, loadSourceTasks, type DueDateDefaults, type RemediationSourceKind, type RemediationTask,
 } from "../connector-remediation/transport";
-import { changesOwnerOnly, failureOf, openTaskOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
+import { changesOwnerOnly, dueDatesFailureOf, failureOf, openTaskOf, type Assignment, type DueDatesFailure, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import { isProgramRecordId } from "../program-scope/transport";
 import { riskRecordHref } from "../risk-register/route";
 import { createRequestId } from "../shared/requestId";
@@ -181,12 +181,12 @@ export function DecisionRemediation({
     return false;
   }, [onAccessChange]);
 
-  const dueDates = useCallback(async (signal: AbortSignal): Promise<DueDateDefaults | null> => {
+  const dueDates = useCallback(async (signal: AbortSignal): Promise<DueDateDefaults | DueDatesFailure> => {
     try {
       return await loadDueDates(sourceKind, sourceId, signal);
     } catch (error) {
       authFailure(error);
-      return null;
+      return dueDatesFailureOf(error);
     }
   }, [authFailure, sourceKind, sourceId]);
 

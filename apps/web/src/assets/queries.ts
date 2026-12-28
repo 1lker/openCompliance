@@ -21,6 +21,7 @@ export const assetKeys = {
   list: (access: WorkspaceAccess, query: AssetListQuery) =>
     [...assetKeys.lists(access), assetListParams(query).toString()] as const,
   detail: (access: WorkspaceAccess, id: string) => [...assetKeys.all(access), "detail", id] as const,
+  risks: (access: WorkspaceAccess, id: string) => [...assetKeys.all(access), "risks", id] as const,
 };
 
 function isAuthOrScopeFailure(failure: unknown): boolean {

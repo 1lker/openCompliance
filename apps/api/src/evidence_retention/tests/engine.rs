@@ -1,4 +1,4 @@
-use open_compliance_core::scratch_database::ScratchDatabase;
+use open_compliance_core::{evidence_store::queue_removals, scratch_database::ScratchDatabase};
 
 use super::*;
 
@@ -494,6 +494,60 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     .await
     .unwrap();
     sqlx::query(
+        "INSERT INTO gitlab_retrospective_approvals
+             (workspace_id, project_id, merge_request_iid, approver_member_id,
+              approver_gitlab_username, approver_email, approved_at, reason)
+         VALUES ($1, 101, 55, 'leaver-1', 'frank_gl', 'alice.secret@example.com', now(), 'Hotfix')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // A hold on that approval keeps the member too, because erasing them clears its email.
+    let (status, approval_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "hold-approval-55",
+            "evidenceClass": "people_records",
+            "recordId": "gitlab_retrospective_approval:101:55",
+            "title": "Hold on the approval",
+            "reason": "Preserve the approval as it was recorded",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approval_hold}");
+    let approval_hold_id = approval_hold["hold"]["id"].as_str().unwrap();
+    let (status, held_member) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/records/people_records/member:leaver-1/status",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{held_member}");
+    assert_eq!(held_member["blockers"][0]["kind"], "legal_hold");
+    assert_eq!(held_member["blockers"][0]["id"], approval_hold_id);
+    let (status, released) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/retention/legal-holds/{approval_hold_id}/release"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "release-approval-55",
+            "reason": "The matter is closed",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    sqlx::query(
         "INSERT INTO google_admin_accounts
              (workspace_id, user_id, primary_email, full_name, read_at)
          VALUES ($1, 'gadmin-exp', 'gadmin.secret@example.com', 'Expired Admin', '2025-01-01T00:00:00Z')",
@@ -747,6 +801,15 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
         .await
         .unwrap();
     assert!(disp.is_none() && email.is_none() && prof_tomb.is_some());
+    let approval_email: Option<String> = sqlx::query_scalar(
+        "SELECT approver_email FROM gitlab_retrospective_approvals
+         WHERE workspace_id = $1 AND approver_member_id = 'leaver-1'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(approval_email, None);
 
     let orphan_details: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM evidence_lifecycle_event_details
@@ -852,10 +915,54 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     .await
     .unwrap();
 
-    let scheduled_deleted = job::run_once(&pool, Some(&store)).await.unwrap();
+    // A pass that deletes a document but, like a server stopped in between, never reaches its file
+    // leaves the file listed. The next pass removes it, and keeps a listed file still in use.
+    let interrupted_bytes = format!("%PDF-1.7 interrupted removal {workspace}").into_bytes();
+    let interrupted_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "doc-interrupted",
+        "InterruptedDoc",
+        "interrupted.pdf",
+        "application/pdf",
+        &interrupted_bytes,
+    )
+    .await;
+    let interrupted_hex = sha256_hex_bytes(&interrupted_bytes);
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(interrupted_doc.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let listed = async || -> Vec<String> {
+        sqlx::query_scalar("SELECT digest FROM evidence_object_removals")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let scheduled_deleted = job::run_once(&pool, None, None).await.unwrap();
+    assert!(store.read(&interrupted_hex).await.is_ok());
+    assert_eq!(listed().await, std::slice::from_ref(&interrupted_hex));
+    queue_removals(
+        &mut pool.acquire().await.unwrap(),
+        std::slice::from_ref(&tc_hex),
+    )
+    .await
+    .unwrap();
+    job::run_once(&pool, Some(&store), None).await.unwrap();
+    assert!(store.read(&interrupted_hex).await.is_err());
+    assert!(store.read(&tc_hex).await.is_ok());
+    assert!(listed().await.is_empty());
     assert!(
-        scheduled_deleted >= 2,
-        "scheduled job must tombstone re-collected hr_roster and re-deactivated member without unique-key crash"
+        scheduled_deleted >= 3,
+        "scheduled job must tombstone the document, re-collected hr_roster and re-deactivated member without unique-key crash"
     );
 }
 
@@ -896,6 +1003,7 @@ async fn tombstoned_checks_keep_readiness_needs_attention_and_my_work_healthy() 
                 },
                 NonZeroU64::new(pr_num).unwrap(),
                 crate::github_transport::Capture {
+                    server: None,
                     repository_id: Some(NonZeroU64::new(700 + pr_num).unwrap()),
                     snapshot,
                     review_failure: None,

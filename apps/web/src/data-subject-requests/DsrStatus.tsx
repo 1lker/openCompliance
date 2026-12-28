@@ -17,8 +17,8 @@ import type {
 type MarkEntry = {
   label: string;
   form: Exclude<StatusForm, "badge">;
-  /** A plain time state keeps its clock. */
-  icon?: "clock";
+  /** A plain time state keeps its clock, and what does not apply its slashed ring; the dashed ring is for what has not started. */
+  icon?: "clock" | "oc:notApplicable";
 };
 
 /**
@@ -31,11 +31,11 @@ const QUEUE_STATE_MARKS: Record<DsrQueueState, MarkEntry> = {
   due_soon: { form: "attention", get label() { return translate("dsr.dueSoon"); } },
   overdue: { form: "failure", get label() { return translate("dsr.overdue"); } },
   closed_on_time: { form: "done", get label() { return translate("dsr.closedOnTime"); } },
-  closed_late: { form: "plain", get label() { return translate("dsr.closedLate"); } },
+  closed_late: { form: "plain", get label() { return translate("dsr.closedLate"); }, icon: "clock" },
 };
 
 const VERIFICATION_MARKS: Record<DsrVerificationStatus, MarkEntry> = {
-  not_needed: { form: "plain", get label() { return translate("dsr.notNeeded"); } },
+  not_needed: { form: "plain", get label() { return translate("dsr.notNeeded"); }, icon: "oc:notApplicable" },
   pending: { form: "plain", get label() { return translate("dsr.pending"); } },
   requested: { form: "plain", get label() { return translate("dsr.requested"); } },
   verified: { form: "done", get label() { return translate("dsr.verified"); } },
@@ -50,7 +50,7 @@ const OUTCOME_MARKS: Record<DsrOutcome, MarkEntry> = {
 };
 
 const ART19_MARKS: Record<DsrArt19Status, MarkEntry> = {
-  not_applicable: { form: "plain", get label() { return translate("dsr.notApplicable"); } },
+  not_applicable: { form: "plain", get label() { return translate("dsr.notApplicable"); }, icon: "oc:notApplicable" },
   pending: { form: "progress", get label() { return translate("dsr.pending"); } },
   sent: { form: "done", get label() { return translate("dsr.sent"); } },
   impossible_or_disproportionate: { form: "plain", get label() { return translate("dsr.impossible"); } },
@@ -59,7 +59,7 @@ const ART19_MARKS: Record<DsrArt19Status, MarkEntry> = {
 const SYSTEM_EXECUTION_MARKS: Record<DsrSystemExecutionStatus, MarkEntry> = {
   pending: { form: "progress", get label() { return translate("dsr.pending"); } },
   completed: { form: "done", get label() { return translate("dsr.completed"); } },
-  not_applicable: { form: "plain", get label() { return translate("dsr.notApplicable"); } },
+  not_applicable: { form: "plain", get label() { return translate("dsr.notApplicable"); }, icon: "oc:notApplicable" },
 };
 
 function renderMark(entry: MarkEntry, detail?: ReactNode) {

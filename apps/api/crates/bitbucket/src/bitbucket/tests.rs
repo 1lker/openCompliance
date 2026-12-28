@@ -20,13 +20,13 @@ use super::{
     fixture_seal,
     rules::{
         APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, JUDGES, PARAMETERS, RULES,
-        ReplayError,
+        ReplayError, merged_pr,
     },
     schedule::{ObservationContext, budget, observe},
     test_support::{
-        FakeBitbucket, TEST_ACCOUNT_EMAIL, TEST_BB_WORKSPACE, TEST_TOKEN, TEST_WORKSPACE_ID,
-        USER_ANA_UUID, USER_BOT_UUID, northwind_hr_roster, northwind_manual_evidence,
-        northwind_settings, northwind_stored_repositories,
+        FakeBitbucket, MISSING_BRANCH, Page, TEST_ACCOUNT_EMAIL, TEST_BB_WORKSPACE, TEST_TOKEN,
+        TEST_WORKSPACE_ID, USER_ANA_UUID, USER_BOT_UUID, northwind_hr_roster,
+        northwind_manual_evidence, northwind_settings, northwind_stored_repositories,
     },
 };
 use crate::{
@@ -141,6 +141,9 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
                 && !r.contains("state=MERGED")
                 && r.contains("state%3D%22MERGED%22")
                 && r.contains("destination.branch.name%3D%22main%22")
+                // An update made meanwhile neither reorders the pages nor drops a row from them.
+                && r.contains("&sort=created_on")
+                && !r.contains("updated_on+%3C")
         }),
         "expected BBQL state=\"MERGED\" and destination.branch.name=\"main\" inside q: {reqs:?}"
     );
@@ -190,6 +193,30 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
     assert_eq!(verifications.len(), collected.evaluated.results.len());
     assert_portable_replays(&collected.evaluated.results);
 
+    // Nothing merged only passes for a branch that exists.
+    for (branch, outcome) in [
+        ("release", Outcome::Passed),
+        (MISSING_BRANCH, Outcome::InsufficientEvidence),
+    ] {
+        let mut context = base_context(now);
+        for repo in &mut context.stored_repositories {
+            repo.production_branch = Some(branch.to_owned());
+        }
+        let collected = observe(
+            &fake.client(),
+            Some(&fake.token()),
+            Some(TEST_ACCOUNT_EMAIL),
+            context,
+            Instant::now() + budget(),
+        )
+        .await;
+        let checks = find_checks(&collected.evaluated.results, merged_pr::RULE.id);
+        assert!(!checks.is_empty());
+        assert!(checks.iter().all(|check| check.outcome() == outcome));
+        assert_eq!(collected.health.state, HealthState::Verified);
+        assert_portable_replays(&collected.evaluated.results);
+    }
+
     // An unknown member must keep the entire failure out of a scoped exception.
     let mut permissions =
         [USER_ANA_UUID, USER_BOT_UUID].map(|uuid| super::client::RepositoryPermission {
@@ -229,6 +256,56 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
     let mixed = evaluate(&permissions);
     assert_eq!(mixed.outcome(), Outcome::Failed);
     assert!(mixed.failing_resources().is_empty());
+
+    // A workspace without any member or administrator left them out: that is not a pass.
+    fake.set_members(TEST_BB_WORKSPACE, vec![]);
+    for listing in ["permissions", "permissions/repositories"] {
+        fake.set(
+            &format!("/2.0/workspaces/{TEST_BB_WORKSPACE}/{listing}?pagelen=100"),
+            Page::ok(json!({ "values": [] })),
+        );
+    }
+    let empty = observe(
+        &fake.client(),
+        Some(&fake.token()),
+        Some(TEST_ACCOUNT_EMAIL),
+        base_context(now),
+        Instant::now() + budget(),
+    )
+    .await;
+    for rule in [
+        "bitbucket-members-2fa",
+        "bitbucket-workspace-admins-approved",
+    ] {
+        for check in find_checks(&empty.evaluated.results, rule) {
+            assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{rule}");
+        }
+    }
+
+    // A repository deleted between the pages lowers the size and moves another one, never read,
+    // onto the first page.
+    let repositories = format!("/2.0/repositories/{TEST_BB_WORKSPACE}?pagelen=100");
+    let second = format!("{repositories}&page=2");
+    let row = json!({ "uuid": "{r-1}", "slug": "one", "full_name": "northwind/one" });
+    fake.set(
+        &repositories,
+        Page::ok(json!({ "values": [row], "size": 2 })).then(&second),
+    );
+    fake.set(&second, Page::ok(json!({ "values": [], "size": 1 })));
+    let shrunk = fake
+        .client()
+        .repositories(
+            &fake.token(),
+            Some(TEST_ACCOUNT_EMAIL),
+            TEST_BB_WORKSPACE,
+            Instant::now() + budget(),
+        )
+        .await;
+    assert_eq!(shrunk.items.len(), 1);
+    assert_eq!(
+        shrunk.failure.map(|failure| failure.error),
+        Some(super::client::SourceError::PaginationGap)
+    );
 
     // Mutating the receipt outcome breaks offline replay.
     let mut tampered = collected.evaluated.receipt.clone();

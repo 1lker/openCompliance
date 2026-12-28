@@ -120,7 +120,7 @@ pub(crate) async fn still_selected(
 /// recorded as selected at upgrade. When a member's listing or verification selects it, a
 /// selection event under that member records when it entered scope; a scheduled job has no
 /// member, and the collection run it starts at once records that time. Returns whether it was
-/// selected now.
+/// selected now. One whose number the workspace decided on another GitHub is not, as in [`decide`].
 pub async fn select_at_upgrade(
     database: &mut PgConnection,
     workspace: &str,
@@ -131,6 +131,9 @@ pub async fn select_at_upgrade(
 ) -> Result<bool, sqlx::Error> {
     // Serialize upgrades without blocking a concurrent schedule save's workspace foreign key.
     crate::access::lock_workspace(database, workspace).await?;
+    if number_used_elsewhere(database, workspace, installation, repository_id).await? {
+        return Ok(false);
+    }
     let selected = sqlx::query_scalar::<_, bool>(
         "INSERT INTO github_repositories
              (workspace_id, installation_id, repository_id, full_name, accessible,
@@ -292,8 +295,11 @@ pub(crate) async fn record_listing(
 /// Ends the results of the GitHub account the connection read before it was moved to another one: its
 /// organization, and its repositories the installation does not list. An installation lists the
 /// repositories of one account, so their owner tells the two apart. A repository of the same account
-/// that is not listed stays, because lost access looks the same.
-async fn note_former_account(
+/// that is not listed stays, because lost access looks the same. On another GitHub every account is
+/// another one, also under the same name, and leaves even when this one lists nothing, or before
+/// anybody asked it. A number decided here as a repository is this GitHub's: a former organization with
+/// that number leaves as of its last read, so that what is read of the repository later counts.
+pub(crate) async fn note_former_account(
     database: &mut PgConnection,
     workspace: &str,
     installation: NonZeroU64,
@@ -304,39 +310,115 @@ async fn note_former_account(
         .filter_map(|repository| repository.full_name.split_once('/'))
         .map(|(owner, _)| owner.to_lowercase())
         .collect();
-    if owners.is_empty() {
-        return Ok(());
-    }
     let ids: Vec<String> = listed.iter().map(|item| item.id.to_string()).collect();
-    let former: Vec<String> = sqlx::query_scalar(
-        "SELECT former.repository_id::text FROM github_repositories former
+    let host: String = sqlx::query_scalar(
+        "SELECT COALESCE((SELECT host FROM github_installation_servers
+                          WHERE workspace_id = $1 AND installation_id = $2::text::numeric),
+                         'github.com')",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .fetch_one(&mut *database)
+    .await?;
+    let former: Vec<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT former.repository_id::text, NULL::timestamptz FROM github_repositories former
+         LEFT JOIN github_installation_servers server USING (workspace_id, installation_id)
+         LEFT JOIN github_repositories known
+           ON (known.workspace_id, known.installation_id, known.repository_id)
+              = ($1, $2::text::numeric, former.repository_id)
          WHERE former.workspace_id = $1 AND former.installation_id <> $2::text::numeric
-           AND former.repository_id::text <> ALL($3)
-           AND lower(split_part(former.full_name, '/', 1)) <> ALL($4)
-           AND NOT EXISTS (SELECT 1 FROM github_repositories known
-                           WHERE (known.workspace_id, known.installation_id, known.repository_id)
-                                 = ($1, $2::text::numeric, former.repository_id))
+           AND CASE WHEN COALESCE(server.host, 'github.com') <> $5 THEN known.decision IS NULL
+               ELSE cardinality($4) > 0 AND known.repository_id IS NULL
+                    AND former.repository_id::text <> ALL($3)
+                    AND lower(split_part(former.full_name, '/', 1)) <> ALL($4) END
          UNION
-         SELECT record.target_id FROM live_connector_heads head
+         SELECT record.target_id,
+                CASE WHEN EXISTS (
+                    SELECT 1 FROM github_repositories known
+                    WHERE known.workspace_id = $1 AND known.installation_id = $2::text::numeric
+                      AND known.repository_id::text = record.target_id
+                      AND known.decision IS NOT NULL) THEN max(head.checked_at) END
+         FROM live_connector_heads head
          JOIN connector_check_records record USING (workspace_id, check_id)
          JOIN github_organization_reads read USING (workspace_id, check_id)
+         LEFT JOIN github_installation_servers server
+           ON (server.workspace_id, server.installation_id)
+              = (read.workspace_id, read.installation_id)
          WHERE head.workspace_id = $1 AND head.provider = 'github'
            AND read.installation_id <> $2::text::numeric
-           AND lower(record.target_name) <> ALL($4)",
+           AND (COALESCE(server.host, 'github.com') <> $5
+                OR (cardinality($4) > 0 AND lower(record.target_name) <> ALL($4)))
+           AND NOT EXISTS (
+               SELECT 1 FROM live_connector_heads present
+               JOIN github_organization_reads by USING (workspace_id, check_id)
+               WHERE (present.workspace_id, present.provider, present.target_id)
+                     = (head.workspace_id, head.provider, head.target_id)
+                 AND by.installation_id = $2::text::numeric)
+         GROUP BY record.target_id",
     )
     .bind(workspace)
     .bind(installation.to_string())
     .bind(&ids)
     .bind(&owners)
+    .bind(&host)
     .fetch_all(&mut *database)
     .await?;
+    let mut gone = Vec::new();
+    let mut renumbered = Vec::new();
+    let mut last_read = Vec::new();
+    for (target, read_at) in former {
+        match read_at {
+            Some(read_at) => {
+                renumbered.push(target);
+                last_read.push(read_at);
+            }
+            None => gone.push(target),
+        }
+    }
     crate::checks::note_targets_gone(
         database,
         workspace,
         crate::connector_contract::Provider::Github,
-        &former,
+        &gone,
     )
+    .await?;
+    if renumbered.is_empty() {
+        return Ok(());
+    }
+    // Gone and back in the same moment. A repository out of scope has left already.
+    sqlx::query(
+        "INSERT INTO connector_repositories_left AS known
+             (workspace_id, provider, repository_id, left_at, returned_at)
+         SELECT $1, 'github', former.id, former.read_at, former.read_at
+         FROM unnest($2::text[], $3::timestamptz[]) AS former(id, read_at)
+         ON CONFLICT (workspace_id, provider, repository_id) DO UPDATE
+             SET left_at = EXCLUDED.left_at, left_by_member_id = NULL,
+                 returned_at = EXCLUDED.returned_at, dropped_at = NULL
+             WHERE known.returned_at < EXCLUDED.returned_at",
+    )
+    .bind(workspace)
+    .bind(&renumbered)
+    .bind(&last_read)
+    .execute(&mut *database)
+    .await?;
+    // An open task on one of its failures can be closed without proof, which no run can give.
+    sqlx::query(
+        "INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
+         SELECT $1, record.check_id, 'github', statement_timestamp()
+         FROM connector_check_records record
+         JOIN github_organization_reads read USING (workspace_id, check_id)
+         WHERE record.workspace_id = $1 AND record.target_id = ANY($2)
+           AND read.installation_id <> $3::text::numeric
+           AND EXISTS (SELECT 1 FROM remediation_tasks task
+                       WHERE (task.workspace_id, task.failure_check_id) = ($1, record.check_id))
+         ON CONFLICT (workspace_id, check_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&renumbered)
+    .bind(installation.to_string())
+    .execute(database)
     .await
+    .map(|_| ())
 }
 
 /// Records that a run begun at `started_at` read these repositories and organizations: one of a former
@@ -423,9 +505,39 @@ pub(crate) enum Refusal {
     UnknownRepository,
     /// The last verification did not list it, so it cannot be selected.
     NotAccessible,
+    /// Its number already names a repository of another GitHub in this workspace.
+    OnAnotherServer,
     /// The scope entry is not an active entry of the workspace.
     UnknownScopeEntry,
     Invalid,
+}
+
+/// Whether the workspace decided on a repository with this number on another GitHub. Results and audit
+/// samples know a repository by its number, so the two would be read as one.
+async fn number_used_elsewhere(
+    database: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+    repository_id: NonZeroU64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM github_repositories other
+             LEFT JOIN github_installation_servers server
+               ON (server.workspace_id, server.installation_id)
+                  = (other.workspace_id, other.installation_id)
+             WHERE other.workspace_id = $1 AND other.repository_id = $3::text::numeric
+               AND other.installation_id <> $2::text::numeric AND other.decision IS NOT NULL
+               AND COALESCE(server.host, 'github.com') <> COALESCE(
+                   (SELECT host FROM github_installation_servers
+                    WHERE workspace_id = $1 AND installation_id = $2::text::numeric),
+                   'github.com'))",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .bind(repository_id.to_string())
+    .fetch_one(database)
+    .await
 }
 
 /// Records one decision. The repository must be one the installation listed for this
@@ -456,6 +568,9 @@ pub(crate) async fn decide(
         Decision::Selected { scope_entry_id } => {
             if !accessible {
                 return Ok(Err(Refusal::NotAccessible));
+            }
+            if number_used_elsewhere(database, workspace, installation, repository_id).await? {
+                return Ok(Err(Refusal::OnAnotherServer));
             }
             let entry = *scope_entry_id;
             let active = sqlx::query_scalar::<_, bool>(

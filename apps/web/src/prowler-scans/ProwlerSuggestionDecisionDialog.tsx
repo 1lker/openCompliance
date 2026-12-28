@@ -171,13 +171,6 @@ function ConfirmSuggestionDialog({
           options={controlOptions}
           value={selectedControlId}
           isDisabled={isSubmitting}
-          labelTooltip={selectedControl
-            ? t("prowler.decision.mapsTo", {
-              revision: formatInlineCount(selectedControl.revision),
-              framework: frameworkName,
-              requirement: suggestion.suggestedRequirementIdentifier,
-            })
-            : t("prowler.decision.chooseHint")}
           onChange={(value) => {
             setSelectedControlId(value ?? undefined);
             onClearError();

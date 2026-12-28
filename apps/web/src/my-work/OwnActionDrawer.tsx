@@ -86,7 +86,7 @@ export function OwnActionDrawer({ access, item, parentId, isOverdue, onClose, on
     return (
       <PeekPanel title={item.title} subtitle={workKindLabel(item.kind)} isOpen onClose={onClose}>
         {loaded.isPending ? <PeekSkeleton label={t("myWork.task.loading")} />
-          : isNotFoundError(loaded.error) ? <PageFailure kind="denied" title={t("myWork.task.unavailable")} />
+          : isNotFoundError(loaded.error) ? <PageFailure kind="denied" title={t("myWork.task.unavailable")} description={t("myWork.task.unavailableReason")} />
           : <PageFailure kind="load" title={t("myWork.task.loadFailed")} onRetry={() => { void loaded.refetch(); }} />}
       </PeekPanel>
     );

@@ -45,4 +45,4 @@ body:
     attributes:
       label: Open Compliance version
       description: Optional. Release, image tag or commit.
-      placeholder: v0.3.0
+      placeholder: v0.4.0

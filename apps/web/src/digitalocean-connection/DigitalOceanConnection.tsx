@@ -43,7 +43,6 @@ import ConnectDialog from "./ConnectDialog";
 import type { DigitaloceanConnection, DigitaloceanTargetMismatch } from "./transport";
 import { useDigitalOceanConnection } from "./useDigitalOceanConnection";
 
-const scheduleSubtitleText = () => connectorText("providers.digitalocean.scheduledRunsReadTheConnectedDigitalOceanTeamAt");
 
 type Load =
   | { kind: "loading" }
@@ -164,7 +163,7 @@ export default function DigitalOceanConnection({ access }: {
     return (
       <ConnectorScreen
         provider="digitalocean"
-        setup={{ access, consequence: t("providers.digitalocean.digitaloceanPostureTestsAreUnavailableInThisWorkspace") }}
+        setup={{ access }}
       />
     );
   }
@@ -187,7 +186,7 @@ export default function DigitalOceanConnection({ access }: {
     return (
       <ConnectorScreen
         provider="digitalocean"
-        setup={{ access, consequence: t("providers.digitalocean.digitaloceanPostureTestsCannotRunUntilAnAdministrator") }}
+        setup={{ access }}
       />
     );
   }
@@ -322,7 +321,6 @@ export default function DigitalOceanConnection({ access }: {
           intervalHours={intervalHours}
           busy={state.savingSchedule}
           error={state.scheduleError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => state.changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={state.closeSchedule}
         />
@@ -332,7 +330,7 @@ export default function DigitalOceanConnection({ access }: {
         <ConfirmDialog
           onClose={state.closeDisconnect}
           title={details?.targetName ? t("providers.digitalocean.disconnect2", { v0: details.targetName }) : t("providers.digitalocean.disconnectDigitalOcean")}
-          description={t("providers.digitalocean.theSealedPersonalAccessTokenIsDeletedAnd")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={state.disconnecting}
@@ -378,7 +376,6 @@ export default function DigitalOceanConnection({ access }: {
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("providers.digitalocean.connectVerifiesTheServerSCustomScopedRead")}
           >
             {disconnected ? t("providers.digitalocean.reconnectDigitalOcean") : t("providers.digitalocean.connectDigitalOcean")}
           </EmptyState>
@@ -387,7 +384,6 @@ export default function DigitalOceanConnection({ access }: {
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.digitalocean.openComplianceReadsDigitalOceanThroughACustomScoped")}
         actions={isConnected ? (
           <Button
             label={t("providers.common.verifyConnection")}

@@ -66,11 +66,15 @@ impl<'a> Scope<'a> {
 /// form answers 404 there for every other one: no part of the server reads its settings by
 /// workspace yet.
 pub const WORKSPACE_PROVIDERS: &[Provider] = &[
+    Provider::Anthropic,
+    Provider::Clerk,
     Provider::Cloudflare,
     Provider::Digitalocean,
+    Provider::Doppler,
     Provider::Jumpcloud,
     Provider::MongodbAtlas,
     Provider::Netlify,
+    Provider::Openai,
     Provider::Render,
     Provider::Supabase,
     Provider::Vercel,
@@ -109,8 +113,8 @@ pub struct Applied {
 
 /// Deletes the installation's row that names the workspace a connection serves once nothing else of
 /// that connection is saved. Otherwise a removed connection would keep reading as one that still
-/// needs its settings. The row stays when the environment sets a field of the connection, and for a
-/// connection whose every field may be empty: that one can work with the server's own identity.
+/// needs its settings. The row stays when the environment sets a field of the connection or gives
+/// it a credential the form does not show.
 async fn remove_leftovers<'e>(
     executor: impl PgExecutor<'e>,
     connections: &[&'static Connection],
@@ -119,9 +123,7 @@ async fn remove_leftovers<'e>(
         .iter()
         .filter(|connection| {
             let mut fields = connection.fields.iter();
-            fields
-                .clone()
-                .any(|field| !field.optional && !field.alternative)
+            !environment_credential(connection.provider, &config::environment)
                 && !fields.any(|field| config::set_in_environment(field.key))
         })
         .map(|connection| (connection.provider.as_str(), connection.workspace))
@@ -196,6 +198,20 @@ impl WorkspaceSecrets {
         key: &str,
         parse: impl FnOnce(&str) -> Option<T>,
     ) -> Result<Option<T>, sqlx::Error> {
+        let saved = self.read_optional(executor, workspace, provider, key, parse);
+        Ok(saved.await?.flatten())
+    }
+
+    /// The same for a secret the workspace may leave out: `None` when it saved none, and
+    /// `Some(None)` when the saved one does not open.
+    pub async fn read_optional<'e, T>(
+        &self,
+        executor: impl PgExecutor<'e>,
+        workspace: &str,
+        provider: Provider,
+        key: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<Option<T>>, sqlx::Error> {
         let sealed: Option<Option<Vec<u8>>> = sqlx::query_scalar(
             "SELECT sealed_value FROM connector_settings
               WHERE workspace_id = $1 AND provider = $2 AND setting = $3 FOR SHARE",
@@ -205,11 +221,11 @@ impl WorkspaceSecrets {
         .bind(key)
         .fetch_optional(executor)
         .await?;
-        Ok(sealed.flatten().and_then(|sealed| {
+        Ok(sealed.map(|sealed| {
             open_compliance_core::server_secret::open(
                 &self.0,
                 &aad(Scope::Workspace(workspace), provider, key),
-                &sealed,
+                &sealed?,
                 |plain| parse(std::str::from_utf8(plain).ok()?),
             )
         }))
@@ -288,10 +304,20 @@ pub async fn in_use<'e>(
 /// saved settings every time; none for one that seals a copy of the secret with its connection.
 fn read_every_time(provider: Provider) -> Option<&'static str> {
     match provider {
-        // Their one secret field in the registry, so the key is written in one place.
-        Provider::Cloudflare | Provider::Netlify | Provider::Supabase | Provider::Vercel => {
+        // Their one secret field that is not optional in the registry, so the key is written in
+        // one place.
+        Provider::Anthropic
+        | Provider::Clerk
+        | Provider::Cloudflare
+        | Provider::Doppler
+        | Provider::Netlify
+        | Provider::Openai
+        | Provider::Supabase
+        | Provider::Vercel => {
             let mut fields = connection(provider)?.fields.iter();
-            fields.find(|field| field.secret).map(|field| field.key)
+            fields
+                .find(|field| field.secret && !field.optional)
+                .map(|field| field.key)
         }
         _ => None,
     }
@@ -343,6 +369,43 @@ struct ActiveCredentials {
 
 static ACTIVE: RwLock<Option<std::sync::Arc<ActiveCredentials>>> = RwLock::new(None);
 
+impl ActiveCredentials {
+    /// Those in force, when `path` is the file the app keeps `name` in.
+    fn keeping(name: &str, path: &Path) -> Option<std::sync::Arc<Self>> {
+        let active = ACTIVE
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
+        (path == active.directory.join(name) && !config::set_in_environment(name)).then_some(active)
+    }
+
+    /// The installation's saved `name`, or `None` when it is gone or does not open.
+    async fn read<'e, T>(
+        &self,
+        executor: impl PgExecutor<'e>,
+        provider: Provider,
+        name: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<T>, sqlx::Error> {
+        let sealed: Option<Option<Vec<u8>>> = sqlx::query_scalar(
+            "SELECT sealed_value FROM connector_settings
+             WHERE workspace_id IS NULL AND provider=$1 AND setting=$2",
+        )
+        .bind(provider.as_str())
+        .bind(name)
+        .fetch_optional(executor)
+        .await?;
+        Ok(sealed.flatten().and_then(|sealed| {
+            open_compliance_core::server_secret::open(
+                &self.key,
+                &aad(Scope::Installation, provider, name),
+                &sealed,
+                |plain| parse(std::str::from_utf8(plain).ok()?),
+            )
+        }))
+    }
+}
+
 /// Read a run's app-managed credential at one database snapshot, or use the
 /// deployment's file for an environment-managed connection. Never fall back to a
 /// stale file when a saved credential is gone or cannot be decrypted.
@@ -352,32 +415,30 @@ pub async fn credential<T>(
     path: &Path,
     parse: impl FnOnce(&str) -> Option<T>,
 ) -> Option<T> {
-    let active = ACTIVE
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if let Some(active) = active
-        && path == active.directory.join(name)
-        && !config::set_in_environment(name)
-    {
-        let sealed: Vec<u8> = sqlx::query_scalar(
-            "SELECT sealed_value FROM connector_settings
-             WHERE workspace_id IS NULL AND provider=$1 AND setting=$2",
-        )
-        .bind(provider.as_str())
-        .bind(name)
-        .fetch_optional(&active.pool)
-        .await
-        .ok()??;
-        return open_compliance_core::server_secret::open(
-            &active.key,
-            &aad(Scope::Installation, provider, name),
-            &sealed,
-            |plain| parse(std::str::from_utf8(plain).ok()?),
-        );
+    if let Some(active) = ActiveCredentials::keeping(name, path) {
+        return active
+            .read(&active.pool, provider, name, parse)
+            .await
+            .ok()?;
     }
     let file = crate::secret_file::read(path).await.ok()?;
     parse(file.as_str())
+}
+
+/// [`credential`] read through `executor`, for a caller that holds a connection and has its own way
+/// to read the `file` of the server's environment.
+pub async fn credential_or<'e, T>(
+    executor: impl PgExecutor<'e>,
+    provider: Provider,
+    name: &str,
+    path: &Path,
+    parse: impl FnOnce(&str) -> Option<T>,
+    file: impl std::future::Future<Output = Option<T>>,
+) -> Result<Option<T>, sqlx::Error> {
+    match ActiveCredentials::keeping(name, path) {
+        Some(active) => active.read(executor, provider, name, parse).await,
+        None => Ok(file.await),
+    }
 }
 
 // A provider's normal authentication code may read the file more than once
@@ -850,6 +911,11 @@ const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
     ),
     (Provider::Entra, "OPEN_COMPLIANCE_ENTRA_TENANT_ID", None),
     (Provider::Fleet, "OPEN_COMPLIANCE_FLEET_URL", Some("")),
+    (
+        Provider::Hibob,
+        "OPEN_COMPLIANCE_HIBOB_SERVICE_USER_ID",
+        None,
+    ),
     (Provider::Intune, "OPEN_COMPLIANCE_INTUNE_TENANT_ID", None),
     (Provider::JamfPro, "OPEN_COMPLIANCE_JAMF_PRO_URL", Some("")),
     (Provider::Jira, "OPEN_COMPLIANCE_JIRA_CLOUD_ID", None),
@@ -1096,6 +1162,98 @@ pub async fn record_removal(
     Ok(before.configured && !after.configured)
 }
 
+/// Deletes every value the app keeps for `connection` in `scope`, also one the environment hides
+/// from the form. True when there was one.
+pub async fn delete_saved(
+    tx: &mut sqlx::PgConnection,
+    scope: Scope<'_>,
+    connection: &'static Connection,
+) -> Result<bool, sqlx::Error> {
+    let keys: Vec<&str> = connection.fields.iter().map(|field| field.key).collect();
+    let deleted = sqlx::query(
+        "DELETE FROM connector_settings
+          WHERE provider = $1 AND setting = ANY($2) AND workspace_id IS NOT DISTINCT FROM $3",
+    )
+    .bind(connection.provider.as_str())
+    .bind(keys)
+    .bind(scope.workspace_id())
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if scope == Scope::Installation {
+        remove_leftovers(tx, &[connection]).await?;
+    }
+    Ok(deleted)
+}
+
+/// Whether the installation's settings of `connection` are those of `workspace`.
+async fn serves<'e>(
+    executor: impl PgExecutor<'e>,
+    connection: &'static Connection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    let named = match config::environment(connection.workspace) {
+        Some(named) => Some(named),
+        None => sqlx::query_scalar::<_, Option<String>>(
+            "SELECT value FROM connector_settings
+                  WHERE workspace_id IS NULL AND provider = $1 AND setting = $2",
+        )
+        .bind(connection.provider.as_str())
+        .bind(connection.workspace)
+        .fetch_optional(executor)
+        .await?
+        .flatten(),
+    };
+    Ok(named.is_some_and(|named| named.trim() == workspace))
+}
+
+/// What [`forget`] deleted.
+#[must_use = "the server still runs the connector with a deleted key until it reloads"]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Forgotten {
+    /// The connector has no longer everything it needs to connect.
+    pub unconfigured: bool,
+    installation: bool,
+}
+
+impl Forgotten {
+    /// Loads the server's connectors again without the installation's deleted settings. Call it
+    /// once the deletion is committed. A workspace's own settings are read when they are used.
+    pub fn reload(self) {
+        if self.installation {
+            request_reload();
+        }
+    }
+}
+
+/// Deletes what the app keeps to connect `provider` for `workspace`. Disconnect calls it for a
+/// connector that seals a copy of its key with the connection: it says that the key is deleted, so
+/// the one the form saved goes too. Take [`lock_own`] before the connector's other locks.
+pub async fn forget(
+    tx: &mut sqlx::PgConnection,
+    provider: Provider,
+    workspace: &str,
+    member_id: &str,
+) -> Result<Forgotten, sqlx::Error> {
+    let mut forgotten = Forgotten::default();
+    let Some(connection) = connection(provider) else {
+        return Ok(forgotten);
+    };
+    for scope in [Scope::Workspace(workspace), Scope::Installation] {
+        if scope == Scope::Installation && !serves(&mut *tx, connection, workspace).await? {
+            continue;
+        }
+        let before = setup(&mut *tx, scope, connection).await?;
+        if delete_saved(tx, scope, connection).await? {
+            forgotten.unconfigured |=
+                record_removal(tx, scope, connection, workspace, member_id, &before, true).await?;
+            forgotten.installation |= scope == Scope::Installation;
+        }
+    }
+    Ok(forgotten)
+}
+
 /// Ends the removals of connectors that have their settings again without a save in the app: the
 /// server's environment now sets them.
 async fn end_removals(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
@@ -1271,7 +1429,8 @@ pub fn set_after(fields: &[Current], changes: &[(String, Change)], key: &str) ->
 
 /// The settings that decide which server receives the connector's secret: a whole address, or a
 /// site, account or region under its provider's own domain. An identifier the provider reads on
-/// one fixed address, such as a tenant or an organization, is not one.
+/// one fixed address, such as a tenant or an organization, is not one. HiBob's service user is one
+/// all the same: its token opens nothing for another service user, so the two change together.
 const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_AUTH0_DOMAIN",
     "OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN",
@@ -1279,6 +1438,8 @@ const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
     "OPEN_COMPLIANCE_DATADOG_SITE",
     "OPEN_COMPLIANCE_FLEET_URL",
+    "OPEN_COMPLIANCE_GITHUB_URL",
+    "OPEN_COMPLIANCE_HIBOB_SERVICE_USER_ID",
     "OPEN_COMPLIANCE_JAMF_PRO_URL",
     "OPEN_COMPLIANCE_KANDJI_URL",
     "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
@@ -1298,9 +1459,10 @@ const ADDRESSES: &[&str] = &[
 ];
 
 /// Certificates a form keeps like a secret. Sending one to another server gives nothing away, but
-/// it says which server is trusted with the secret, so replacing it moves the secret like an
-/// address.
+/// it says which server is trusted with the secret, so adding or replacing it moves the secret like
+/// an address.
 pub const PUBLIC_CERTIFICATES: &[&str] = &[
+    "OPEN_COMPLIANCE_GITHUB_CA_FILE",
     "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
     "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
 ];
@@ -1314,6 +1476,13 @@ pub fn moves_secrets(key: &str) -> bool {
         || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
 }
 
+/// The address an empty `OPEN_COMPLIANCE_GITHUB_URL` stands for.
+const GITHUB_COM: &str = "https://github.com";
+
+/// Secrets a connector also reads from the environment under a name the form has no field for.
+const ENVIRONMENT_SECRETS: &[(Provider, &str)] =
+    &[(Provider::Github, "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY")];
+
 /// Whether `connection` has a setting that decides where its secret goes.
 pub fn has_address(connection: &Connection) -> bool {
     connection
@@ -1326,25 +1495,71 @@ pub fn has_address(connection: &Connection) -> bool {
 /// `fields`. A secret goes only to the address it was entered for, so the save must enter it
 /// again or remove it, whether the connector runs or is turned off.
 pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes)
+        .next()
+        .is_some()
+}
+
+/// Whether one of the secrets of [`sends_kept_secret_elsewhere`] is the server's environment's. The
+/// form cannot take it again, so the change belongs in the environment too.
+pub fn sends_environment_secret_elsewhere(
+    fields: &[Current],
+    changes: &[(String, Change)],
+) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes).any(|kept| kept.source == Source::Environment)
+}
+
+/// Whether two values of the setting `key` name one address. An empty GitHub address is github.com.
+fn same_address(key: &str, saved: &str, entered: &str) -> bool {
+    let address = |value: &str| {
+        let value = value.trim();
+        if key != "OPEN_COMPLIANCE_GITHUB_URL" {
+            return value.to_owned();
+        }
+        match value.trim_end_matches('/').to_ascii_lowercase() {
+            github_com if github_com == GITHUB_COM => String::new(),
+            other => other,
+        }
+    };
+    address(saved) == address(entered)
+}
+
+fn kept_secrets_sent_elsewhere<'a>(
+    fields: &'a [Current],
+    changes: &'a [(String, Change)],
+) -> impl Iterator<Item = &'a Current> {
     let moved = fields.iter().any(|current| {
         let certificate = PUBLIC_CERTIFICATES.contains(&current.field.key);
         (certificate || ADDRESSES.contains(&current.field.key))
             && changes.iter().any(|(key, change)| {
                 key == current.field.key
                     && match change {
-                        Change::Set(_) if certificate => current.source != Source::Unset,
-                        Change::Set(value) => current.value.as_deref() != Some(value.trim()),
-                        Change::Clear => current.source != Source::Unset,
+                        Change::Set(_) if certificate => true,
+                        Change::Set(value) => !same_address(
+                            current.field.key,
+                            current.value.as_deref().unwrap_or_default(),
+                            value,
+                        ),
+                        // Without it only public authorities vouch for the same address.
+                        Change::Clear => {
+                            !certificate
+                                && current.source != Source::Unset
+                                && !same_address(
+                                    current.field.key,
+                                    current.value.as_deref().unwrap_or_default(),
+                                    "",
+                                )
+                        }
                     }
             })
     });
-    moved
-        && fields.iter().any(|current| {
-            current.field.secret
-                && !PUBLIC_CERTIFICATES.contains(&current.field.key)
-                && current.source != Source::Unset
-                && !changes.iter().any(|(key, _)| key == current.field.key)
-        })
+    fields.iter().filter(move |current| {
+        moved
+            && current.field.secret
+            && !PUBLIC_CERTIFICATES.contains(&current.field.key)
+            && current.source != Source::Unset
+            && !changes.iter().any(|(key, _)| key == current.field.key)
+    })
 }
 
 /// Why a save was refused.
@@ -1375,7 +1590,14 @@ pub fn validate(
         let field = connection
             .field(key)
             .ok_or_else(|| SaveError::UnknownSetting(key.clone()))?;
-        if scope.set_in_environment(field.key) {
+        // A key only the environment can hold belongs to the address the environment gives it.
+        if scope.set_in_environment(field.key)
+            || (matches!(change, Change::Set(_))
+                && moves_secrets(field.key)
+                && ENVIRONMENT_SECRETS.iter().any(|(provider, secret)| {
+                    *provider == connection.provider && scope.set_in_environment(secret)
+                }))
+        {
             return Err(SaveError::SetByEnvironment(key.clone()));
         }
         match change {

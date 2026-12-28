@@ -29,12 +29,17 @@ use crate::{
 pub mod bulk;
 pub mod closure;
 pub mod constants;
+pub mod exploited;
+pub mod export;
 pub mod import;
+pub mod likelihood;
 pub mod policy;
 pub mod store;
 pub mod types;
 
 pub use constants::BODY_LIMIT;
+pub use exploited::{ExploitedList, KnownExploited};
+pub use likelihood::{ExploitLikelihood, LikelihoodList};
 pub use types::{
     AcceptanceDecision, AcceptanceDecisionKind, AcceptanceState, ApplyVulnerabilityImport,
     ChangeVulnerabilityOwner, ClosedTimeliness, CreateVulnerability, DecideFalsePositive,
@@ -55,6 +60,7 @@ pub use types::{
 
 use closure::require_version_read;
 use constants::PAGE_SIZE;
+use exploited::{HAS_LIST_SQL, LISTED_ON_SQL};
 use policy::effective_policy;
 use store::{
     EFFECTIVE_STATUS_SQL, Reader, VulnerabilityRow, bind_session, check_history_replay,
@@ -88,8 +94,22 @@ pub async fn list(
 ) -> Result<Json<VulnerabilityPage>, AppError> {
     let (mut tx, member, reader) = vulnerability_reader(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let filters = query.normalize()?;
     let due_soon = due_soon_days(window);
+    let page = read_page(&mut tx, member, reader, query, due_soon, PAGE_SIZE).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(page))
+}
+
+/// The list under `query`, `page_size` vulnerabilities at a time, as `reader` may see it.
+async fn read_page(
+    tx: &mut PgConnection,
+    member: Member,
+    reader: Reader,
+    query: VulnerabilityListQuery,
+    due_soon: Option<i32>,
+    page_size: usize,
+) -> Result<VulnerabilityPage, AppError> {
+    let filters = query.normalize()?;
     let fields = vulnerability_fields("$13", reader, "$2");
     let timeliness = timeliness_sql("$13");
     let visible = reader.visible_sql("$2");
@@ -115,6 +135,7 @@ pub async fn list(
            AND ($10::text IS NULL OR v.owner_member_id = $10)
            AND ($11::date IS NULL OR v.found_at >= $11)
            AND ($12::date IS NULL OR v.found_at <= $12)
+           AND ($16::boolean IS NULL OR ({HAS_LIST_SQL} AND cardinality(v.cve_ids) > 0 AND ({LISTED_ON_SQL} IS NOT NULL) = $16))
          ORDER BY {order}
          LIMIT $14 OFFSET $15",
         order = filters.sort.order_sql(),
@@ -132,19 +153,20 @@ pub async fn list(
     .bind(filters.found_from)
     .bind(filters.found_to)
     .bind(due_soon)
-    .bind((PAGE_SIZE + 1) as i64)
+    .bind((page_size + 1) as i64)
     .bind(filters.offset)
+    .bind(filters.exploited)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
 
-    let mut vulnerabilities = Vec::with_capacity(rows.len().min(PAGE_SIZE));
+    let mut vulnerabilities = Vec::with_capacity(rows.len());
     for row in rows {
         vulnerabilities.push(row.into_vulnerability(reader)?);
     }
-    let has_more = vulnerabilities.len() > PAGE_SIZE;
+    let has_more = vulnerabilities.len() > page_size;
     if has_more {
-        vulnerabilities.truncate(PAGE_SIZE);
+        vulnerabilities.truncate(page_size);
     }
     let next_before = (has_more && filters.sort == VulnerabilitySort::Newest)
         .then(|| vulnerabilities.last().map(|item| item.id.clone()))
@@ -161,7 +183,9 @@ pub async fn list(
             COUNT(*) FILTER (WHERE ({summary_timeliness}) = 'on_time')::bigint AS fixed_on_time,
             COUNT(*) FILTER (WHERE ({summary_timeliness}) = 'late')::bigint AS fixed_late,
             COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) = 'accepted')::bigint AS accepted,
-            COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) = 'false_positive')::bigint AS false_positive
+            COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) = 'false_positive')::bigint AS false_positive,
+            COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) IN ('open', 'in_progress')
+                             AND {LISTED_ON_SQL} IS NOT NULL)::bigint AS open_exploited
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
            AND {visible}
@@ -177,17 +201,21 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
-    tx.commit().await.map_err(errors::database_unavailable)?;
+    let exploited_list = exploited::read_list(tx).await?;
+    let likelihood_list = likelihood::read_list(tx).await?;
+
     people::as_seen_by(member.role, &mut vulnerabilities);
     names_as_seen_by(&member, &mut vulnerabilities);
 
-    Ok(Json(VulnerabilityPage {
+    Ok(VulnerabilityPage {
         access: member,
         vulnerabilities,
         next_before,
         has_more,
         summary,
-    }))
+        exploited_list,
+        likelihood_list,
+    })
 }
 
 #[utoipa::path(

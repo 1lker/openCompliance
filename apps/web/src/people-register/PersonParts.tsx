@@ -9,10 +9,13 @@ import { ContentStack, InlineFacts, ListRow, PageFailure, Rows, RowSummary } fro
 import { OutcomeSection } from "../ui/layout/OutcomePanel";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { ConnectorTrainingState } from "./ConnectorTrainingState";
-import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
+import { deviceName, osText } from "./DeviceList";
+import { DeviceSettingsMark } from "./deviceSettings";
 import { deviceKey } from "./devicesTransport";
 import { PeopleStatus } from "./PeopleStatus";
-import { devicesPageQuery, personTrainingRecordsQuery } from "./queries";
+import { EarlierAnswers } from "./statedSettings";
+import { StatementDue, StatementFacts, StatementMark } from "./StatedComputers";
+import { devicesPageQuery, statementsPageQuery, personTrainingRecordsQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { RegisterPerson } from "./transport";
 
@@ -97,6 +100,30 @@ export function PersonTrainingRecords({ isPage = false, access, personId, hasEma
   );
 }
 
+/** What the person states about their own computer, under their managed devices and never among them; nothing when they are not asked. */
+export function PersonComputerStatement({ isPage = false, access, personId }: { isPage?: boolean; access: WorkspaceAccess; personId: string }) {
+  const { t } = useTranslation("people");
+  const query = useQuery(statementsPageQuery(access, { person: personId, page: 1 }));
+  const entry = query.data?.people[0];
+  if (!entry && !(isPage && query.isError)) return null;
+  return (
+    <PersonBlock isPage={isPage} title={t("ownComputer.personTitle")}>
+      {entry ? (
+        <>
+          <RowSummary
+            wrapFacts
+            title={t("ownComputer.computer")}
+            status={<StatementMark entry={entry} />}
+            meta={<StatementFacts entry={entry} />}
+            date={<StatementDue entry={entry} />}
+          />
+          <EarlierAnswers statements={entry.earlier} />
+        </>
+      ) : <PageFailure kind="load" title={t("ownComputer.couldNotLoad")} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
+    </PersonBlock>
+  );
+}
+
 /** A person's managed devices in their peek, each linking to its own peek on the Devices tab; the panel says nothing when they have none, their own page does. */
 export function PersonDevices({ isPage = false, access, personId }: { isPage?: boolean; access: WorkspaceAccess; personId: string }) {
   const { t } = useTranslation("people");
@@ -120,7 +147,7 @@ export function PersonDevices({ isPage = false, access, personId }: { isPage?: b
             wrapFacts
             key={deviceKey(device)}
             title={<Link href={peopleHref({ tab: "devices", peek: deviceKey(device) })}><bdi>{deviceName(device)}</bdi></Link>}
-            status={<DeviceStandingMark device={device} />}
+            status={<DeviceSettingsMark device={device} />}
             meta={<InlineFacts items={[osText(device), device.source]} />}
           />
         ))}

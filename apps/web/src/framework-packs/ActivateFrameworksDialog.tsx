@@ -13,7 +13,7 @@ function activationDescription(names: readonly string[], requirementCount?: numb
   if (isIso) {
     return translate("startsTracking1AndOpensTheISOIEC", { value: countText });
   }
-  return translate("startsTracking1AndReadinessGapsFor2", { value: countText, second: names[0] });
+  return translate("startsTracking1AndReadinessGapsFor2", { value: countText });
 }
 
 /** The one confirmation before a framework is activated, on the Frameworks list and in the starter controls flow. */
@@ -92,7 +92,7 @@ export function ActivateFamilyDialog({ family, available, isBusy, error, onConfi
   return (
     <FormDialog
       title={t("activate1", { value: family.name })}
-      subtitle={t("mandatoryCategory", { value: family.base.label, second: family.partsLabel })}
+      subtitle={t("mandatoryCategory", { value: family.base.label })}
       submitLabel={error ? t("tryAgainText") : t("activate1Text", { value: family.name })}
       isSubmitting={isBusy}
       error={error}

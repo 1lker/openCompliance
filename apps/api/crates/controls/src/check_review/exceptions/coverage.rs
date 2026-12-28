@@ -308,6 +308,23 @@ pub(crate) async fn failing_resources(
     Ok(named.map(|named| named.0).unwrap_or_default())
 }
 
+/// Whether an exception accepting `accepted` (`None`: the whole rule and target) accepts every
+/// failure of the run `check_id` it was proposed on.
+pub(crate) async fn accepts_run(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_id: &str,
+    accepted: Option<Vec<&str>>,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar("SELECT check_exception_accepts_run($1, $2, $3)")
+        .bind(workspace)
+        .bind(check_id)
+        .bind(accepted)
+        .fetch_one(connection)
+        .await
+        .map_err(database_error)
+}
+
 /// For an operator or approver: the newest approved exception in force, decided on another run
 /// of the rule and target of the failed run `check_id` before it ran, that accepts some of the
 /// resources the run failed on but not every failure. `None` when the run is covered.

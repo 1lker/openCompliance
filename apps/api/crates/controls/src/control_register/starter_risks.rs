@@ -1,6 +1,6 @@
 //! The starter risk library: common risks written in the project's own words, each naming the
-//! starter controls that treat it. An operator adopts the ones that apply; each starts active
-//! and links to the named controls already in the register.
+//! starter controls that treat it. An operator adopts the ones that apply; each starts active, or
+//! as a draft where nobody has looked at its rating yet, and links to the named controls already in the register.
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -394,6 +394,10 @@ pub struct AdoptStarterRisks {
     entry_ids: Vec<String>,
     /// An operator who owns every created risk.
     owner_member_id: String,
+    /// Whether the risks stay drafts until someone reassesses them, for a caller that adopts them before anyone has
+    /// looked at the suggested ratings. Without it they start active.
+    #[serde(default)]
+    as_drafts: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -493,7 +497,7 @@ async fn read(
     request_body = AdoptStarterRisks,
     responses(
         (status = 200, description = "The adoption already recorded for this request ID; nothing new was created", body = RiskAdoptionResponse),
-        (status = 201, description = "Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names", body = RiskAdoptionResponse),
+        (status = 201, description = "Risks created at revision 1, active or as drafts, with the suggested assessment and treatment, each linked to the adopted controls its entry names", body = RiskAdoptionResponse),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
@@ -519,11 +523,13 @@ pub async fn adopt(
     if sorted_ids.is_empty() || sorted_ids.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err(invalid());
     }
-    let digest = super::starter_controls::request_digest(&(
-        input.library_version,
-        &sorted_ids,
-        &input.owner_member_id,
-    ));
+    let adopted = (input.library_version, &sorted_ids, &input.owner_member_id);
+    // An active adoption keeps the digest it had before drafts could be asked for, so it still replays.
+    let digest = if input.as_drafts {
+        super::starter_controls::request_digest(&(adopted, "drafts"))
+    } else {
+        super::starter_controls::request_digest(&adopted)
+    };
     access::lock_workspace(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
@@ -588,8 +594,8 @@ pub async fn adopt(
 
     let adoption_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO starter_risk_adoptions
-            (workspace_id, library_version, owner_member_id, request_digest, recorded_by_member_id, request_id)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            (workspace_id, library_version, owner_member_id, request_digest, recorded_by_member_id, request_id, as_drafts)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(library.version)
@@ -597,6 +603,7 @@ pub async fn adopt(
     .bind(&digest)
     .bind(&member.member_id)
     .bind(&request_id)
+    .bind(input.as_drafts)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;

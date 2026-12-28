@@ -179,7 +179,6 @@ function GitlabConnectDrawerInner({
       <FormSection title={t("providers.common.schedule")}>
       <CheckboxInput
         label={t("providers.common.enableScheduledCollection")}
-        description={t("providers.gitlab.automaticallyCollectMergeRequestsAndProjectApprovalSettings")}
         value={scheduleEnabled}
         onChange={setScheduleEnabled}
         isDisabled={busy}

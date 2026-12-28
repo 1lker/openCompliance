@@ -102,7 +102,7 @@ export function ConnectRenderDrawer({
       onSubmit={submit}
       onClose={onClose}
     >
-      <FormSection title={t("providers.common.connection")} description={t("providers.render.verifiesYourServerCredentialAndConnectsThisRender")}>
+      <FormSection title={t("providers.common.connection")}>
       <Selector
         label={t("providers.render.workspacePlan")}
         labelTooltip={t("providers.render.renderSAPIDoesNotReportBillingTiers")}

@@ -1,0 +1,10 @@
+# On top of compose.yaml and the approval example, for the app that dast.yml attacks: no name server
+# answers, so a connector route called with random input finds no provider. The workflow also
+# refuses every connection the containers open to the outside.
+services:
+  app:
+    dns: 127.0.0.1
+    environment:
+      OPEN_COMPLIANCE_UPDATE_CHECK: "false"
+  db:
+    dns: 127.0.0.1

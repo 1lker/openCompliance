@@ -10,6 +10,7 @@
 
 mod catalog;
 mod eval;
+mod untested;
 
 use std::collections::BTreeMap;
 
@@ -1023,6 +1024,12 @@ impl Service {
             .suspended
             .as_deref()
             .is_some_and(|status| status.eq_ignore_ascii_case("suspended"))
+    }
+
+    /// Whether Render serves this kind of service on custom domains.
+    pub(crate) fn has_custom_domains(&self) -> bool {
+        self.service_type.eq_ignore_ascii_case("web_service")
+            || self.service_type.eq_ignore_ascii_case("static_site")
     }
 }
 

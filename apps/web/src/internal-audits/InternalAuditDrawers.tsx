@@ -444,7 +444,7 @@ export function InternalAuditFormDrawer({
       error={error || undefined}
     >
       {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
-      <FormSection title={t("basics")} description={existing ? undefined : t("recordScopeCriteriaAndAuditorIndependence")}>
+      <FormSection title={t("basics")}>
         <TextInput
           label={t("auditTitle")}
           value={title}
@@ -473,7 +473,6 @@ export function InternalAuditFormDrawer({
       <FormSection title={t("scope")}>
         <TextArea
           label={t("auditScope")} status={missingStatus("scope")}
-          labelTooltip={t("systemsTeamsProcessesOrLocationsCovered")}
           value={scope}
           onChange={setScope}
           rows={3}
@@ -482,7 +481,6 @@ export function InternalAuditFormDrawer({
         />
         <TextArea
           label={t("auditCriteria")} status={missingStatus("criteria")}
-          labelTooltip={t("policiesStandardsOrControlRequirementsEvaluatedAgainst")}
           value={criteria}
           onChange={setCriteria}
           rows={3}
@@ -508,7 +506,6 @@ export function InternalAuditFormDrawer({
         <MultiSelector
           triggerDisplay="labels"
           label={t("auditedControls")}
-          labelTooltip={t("checkedAgainstTheAuditorForIndependence")}
           placeholder={loadingOptions ? t("loadingControls") : t("chooseAuditedControls")}
           formatValue={formatMultiFilterValue}
           options={controlOptions.map(({ value, label }) => ({ value, label }))}

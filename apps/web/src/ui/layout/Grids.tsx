@@ -104,8 +104,10 @@ type StatFigure =
 export function StatTile(props: StatFigure & TileLink & {
   label: ReactNode;
   facts?: readonly [ReactNode] | readonly [ReactNode, ReactNode];
+  /** The list the tile's link opens is the one shown on the page now. */
+  isCurrent?: boolean;
 }) {
-  const { label, value, unit, progress, facts, href, linkLabel } = props;
+  const { label, value, unit, progress, facts, href, linkLabel, isCurrent = false } = props;
   const body = (
     <div className="oc-stat-tile-body">
       <div className="oc-stat-tile-head">
@@ -129,7 +131,12 @@ export function StatTile(props: StatFigure & TileLink & {
     </div>
   );
   if (href !== undefined) {
-    return <ClickableCard href={href} label={linkLabel} padding={5} className="oc-stat-tile">{body}</ClickableCard>;
+    return (
+      <ClickableCard href={href} label={linkLabel} padding={5} className="oc-stat-tile" aria-current={isCurrent ? "true" : undefined}
+        data-current={isCurrent || undefined}>
+        {body}
+      </ClickableCard>
+    );
   }
   return <Card padding={5} className="oc-stat-tile">{body}</Card>;
 }
@@ -160,50 +167,6 @@ export function WideTile(props: TileLink & {
       {href !== undefined
         ? <ClickableCard href={href} label={linkLabel} padding={4} className="oc-stat-tile">{line}</ClickableCard>
         : <Card padding={4} className="oc-stat-tile">{line}</Card>}
-    </div>
-  );
-}
-
-/**
- * One share and the parts it is made of, across a whole row of its `TileGrid`: the label, the share drawn large with
- * its count, one bar the width of the tile, and under a hairline each part as its own small meter (name, count, bar).
- * The parts sit side by side from 40rem and one under another on a phone, so three bars of one measure are one card
- * instead of three tiles of unequal height.
- */
-export function BreakdownTile({ label, value, unit, progress, parts }: {
-  label: ReactNode;
-  value: ReactNode;
-  unit?: ReactNode;
-  progress: TileProgress;
-  parts: readonly { key: string; name: ReactNode; figure: ReactNode; progress: TileProgress }[];
-}) {
-  return (
-    <div className="oc-wide-tile">
-      <Card padding={5} className="oc-stat-tile">
-        <div className="oc-stat-tile-body">
-          <div className="oc-stat-tile-head"><span className="oc-stat-tile-label">{label}</span></div>
-          <div className="oc-stat-tile-figure">
-            <span className="oc-stat-tile-value">{formatFigure(value)}</span>
-            {unit !== undefined && unit !== null && <>{" "}<span className="oc-stat-tile-unit">{unit}</span></>}
-          </div>
-          <div className="oc-stat-tile-bar">
-            <ProgressBar label={progress.label} value={progress.value} max={progress.max} isLabelHidden />
-          </div>
-          {parts.length > 0 && (
-            <div className="oc-breakdown-parts">
-              {parts.map((part) => (
-                <div key={part.key} className="oc-breakdown-part">
-                  <div className="oc-breakdown-part-head">
-                    <span className="oc-breakdown-part-name">{part.name}</span>
-                    <span className="oc-breakdown-part-figure">{part.figure}</span>
-                  </div>
-                  <ProgressBar label={part.progress.label} value={part.progress.value} max={part.progress.max} isLabelHidden />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </Card>
     </div>
   );
 }

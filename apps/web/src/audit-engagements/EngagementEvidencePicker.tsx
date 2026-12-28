@@ -23,7 +23,7 @@ import {
   RecordPicker, SelectionTray, type PickerFilter, type PickerRecord, type TrayItem,
 } from "../ui/pickers/RecordPicker";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { truncateMiddle } from "../ui/truncate";
 import {
@@ -199,7 +199,7 @@ function FindingVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <AuditLifecycleText kind="prowler_verdict" state="excepted" />;
+      return <LifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 
@@ -302,7 +302,8 @@ function candidateKindLabel(detail: EvidenceCandidateDetail): string {
   }
 }
 
-function candidateReference(detail: EvidenceCandidateDetail): string | undefined {
+/** `policyRevisions` are the revisions the engagement takes: those in force in its period. */
+function candidateReference(detail: EvidenceCandidateDetail, policyRevisions?: readonly number[] | null): string | undefined {
   switch (detail.kind) {
     case "check":
       return checkSubjectText(detail) || undefined;
@@ -326,7 +327,9 @@ function candidateReference(detail: EvidenceCandidateDetail): string | undefined
     case "prowler_evidence":
       return `${detail.controlTitle} · ${detail.prowlerCheckId}`;
     case "policy":
-      return translate("versionLatestPublishedRevision", { latestPublishedRevision: detail.latestPublishedRevision });
+      return (policyRevisions?.length ? policyRevisions : [detail.latestPublishedRevision])
+        .map((revision) => translate("versionLatestPublishedRevision", { latestPublishedRevision: revision }))
+        .join(" · ");
     case "risk":
     case "internal_audit":
     case "management_review":
@@ -346,7 +349,7 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
       return (
         <InlineRow>
           <FindingVerdictMark verdict={detail.effectiveVerdict} />
-          {detail.superseded && <AuditLifecycleText kind="record" state="superseded" />}
+          {detail.superseded && <LifecycleText kind="record" state="superseded" />}
         </InlineRow>
       );
     case "prowler_evidence":
@@ -358,7 +361,7 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
         </TightStack>
       );
     case "report":
-      return <AuditLifecycleText kind="finding" state={detail.outcome} />;
+      return <LifecycleText kind="finding" state={detail.outcome} />;
     case "manual_evidence":
       return <Text color="secondary">{translate("revision")} {detail.controlRevision}</Text>;
     case "document_version":
@@ -939,7 +942,7 @@ export function EngagementEvidencePicker({
       key: rowKey,
       title: detail.kind === "check" ? testTitle(item.title) : item.title,
       kind: candidateKindLabel(detail),
-      reference: candidateReference(detail),
+      reference: candidateReference(detail, preview.periodValid ? previewAnswer?.policyRevisions : undefined),
       result: candidateResult(detail),
       date: periodRecord && preview.periodValid
         ? refusedAnswer
@@ -1618,18 +1621,11 @@ export function EngagementEvidencePicker({
         <Heading level={3} accessibilityLevel={2} id="engagement-evidence-picker-heading">
           {mode === "create" ? auditT("evidence") : auditT("chooseEvidenceToAdd")}
         </Heading>
-        <Text color="secondary">
-          {mode === "create"
-            ? auditT("selectingARecordPinsItsRevisionForThisEngagement")
-            : auditT("recordsAlreadyInThisEngagementAreDisabled")}
-        </Text>
+        {mode === "create" && (
+          <Text color="secondary">{auditT("selectingARecordPinsItsRevisionForThisEngagement")}</Text>
+        )}
       </TightStack>
 
-      <GovernancePicker access={access} disabled={submitting || atLimit} selected={bundle.registers}
-        held={held?.registerIds} onAuthFailure={onAuthFailure}
-        onSelect={({ id, title, revision, kind }) => onChangeBundle(prev => ({
-          ...prev, registers: [...prev.registers, { id, title, revision, kind }],
-        }))} />
       {!candidates.scopeFailed && preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
       <RecordPicker
@@ -1747,6 +1743,12 @@ export function EngagementEvidencePicker({
       )}
 
       {policyVersionsSlot}
+
+      <GovernancePicker access={access} disabled={submitting || atLimit} selected={bundle.registers}
+        held={held?.registerIds} onAuthFailure={onAuthFailure}
+        onSelect={({ id, title, revision, kind }) => onChangeBundle(prev => ({
+          ...prev, registers: [...prev.registers, { id, title, revision, kind }],
+        }))} />
 
       <FormDrawerFooterContent>
         <SelectionTray

@@ -115,7 +115,6 @@ export default function UpdatesPage({ access, settings, tabs, notice }: {
         <EmptyState
           variant="first-use"
           headingLevel={2}
-          hint={settings.publicVisible ? t("hint") : undefined}
           action={publicPage}
         >
           {t("empty")}

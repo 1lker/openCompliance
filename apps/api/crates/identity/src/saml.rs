@@ -1,4 +1,5 @@
 //! Workspace SAML configuration. The server imports public IdP certificates and sends unsigned requests.
+mod confirm_page;
 mod login;
 use crate::{AppError, AppState, ErrorCode, access, errors};
 use axum::{Json, extract::State, http::HeaderMap};

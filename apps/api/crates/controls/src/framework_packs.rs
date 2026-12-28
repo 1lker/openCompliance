@@ -11,17 +11,21 @@ use crate::{
     valid_id,
 };
 
-pub use open_compliance_parsers::framework_packs::{catalogue, format};
+pub use open_compliance_parsers::framework_packs::{catalogue, format, publisher};
 
+pub mod applicability;
 pub mod control_tests;
 pub mod crosswalks;
 pub mod editions;
 pub mod editor;
 pub mod families;
 pub mod gaps;
+pub mod kept_figures;
+pub mod levels;
 pub mod packs;
-pub mod publisher;
+pub mod past_tests;
 pub mod readiness;
+pub mod suggestions;
 
 /// SQL: the requirement aliased `r` is a section, a heading over child requirements that
 /// controls cannot be mapped to: the pack marked it so, or left it unmarked and it is the parent
@@ -147,4 +151,35 @@ async fn active_pack(
         }
         None => Err(not_found()),
     }
+}
+
+/// A framework the workspace works with now, for a feature outside this module that exports it.
+pub struct ActivePack {
+    pub id: i64,
+    pub name: String,
+    pub framework: String,
+    pub edition: String,
+}
+
+/// The active framework `path` names, or the refusal its own screens give.
+pub async fn require_active_pack(
+    connection: &mut PgConnection,
+    member: &Member,
+    path: PackPath,
+) -> Result<ActivePack, AppError> {
+    let pack = active_pack(connection, member, &path, false).await?;
+    let name = sqlx::query_scalar::<_, String>(
+        "SELECT name FROM framework_packs WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(pack.id)
+    .fetch_one(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(ActivePack {
+        id: pack.id,
+        name,
+        framework: path.framework,
+        edition: path.edition,
+    })
 }

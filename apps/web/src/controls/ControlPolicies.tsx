@@ -156,9 +156,6 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint={canManage
-            ? t("linkAPolicyThatSupportsThisControl")
-            : t("noPoliciesAreLinkedToThisControl")}
         >
           {t("noPoliciesLinked")}
         </EmptyState>

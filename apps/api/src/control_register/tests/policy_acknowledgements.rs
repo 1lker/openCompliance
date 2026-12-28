@@ -218,6 +218,17 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                     .get(header::LOCATION)
                     .and_then(|location| location.to_str().ok())
                     .is_some_and(|location| location.ends_with("role_not_allowed"));
+            // The provider's form reaches this public route without a session. One that holds no
+            // answer goes back to the sign-in screen, and signs nobody in.
+            if method == "post" && template == "/api/saml/{workspace}/acs" {
+                assert_eq!(response.status(), StatusCode::SEE_OTHER);
+                assert_eq!(
+                    response.headers()[header::LOCATION],
+                    "/?signIn=not_finished"
+                );
+                assert!(!response.headers().contains_key(header::SET_COOKIE));
+                continue;
+            }
             assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
             if method == "get" && template == "/api/v1/openapi.json" {
                 assert_eq!(response.status(), StatusCode::OK);
@@ -744,7 +755,7 @@ async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment
             "decision": "approved",
             "reason": "Ready for distribution.",
             "singleOperator": true,
-            "effectiveFrom": sqlx::query_scalar::<_, String>("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date::text").fetch_one(&pool).await.unwrap()
+            "effectiveFrom": open_compliance_core::test_support::utc_today(&pool).await
         })),
     )
     .await;
@@ -916,11 +927,7 @@ async fn non_participant_acknowledgement_cross_workspace_deactivated_and_revoked
     let rev_b = sign_in(&pool, &app, &ws_b, "rev-b", Role::Reviewer).await;
     let test_b = sign_in(&pool, &app, &ws_b, "test-b", Role::Tester).await;
     let hidden = (StatusCode::NOT_FOUND, json!({"error": "not_found"}));
-    let today: String =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date::text")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today = open_compliance_core::test_support::utc_today(&pool).await;
 
     // Publish policy rev 1 in ws_a.
     let (status, created) = call(

@@ -9,7 +9,8 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { formatNumber } from "../i18n";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { Rows, TightStack } from "../ui/layout";
+import { OriginText } from "../security-questionnaires/AnswerSource";
+import { InlineFacts, Rows, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { reachesSection } from "../workspace-session/capabilities";
 import { availabilityKey, readAvailability, requestDraft, type DraftInput } from "./transport";
@@ -105,9 +106,12 @@ export default function DraftAction({ access, input, drafting, busy, visitor, pr
             <TightStack>
               <Text weight="semibold">{t("sources")}</Text>
               <Rows aria-label={t("sources")}>
-                {draft.data.sources.map(({ kind, id, title, revision }) => (
+                {draft.data.sources.map(({ kind, id, title, revision, origin }) => (
                   <ListItem key={kind + ":" + id} label={<Text dir="auto">{kind === "workspace" ? t("workspace") : title}</Text>}
-                    description={revision != null ? t("revision", { source: t(kind), revision: formatNumber(revision) }) : undefined} />
+                    description={<InlineFacts items={[
+                      revision != null && t("revision", { source: t(kind), revision: formatNumber(revision) }),
+                      origin && <OriginText key="origin" origin={origin} />,
+                    ]} />} />
                 ))}
               </Rows>
             </TightStack>

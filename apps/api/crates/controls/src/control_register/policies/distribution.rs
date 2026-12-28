@@ -39,6 +39,7 @@ use crate::{
     errors, limits,
     people::{PersonRef, person_sql},
 };
+use open_compliance_core::csv_export::CsvSeparator;
 
 const MIN_DUE_DAYS: i32 = 1;
 const MIN_RENEWAL_MONTHS: i32 = 1;
@@ -275,6 +276,10 @@ pub struct PolicyDistributionRoundQuery {
 pub struct PolicyDistributionRoundExportQuery {
     #[param(inline)]
     pub format: PolicyExportFormat,
+    /// What stands between the cells of a CSV file: comma (default) or semicolon.
+    #[serde(default)]
+    #[param(inline, required = false)]
+    pub separator: CsvSeparator,
 }
 
 #[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
@@ -4564,5 +4569,5 @@ pub async fn export_round(
     tx.commit().await.map_err(errors::database_unavailable)?;
     let round_number = snapshot.round_number.unwrap_or(1);
     let stem = format!("policy-{id}-r{}-round-{round_number}", snapshot.revision);
-    export_response(query.format, &stem, &snapshot)
+    export_response(query.format, query.separator, &stem, &snapshot)
 }

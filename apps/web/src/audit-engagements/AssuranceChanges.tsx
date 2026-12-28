@@ -36,7 +36,8 @@ export default function AssuranceChanges({ items }: { items: readonly AssuranceC
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title={auditT("changesDuringFieldworkValue", { value: inlineCount(items.length) })}
+      title={auditT("changesDuringFieldworkValue")}
+      meta={inlineCount(items.length)}
       headingId="assurance-changes-heading"
       level={2}
       description={auditT("eachChangeToTheAuditTypeFrameworkProgramScope")}

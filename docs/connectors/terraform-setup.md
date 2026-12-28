@@ -12,7 +12,7 @@ You need a plan with team management: HCP Terraform Essentials, Standard or Prem
 4. Under **Settings** > **API tokens** > **Team Tokens**, create a token for the team and copy it. Choose an expiration you can keep track of.
 5. In Open Compliance, open **Connectors** > **Terraform** > **Connect Terraform** as an administrator. Leave **Terraform address** empty for `app.terraform.io`, or enter `https://app.eu.terraform.io` or your Terraform Enterprise address. Enter the organization name and the token, and choose **Save and connect**.
 6. In **Tests** > **Settings**, name your production workspaces or projects under **Terraform production applies need approval**, and set **Maximum owners and admins** under **Terraform owners and admins within the limit**.
-7. Choose **Run now**. Turn on a schedule if you want repeat runs.
+7. Choose **Run now**. The server then reads Terraform every 24 hours: change or turn that off on the connector's page.
 
 HCP Terraform in Europe has [groups instead of teams](https://developer.hashicorp.com/terraform/cloud-docs/europe). Create a group there for Open Compliance without the **Viewer** role, because that role also shows variables and state and Open Compliance refuses such a token. Give the group the custom permissions of step 2 in HCP Terraform, and create its token under **Settings** > **API tokens** > **Group Tokens**. This has not been tried with an organization in Europe. Only the approval test can give a result there: HashiCorp Cloud Platform, not Terraform, holds the second factor and the administrators.
 

@@ -400,14 +400,7 @@ function DpiaScreeningDrawer({
 
           <FormSection
             title={t("processing.criteria")}
-            description={(
-              <>
-                {t("processing.screeningHint")}
-                {requiresOverride && !singleOperatorWorkspace
-                  ? <>{" "}{t("processing.flaggedHint")}</>
-                  : ""}
-              </>
-            )}
+            description={requiresOverride && !singleOperatorWorkspace ? t("processing.flaggedHint") : undefined}
           >
             <Text type="supporting" color="secondary" role="status">
               {t("processing.screeningCount", {
@@ -471,7 +464,7 @@ function DpiaScreeningDrawer({
             labelTooltip={
               overrideNeededNow
                 ? t("processing.reasonRequired")
-                : t("processing.reasonHint")
+                : undefined
             }
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, reason: value }));

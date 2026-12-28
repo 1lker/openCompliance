@@ -457,12 +457,8 @@ export function DataSubjectRequestDetailPage({
         onAccessChange={onAccessChange}
       />
 
-      <DsrDetailOutcomeSection
-        request={request}
-        canManage={canManage}
-        showHeadingAction={primary !== "response"}
-        onRecordResponse={() => setDialog("response")}
-      />
+      {/* While it is open, the panel above says what the answer waits for, and its button or the menu records it. */}
+      {request.outcome && <DsrDetailOutcomeSection request={request} outcome={request.outcome} />}
 
       <DsrDetailEngagementsSection
         access={access}

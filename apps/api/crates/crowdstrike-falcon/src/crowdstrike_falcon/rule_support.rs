@@ -37,6 +37,20 @@ pub(super) fn checked_inc(counter: &mut u32) -> bool {
     }
 }
 
+/// Says beside a failure what could not be read, since more may fail there.
+pub(super) fn incomplete_reading(
+    detail: String,
+    observed_at: chrono::DateTime<chrono::Utc>,
+) -> crate::connector_contract::Observation {
+    crate::connector_contract::Observation {
+        key: "incomplete-reading".to_owned(),
+        label: "Not read in full".to_owned(),
+        detail: format!("{detail} The counts cover only what was read."),
+        source: super::rules::SOURCE.to_owned(),
+        observed_at,
+    }
+}
+
 /// Each failure is matched by its kind and ID and named as the evidence names it.
 /// Attach only a complete set, without displacing any of the existing portable evidence.
 pub(super) fn name_failures<'a>(

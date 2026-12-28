@@ -52,7 +52,7 @@
   "render": {
     "createKey": "No Render Dashboard, acesse Account Settings > API Keys > Create API key. Dê um nome à chave e selecione seu workspace.",
     "openApiKeys": "Abrir chaves de API",
-    "permissions": "Escolha Clear all e conceda Read só nestas linhas. Nunca escolha a predefinição Read only: ela pode ler segredos.",
+    "permissions": "Escolha Clear all e conceda Read só nestas linhas. Nunca escolha a predefinição Read only: ela pode ler segredos. A linha Workspaces também pode ler segredos de assinatura de webhooks; nós nunca fazemos isso.",
     "plan": "Somente um Admin em um workspace Pro, Scale ou Enterprise deve selecionar Audit logs. No Hobby, pule essa opção. Selecione Generate API key e copie a chave na hora. O Render a mostra por completo uma única vez.",
     "auditLog": "Opcional no Scale ou Enterprise. Um Org Owner pode selecionar a organização no menu do workspace e abrir Settings > Audit Logs > Audit Log API Keys > Create API key. Copie essa chave separada imediatamente.",
     "connect": "Escolha “Conectar Render”, cole a chave de API (e o ID da organização com a chave de auditoria, se criou uma) e salve. Depois escolha “Conectar Render” mais uma vez nesta página e selecione o workspace."

@@ -244,7 +244,6 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
       <FormSection>
         <CheckboxList
           label={t("destinations.events")}
-          description={t("destinations.eventsHelp")}
           value={events}
           isDisabled={busy}
           status={submitted && eventsProblem ? { type: "error", message: eventsProblem } : undefined}
@@ -477,7 +476,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
       ) : null}
       {!encryptionConfigured && (
         <NotSetUp
-          capability={t("destinations.title")}
+          labelledBy="notifications-destinations"
           consequence={t("destinations.requiresEncryption")}
           access={access}
           setupGuide={serverCapabilityGuideHref.notifications}

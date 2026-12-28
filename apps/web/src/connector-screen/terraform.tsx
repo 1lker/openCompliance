@@ -149,7 +149,6 @@ export const terraformScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.terraformSetup"); },
     get refusedAdvice() { return translate("connections.terraformRefused"); },
   },
-  get consequence() { return translate("connections.terraformRequired"); },
   runResult: (run, ruleId) => {
     const result = assessmentOf(run, ruleId);
     if (!result) return null;

@@ -46,6 +46,7 @@ import {
   focusRestoredTarget,
   isElementVisible,
   isUsableFallbackTarget,
+  keepPageOpener,
 } from "./useRestoreOverlayFocus";
 import { useCloseOnOutsidePress } from "./useCloseOnOutsidePress";
 import { useScrollEdges } from "./useScrollEdges";
@@ -495,7 +496,10 @@ export function PeekPanel({
     if (typeof document === "undefined") return;
     // Never steal focus from a modal FormDrawer/Dialog or another newly focused interactive control
     // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or a user-focused filter control).
-    if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
+    if (document.querySelector(ACTIVE_MODAL_SELECTOR)) {
+      keepPageOpener(opener);
+      return;
+    }
     const active = document.activeElement;
     const focusIsOrphaned =
       !active

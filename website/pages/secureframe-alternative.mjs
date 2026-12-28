@@ -4,13 +4,13 @@ export default alternative({
   file: "secureframe-alternative.mjs",
   slug: "secureframe-alternative",
   vendor: "Secureframe",
-  checked: "2026-12-14",
+  checked: "2026-12-25",
   title: "Open-source Secureframe alternative: free, self-hosted | Open Compliance",
   description:
     "Looking for a Secureframe alternative? Open Compliance is free, open-source and self-hosted compliance automation for SOC 2, ISO 27001, GDPR, HIPAA and more.",
   vendorFacts: {
     price: "Fundamentals starts at $7,500 a year; other packages are quoted.",
-    frameworks: "Depends on the plan you buy",
+    frameworks: "One each on Fundamentals and Complete",
     source: "From Secureframe's pricing page: Fundamentals \"starting at $7,500/year\", Complete and Defense by quote.",
   },
   strengths: [

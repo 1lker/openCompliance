@@ -586,6 +586,90 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         call(&app, &format!("{detail}?beforeRevision=0"), &owner, None).await,
         (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
     );
+
+    // Only the task's owner reads what the finding is about, on the task alone, while it is theirs.
+    let fixer = sign_in(&app, &pool, &workspace, "fixer", Role::Operator, None).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'fixer'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let due = (chrono::Utc::now().date_naive() + chrono::Duration::days(7)).to_string();
+    let assign = json!({"workspaceId": workspace, "memberId": "operator", "requestId": "assign",
+        "sourceKind": "external_finding", "sourceId": id, "ownerMemberId": "fixer",
+        "severity": "high", "dueOn": due, "dueReason": "Agreed with the owner."});
+    let (status, task) = call(&app, "/api/remediations", &operator, Some(assign.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let task = format!("/api/remediations/{}", task["id"].as_str().unwrap());
+    let (_, own) = call(&app, &task, &fixer, None).await;
+    assert_eq!(
+        own["findingDetail"],
+        json!({"scope": finding["scope"], "reportSummary": "Synthetic retained retest",
+               "assessedOn": "2026-01-20"})
+    );
+    assert_eq!(
+        call(&app, &detail, &fixer, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (_, others) = call(&app, &task, &operator, None).await;
+    assert!(others.get("findingDetail").is_none());
+    let mut handed_over = assign;
+    handed_over["requestId"] = json!("hand-over");
+    handed_over["ownerMemberId"] = json!("owner");
+    handed_over["expectedOwnerMemberId"] = json!("fixer");
+    for field in ["severity", "dueOn", "dueReason"] {
+        handed_over.as_object_mut().unwrap().remove(field);
+    }
+    let (status, body) = call(&app, "/api/remediations", &operator, Some(handed_over)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        call(&app, &task, &fixer, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, own) = call(&app, &task, &owner, None).await;
+    assert_eq!(own["findingDetail"]["scope"], finding["scope"]);
+
+    // Once the task closes, its owner still reads the task and no longer what the finding is about.
+    sqlx::query(
+        "WITH document AS (
+             INSERT INTO evidence_documents
+                 (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+             VALUES ($1, 'Fix proof', 'internal', 'operator', 'operator', 'fix-proof') RETURNING id
+         ), version AS (
+             INSERT INTO evidence_document_versions
+                 (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+                  file_name, uploaded_by_member_id, request_id)
+             SELECT $1, id, 1, repeat('d', 64), 12, 'application/pdf', 'fix.pdf', 'owner', 'fix-proof'
+             FROM document RETURNING document_id
+         )
+         UPDATE remediation_tasks
+         SET fix_document_id = (SELECT document_id FROM version), fix_document_version = 1,
+             fixed_by = 'owner', fixed_at = statement_timestamp(),
+             verified_by = 'operator', verified_at = statement_timestamp()
+         WHERE workspace_id = $1 AND source_kind = 'external_finding' AND source_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, closed) = call(&app, &task, &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["status"], "verified");
+    assert!(closed.get("findingDetail").is_none());
+    let recorded_reads: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND member_id = 'fixer'
+         AND kind = 'external_finding_read' AND external_finding_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded_reads, 1);
 }
 
 async fn put(

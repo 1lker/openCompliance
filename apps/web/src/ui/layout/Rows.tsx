@@ -151,15 +151,21 @@ export function DividerRow({
 
 /**
  * A semantic list of rich multi-line entries separated by full-width `Divider`s with no outer border
- * (replaces `Panel as="ul" layout="rows"` per LAYOUT-SPEC §3 and Q2).
+ * (replaces `Panel as="ul" layout="rows"` per LAYOUT-SPEC §3 and Q2). `isNumbered` counts the entries in quiet ink
+ * before their text, for a list somebody compares with another one. `isLong` is for a list of many hundred entries that
+ * changes while it is used: the browser leaves out the ones that are not in view.
  */
 export function DividerRows({
-  as = "ul",
+  isNumbered = false,
+  isLong = false,
+  as = isNumbered ? "ol" : "ul",
   kind = "records",
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   children,
 }: {
+  isNumbered?: boolean;
+  isLong?: boolean;
   as?: "ul" | "ol";
   kind?: RowsKind;
   "aria-label"?: string;
@@ -176,6 +182,8 @@ export function DividerRows({
         aria-labelledby={ariaLabelledBy}
         className="oc-divider-rows"
         data-rows-kind={kind}
+        data-numbered={isNumbered || undefined}
+        data-long={isLong || undefined}
       >
         {items.map((child, index) => (
           isValidElement(child) && child.type === DividerRow
@@ -209,11 +217,13 @@ export function RowGroups({ children }: { children?: ReactNode }) {
  * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
  * `Collapsible`, closed by default (`defaultIsOpen` opens it when a row inside needs attention on arrival), its
  * chevron at the start so the trigger text starts on the list's left edge. `isOpen` with `onOpenChange` makes it
- * controlled.
+ * controlled. `isIndented` starts the rows where the trigger's text does, for several folds below each other whose
+ * rows would otherwise read as their siblings.
  */
-export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange, children }: {
+export function FoldedRows({ label, defaultIsOpen = false, isIndented = false, isOpen, onOpenChange, children }: {
   label: string;
   defaultIsOpen?: boolean;
+  isIndented?: boolean;
   /** Controlled: the list decides, as when the row it shows beside a peek is inside. */
   isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
@@ -222,7 +232,7 @@ export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange,
   return (
     <Collapsible defaultIsOpen={defaultIsOpen} isOpen={isOpen} onOpenChange={onOpenChange} chevronPosition="start"
       trigger={<Text color="secondary">{label}</Text>}>
-      {children}
+      {isIndented ? <div className="oc-folded-rows-body">{children}</div> : children}
     </Collapsible>
   );
 }
@@ -233,7 +243,7 @@ export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange,
  */
 export function RowGoEnd({ count }: { count?: number | string }) {
   return (
-    <span className="oc-row-go-end">
+    <span className="oc-row-go-end" data-words={typeof count === "string" || undefined}>
       {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{typeof count === "number" ? formatCount(count) : count}</Text>}
       <Icon icon="chevronRight" size="sm" color="secondary" />
     </span>

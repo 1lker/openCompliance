@@ -24,7 +24,7 @@ use crate::{
     errors, limits,
     notices::{self, Approvers, Change},
     notification_events::NotificationEventKind,
-    route_guard::APPROVE,
+    route_guard::{APPROVE, MANAGE_PROGRAM},
 };
 
 fn policy_link(revision: &PolicyRevision) -> String {
@@ -44,6 +44,29 @@ fn policy_change<'a>(
         title: &revision.title,
         link,
     }
+}
+
+/// The member who changes a policy that was sent back: the one who submitted it, or its owner once that
+/// one has left or may no longer change policies. Nobody when the owner cannot either.
+async fn who_revises(
+    connection: &mut PgConnection,
+    workspace: &str,
+    policy: i64,
+    submitter: &str,
+) -> Result<Option<String>, AppError> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT member.member_id FROM workspace_members member
+         JOIN program_policies policy ON (policy.workspace_id,policy.id)=(member.workspace_id,$2)
+         WHERE member.workspace_id=$1 AND member.member_id IN ($3,policy.owner_member_id) AND {}
+         ORDER BY member.member_id=$3 DESC LIMIT 1",
+        MANAGE_PROGRAM.member_sql("member")
+    )))
+    .bind(workspace)
+    .bind(policy)
+    .bind(submitter)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 /// Asks the revision's named approvers for their decision, or without names every member who approves
@@ -501,13 +524,21 @@ pub async fn review(
         .map_err(errors::database_input)?;
         record_event(&mut tx, &member, id, number, "policy_revision_reviewed").await?;
         if let Some(submission) = &current.submission {
-            notices::decided(
-                &mut tx,
-                policy_change(&member, &current, &policy_link(&current)),
-                &number.to_string(),
-                &submission.submitted_by_member_id,
-            )
-            .await
+            let link = policy_link(&current);
+            let change = policy_change(&member, &current, &link);
+            let occurrence = number.to_string();
+            let submitter = &submission.submitted_by_member_id;
+            match input.decision {
+                PolicyReviewDecision::Approved => {
+                    notices::decided(&mut tx, change, &occurrence, submitter).await
+                }
+                PolicyReviewDecision::ChangesRequested => {
+                    match who_revises(&mut tx, &member.workspace_id, id, submitter).await? {
+                        Some(told) => notices::returned(&mut tx, change, &occurrence, &told).await,
+                        None => notices::returned_to_managers(&mut tx, change, &occurrence).await,
+                    }
+                }
+            }
             .map_err(errors::database_unavailable)?;
         }
         if input.decision == PolicyReviewDecision::Approved {

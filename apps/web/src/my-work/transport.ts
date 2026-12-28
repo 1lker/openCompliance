@@ -1,7 +1,8 @@
 import { accessReviewsHref } from "../access-reviews/route";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
-import { changeRecordHref } from "../change-records/route";
+import { isChangeWorkState } from "../change-records/constants";
+import { changeRecordHref, changeRegisterHref, parseChangeRegisterRoute } from "../change-records/route";
 import { recordCommentsHref } from "../comments/links";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
@@ -22,6 +23,7 @@ import {
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { peopleHref } from "../people-register/route";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { policyRecordHref } from "../policies/policyRoute";
 import { buildRecordHref as processingActivityHref } from "../processing-activities/route";
 import { riskRecordHref } from "../risk-register/route";
@@ -33,7 +35,7 @@ import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decod
 import { vendorHref } from "../vendors/route";
 import { vulnerabilityFullRecordHref } from "../vulnerabilities/route";
 import { views } from "../workspace-nav";
-import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 
 type Schemas = components["schemas"];
@@ -76,6 +78,8 @@ const workActions: readonly WorkAction[] = [
   "upload_evidence",
   "open_check",
   "decide_exception",
+  "decide_policy_exception",
+  "renew_policy_exception",
   "acknowledge_policy",
   "record_report",
   "record_retest",
@@ -103,11 +107,13 @@ const workActions: readonly WorkAction[] = [
   "open_data_subject_request",
   "open_vulnerability",
   "open_change_record",
+  "implement_change",
   "open_incident",
   "open_incident_follow_up",
   "send_reminders",
   "start_renewal",
   "complete_training",
+  "state_own_computer",
   "complete_task",
   "open_offboarding",
   "open_new_hire",
@@ -153,6 +159,8 @@ export const allWorkKinds: readonly WorkKind[] = [
   "remediation_task",
   "exception_decision",
   "expired_exception",
+  "policy_exception_decision",
+  "policy_exception_ending",
   "policy_acknowledgement",
   "finding",
   "engagement",
@@ -187,6 +195,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "policy_acknowledgements_overdue",
   "policy_acknowledgement_renewal",
   "training",
+  "device_statement",
   "mention",
   "ad_hoc_task",
   "offboarding_overdue",
@@ -211,68 +220,6 @@ export const allWorkKinds: readonly WorkKind[] = [
   "management_review_action",
 ];
 const workKinds = allWorkKinds;
-
-/** The page of each connection whose health can ask an operator to act. */
-const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> = {
-  github: "github",
-  google_workspace: "google-workspace",
-  google_cloud: "google-cloud",
-  slack: "slack",
-  email_domain: "email-domains",
-  azure: "azure",
-  aws: "aws",
-  entra: "entra",
-  okta: "okta",
-  rippling: "rippling",
-  jumpcloud: "jumpcloud",
-  supabase: "supabase",
-  vercel: "vercel",
-  cloudflare: "cloudflare",
-  netlify: "netlify",
-  render: "render",
-  digitalocean: "digitalocean",
-  mongodb_atlas: "mongodb-atlas",
-  intune: "intune",
-  jamf_pro: "jamf-pro",
-  kandji: "kandji",
-  azure_devops: "azure-devops",
-  bitbucket: "bitbucket",
-  gitlab: "gitlab",
-  crowdstrike_falcon: "crowdstrike-falcon",
-  microsoft_defender_endpoint: "microsoft-defender-endpoint",
-  datadog: "datadog",
-  knowbe4: "knowbe4",
-  onepassword: "onepassword",
-  pagerduty: "pagerduty",
-  bamboohr: "bamboohr",
-  deel: "deel",
-  jira: "jira",
-  linear: "linear",
-  snyk: "snyk",
-  sophos_central: "connectors",
-  snowflake: "connectors",
-  tenable_vm: "connectors",
-  qualys_vmdr: "connectors",
-  fleet: "connectors",
-  personio: "connectors",
-  auth0: "connectors",
-  tailscale: "connectors",
-  sentinelone: "connectors",
-  oci: "connectors",
-  anthropic: "connectors",
-  openai: "connectors",
-  clerk: "connectors",
-  doppler: "connectors",
-  hetzner: "connectors",
-  terraform: "connectors",
-  kubernetes: "connectors",
-  sentry: "connectors",
-  posthog: "connectors",
-  notion: "connectors",
-  confluence: "connectors",
-  zendesk: "connectors",
-  people_joins: "people-joins",
-};
 
 /** The response does not describe the signed-in member's own queue. */
 export class MyWorkScopeError extends Error {
@@ -333,7 +280,7 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   const account = value.checkAccount;
   const checkAccount = (kind === "failed_check" || kind === "insufficient_evidence")
     && checkId && !selfReported
-    && isRecord(account) && isText(account.provider) && Object.hasOwn(connectionViews, account.provider)
+    && isRecord(account) && isText(account.provider) && Object.hasOwn(providerDisplay, account.provider)
     && isText(account.targetId) && typeof account.targetName === "string" && !account.targetName.includes("\0")
     ? { provider: account.provider as ConnectorProvider, targetId: account.targetId, targetName: account.targetName }
     : undefined;
@@ -593,15 +540,20 @@ export function isGroupedRow(item: WorkItem): boolean {
   return item.count > 1;
 }
 
-/** The register filtered to exactly the records a grouped row counts. */
-function groupedRowHref(group: WorkGroupKey, access: WorkspaceAccess): string {
+/** The register filtered to the records a grouped row counts: the controls to review, or the approved changes to record. */
+function groupedRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess, scope: WorkScope): string {
   const state = groupPaths[group];
+  if (item.primaryAction === "implement_change") {
+    return changeRegisterHref({
+      ...parseChangeRegisterRoute(""), state: "approved", work: scope, workState: isChangeWorkState(state) ? state : null,
+    });
+  }
   return isReviewState(state) ? reviewFilterHref(access.memberId, state) : views.controls.href;
 }
 
 /** URL of the place where the work is done: the record, or for a grouped row the filtered register. */
-export function workRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess): string {
-  return isGroupedRow(item) ? groupedRowHref(group, access) : workItemHref(item, access);
+export function workRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess, scope: WorkScope = "mine"): string {
+  return isGroupedRow(item) ? groupedRowHref(item, group, access, scope) : workItemHref(item, access);
 }
 
 /** URL of an open workspace setup step, routed strictly from its stable machine `(id, parentId)` tokens. */
@@ -663,6 +615,9 @@ function mentionHref(parentId: string | null): string {
   }
 }
 
+/** How the API names the external finding a remediation task belongs to: `finding:<finding ID>`. */
+export const FINDING_PARENT = "finding:";
+
 /** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
 const ENGAGEMENT_FOLLOW_UP = "engagement:";
 
@@ -676,9 +631,21 @@ export function opensOwnAction(item: WorkItem, access: WorkspaceAccess): boolean
   return item.kind === "risk_treatment_item" && !reachesSection(access, "manageRisks");
 }
 
+/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
+export function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
+  if (item.checkId) return "evidence";
+  if (!item.parentId || item.parentId.startsWith(FINDING_PARENT)) return "findings";
+  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
+  return item.revision !== null ? "controls" : "vendors";
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
   if (access && opensOwnAction(item, access)) return views["my-work"].href;
+  // The owner of a fix who cannot open the record it belongs to does it over My work, narrowed to that task.
+  if (access && item.kind === "remediation_task" && lacksViewCapability(access, taskRecordView(item))) {
+    return workspaceHref("my-work", { q: item.title });
+  }
   switch (item.kind) {
     case "control_review":
       return scopedControlHref(item.id, item.revision ?? 1);
@@ -686,10 +653,13 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
     case "remediation_task":
       // A control review's item names its control, with the revision to open; a DSR item names
-      // its request as `dsr:<id>`; a vendor finding's names its vendor; a task with neither check
-      // nor parent belongs to an external finding.
+      // its request as `dsr:<id>`; an external finding's names it as `finding:<id>`; a vendor
+      // finding's names its vendor.
       if (item.checkId) return evidenceHref(item.checkId);
       if (item.parentId?.startsWith("dsr:")) return dsrDetailHref(item.parentId.slice(4));
+      if (item.parentId?.startsWith(FINDING_PARENT)) {
+        return hrefForViewSearch(buildFindingsSearch(item.parentId.slice(FINDING_PARENT.length), "remediation"));
+      }
       if (item.parentId && item.revision !== null) return scopedControlHref(item.parentId, item.revision);
       return item.parentId ? vendorHref(item.parentId, item.id) : views.findings.href;
     case "exception_decision":
@@ -699,6 +669,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       // The live check opens the exception's renewal, which names its owner; the exception's own
       // revision is read-only history.
       return item.checkId ? renewalHref(item.checkId, item.id) : views.evidence.href;
+    case "policy_exception_decision":
+    case "policy_exception_ending":
+      return item.parentId ? policyRecordHref(item.parentId, { tab: "exceptions" }) : views.policies.href;
     case "policy_acknowledgement": {
       const isOwn = !access || item.owner == null || item.owner.id === access.memberId;
       if (!isOwn || (access && isRoleRestricted(access, "assigned-policies"))) {
@@ -740,12 +713,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "risk_acceptance_decision":
     case "risk_owner_acceptance":
       return riskRecordHref(item.id, "acceptance");
-    case "connector_attention": {
-      const view = Object.hasOwn(connectionViews, item.id)
-        ? connectionViews[item.id as ConnectorProvider]
-        : undefined;
-      return view ? workspaceHref(view) : views.connectors.href;
-    }
+    case "connector_attention":
+      return (Object.hasOwn(providerDisplay, item.id) && providerDisplay[item.id as ConnectorProvider].setup.href)
+        || views.connectors.href;
     case "management_review":
       return item.id === "cadence"
         ? governanceHref({ section: "reviews" })
@@ -794,6 +764,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return policyRecordHref(item.id, { tab: "acknowledgements" });
     // A training is done over My work: its peek opens the material and records the member's completion.
     case "training":
+    // A person states their own computer's settings in a drawer over My work.
+    case "device_statement":
       return workspaceHref("my-work", { peek: workItemKey(item) });
     // A mention names its record as `<kind>:<id>`, or `evidence_request:<control ID>:<request ID>`, and opens its comments.
     case "mention":

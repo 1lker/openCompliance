@@ -11,6 +11,7 @@ import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { i18n } from "../i18n";
 import { Notice } from "../ui/states/Notice";
 import { policyLanguageName } from "./secondText";
+import { trustCenterEffects } from "./trustCenterEffect";
 import { utcTodayIso } from "./dateHelpers";
 import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
 import {
@@ -34,7 +35,7 @@ export type ReadRevisions = {
 };
 /** A publication asks nothing about the revisions, so it reads none. */
 export const NO_REVISIONS_READ: ReadRevisions = { own: new Map(), draftEdits: new Map(), outdated: new Map() };
-export type PolicyBatchTarget = Pick<Policy, "id" | "title" | "currentState" | "currentRevision" | "latestPublishedRevision">;
+export type PolicyBatchTarget = Pick<Policy, "id" | "title" | "currentState" | "currentRevision" | "latestPublishedRevision" | "trustCenter">;
 /** Why a selected policy was left as it was. */
 export type PolicyBatchSkipReason =
   | "not_in_review"
@@ -174,6 +175,7 @@ export default function PolicyBatchDecisionDialog({
   const leftOut = outOfScope === 0 ? "" : t(kind === "approve" ? "policies.skipApproval" : "policies.skipPublication",
     { count: outOfScope, value: formatInlineCount(outOfScope) });
   const selected = { count: inScope.length, value: formatInlineCount(inScope.length) };
+  const publicEffects = trustCenterEffects(inScope);
 
   async function run(decisionFor: (target: PolicyBatchTarget) => PolicyBatchDecision) {
     if (inflight.current) return;
@@ -217,7 +219,12 @@ export default function PolicyBatchDecisionDialog({
     return (
       <ConfirmDialog
         title={t("policies.confirmPublication", selected)}
-        description={t("policies.publicationEffect", { count: inScope.length, leftOut })}
+        description={publicEffects.length > 0 ? (
+          <>
+            <Text as="p" color="secondary">{t("policies.publicationEffect", { count: inScope.length, leftOut })}</Text>
+            {publicEffects.map((effect) => <Text as="p" key={effect} color="secondary">{effect}</Text>)}
+          </>
+        ) : t("policies.publicationEffect", { count: inScope.length, leftOut })}
         actionLabel={t("policies.publishPolicies", selected)}
         actionVariant="primary"
         isBusy={busy}
@@ -239,9 +246,10 @@ export default function PolicyBatchDecisionDialog({
       title={ownOnly
         ? t("policies.confirmOwnApproval", { title: inScope[0]!.title })
         : t("policies.confirmApproval", selected)}
-      consequence={ownInScope || outdatedTexts.length > 0 ? (
+      consequence={ownInScope || outdatedTexts.length > 0 || publicEffects.length > 0 ? (
         <>
           <Text color="secondary">{takesEffect}</Text>
+          {publicEffects.map((effect) => <Text key={effect} color="secondary">{effect}</Text>)}
           {ownInScope && <Text color="secondary">{ownConfirmation(inScope, own)}</Text>}
           {outdatedTexts.length > 0 && (
             <Notice status="warning"

@@ -504,6 +504,22 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
     .await
     .unwrap();
     assert_eq!(revocations, 3);
+
+    // Removing the member ends the connection. Added again, they connect anew.
+    let code = allowed_code(&app, &participant, &client).await;
+    let left = trade(&app, &client, &code, VERIFIER).await;
+    let mut connection = pool.acquire().await.unwrap();
+    crate::members::store::end_access(&mut connection, &workspace, "nina", None)
+        .await
+        .unwrap();
+    access::grant(&mut connection, &workspace, "nina", Role::Participant, None)
+        .await
+        .unwrap();
+    let old_refresh = left.body["refresh_token"].as_str().unwrap();
+    assert_eq!(
+        refresh(&app, &client, old_refresh).await.error(),
+        "invalid_grant"
+    );
 }
 
 /// Signs `cookie`'s member in to a client asking for `scope`, allowing changes as `allow_changes`

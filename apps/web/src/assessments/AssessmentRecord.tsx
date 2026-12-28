@@ -10,7 +10,7 @@ import { processingActivityRecordHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
-import { Facts, InlineRow, PageFailure, Region, TextLink, TightStack } from "../ui/layout";
+import { Facts, ListRow, PageFailure, RecordText, RecordTexts, Region, Rows, TextLink, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -20,8 +20,13 @@ import { ASSESSMENT_RESULT_ID } from "./AssessmentOutcome";
 import { isEnteredForApprover } from "./openingSentence";
 import { type Kind, type Version, type Fields, canManage, useOptions, useSelection } from "./queries";
 
-export function ReviewDate({ fields }: { fields: Fields }) {
+export function ReviewDate({ fields, isLabelled = false }: {
+  fields: Fields;
+  /** It stands in a column named for it, so the date comes without its label. */
+  isLabelled?: boolean;
+}) {
   const { t } = useTranslation("privacy");
+  if (isLabelled && fields.reviewDate) return <DateText value={fields.reviewDate} />;
   return fields.reviewDate ? (
     <DueText date={fields.reviewDate} state="none" prefix={t("assessment.reviewDate")} />
   ) : (
@@ -34,9 +39,11 @@ export function AssessmentFacts({ row, peek = false }: { row: Version; peek?: bo
   const f = row.fields;
   return (
     <Facts placement={peek ? "peek" : "page"}>
-      <MetadataListItem label={t("assessment.status")}>
-        <LifecycleText kind="assessment" state={f.status} />
-      </MetadataListItem>
+      {!peek && (
+        <MetadataListItem label={t("assessment.status")}>
+          <LifecycleText kind="assessment" state={f.status} />
+        </MetadataListItem>
+      )}
       <MetadataListItem label={t("assessment.owner")}>
         <Person person={row.owner} inline />
       </MetadataListItem>
@@ -81,11 +88,11 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
   const data = options.data;
   const share = useSelection(access, kind, row.id);
   const f = row.fields;
-  const fact = (key: keyof Fields, value = f[key]) =>
+  const fact = (key: keyof Fields, value = f[key], label = t(`assessment.${key}`)) =>
     value ? (
-      <MetadataListItem key={key} label={t(`assessment.${key}`)}>
+      <RecordText key={key} label={label}>
         <WrittenText>{String(value)}</WrittenText>
-      </MetadataListItem>
+      </RecordText>
     ) : null;
   const links = (risks: string[] = [], controls: string[] = []) =>
     data && (
@@ -134,7 +141,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
       {kind === "transfer" ? (
         <>
           <Region title={t("assessment.parties")}>
-            <Facts placement="page">
+            <RecordTexts>
               {fact("exporter")}
               {fact("importer")}
               {fact(
@@ -149,45 +156,45 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
               )}
               {fact("categories")}
               {fact("law")}
-            </Facts>
+            </RecordTexts>
           </Region>
           <Region title={t("assessment.supplementary")}>
-            <Facts placement="page">
+            <RecordTexts>
               {fact("technical", f.technical || t("processing.missing"))}
               {fact("contractual")}
               {fact("organisational")}
               {fact("measures")}
-            </Facts>
+            </RecordTexts>
           </Region>
         </>
       ) : (
         <>
           <Region title={t("assessment.processing")}>
-            <Facts placement="page">
+            <RecordTexts>
               {fact("purposes", f.purposes || t("processing.missing"))}
               {fact("necessity")}
               {fact("measures")}
-            </Facts>
+            </RecordTexts>
           </Region>
           {f.harms?.map((h, index) => (
             <Region key={index} title={t("assessment.riskNumber", { number: index + 1 })}>
               <WrittenText>{h.harm}</WrittenText>
-              <Facts placement="page">
-                <MetadataListItem label={t("assessment.likelihood")}>
+              <RecordTexts>
+                <RecordText label={t("assessment.likelihood")}>
                   {t(`assessment.${h.likelihood}`)}
-                </MetadataListItem>
-                <MetadataListItem label={t("assessment.severity")}>
+                </RecordText>
+                <RecordText label={t("assessment.severity")}>
                   {t(`assessment.${h.severity}`)}
-                </MetadataListItem>
-                <MetadataListItem label={t("assessment.response")}>
+                </RecordText>
+                <RecordText label={t("assessment.response")}>
                   <WrittenText>{h.measures}</WrittenText>
-                </MetadataListItem>
-              </Facts>
+                </RecordText>
+              </RecordTexts>
               <TightStack>{links(h.riskIds, h.controlIds)}</TightStack>
             </Region>
           ))}
           <Region title={t("assessment.consultation")}>
-            <Facts placement="page">
+            <RecordTexts>
               {fact("dpoAdvice")}
               {fact("subjectViews")}
               {fact(
@@ -196,36 +203,45 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
                   ? t("processing.missing")
                   : t(f.priorConsultation ? "assessment.yes" : "assessment.no"),
               )}
-            </Facts>
+            </RecordTexts>
           </Region>
         </>
       )}
       <Region title={t("assessment.result")} headingId={ASSESSMENT_RESULT_ID} isFocusTarget>
-        <Facts placement="page">
-          {fact("outcome", f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"))}
+        <RecordTexts>
+          {fact(
+            "outcome",
+            f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"),
+            // Until the version is approved, the sentence above calls it proposed, and so does its label. A record from
+            // before the full form holds a decision that was made.
+            f.outcome && !row.legacy && (row.awaitingApproval || f.status !== "approved") ? t("assessment.opening.proposedDecision") : undefined,
+          )}
           {fact("conclusion")}
           {fact("residualRisk")}
-        </Facts>
+        </RecordTexts>
       </Region>
       {data && canManage(access) && (
         <Region title={t("assessment.sharing")}>
           <Text color="secondary">{t("assessment.shareHelp")}</Text>
           {share.isError && <PageFailure kind="refresh" title={t("assessment.shareFailed")} />}
           {!data.engagements.length && <Text>{t("assessment.noEngagement")}</Text>}
-          {data.engagements.map((e) => {
+          {data.engagements.length > 0 && <Rows aria-label={t("assessment.sharing")}>{data.engagements.map((e) => {
             const selected = row.selections.includes(e.id);
             return (
-              <InlineRow key={e.id}>
-                <Text>{e.name}</Text>
-                <Button
-                  variant="secondary"
-                  label={t(selected ? "assessment.unshare" : "assessment.share")}
-                  isDisabled={share.isPending}
-                  onClick={() => share.mutate({ engagementId: e.id, selected: !selected })}
-                />
-              </InlineRow>
+              <ListRow
+                key={e.id}
+                title={e.name}
+                action={(
+                  <Button
+                    variant="secondary"
+                    label={t(selected ? "assessment.unshare" : "assessment.share")}
+                    isDisabled={share.isPending}
+                    onClick={() => share.mutate({ engagementId: e.id, selected: !selected })}
+                  />
+                )}
+              />
             );
-          })}
+          })}</Rows>}
         </Region>
       )}
     </>

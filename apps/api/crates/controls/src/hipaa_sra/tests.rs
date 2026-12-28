@@ -6,6 +6,7 @@ use crate::{
     ErrorCode,
     access::{Member, Role, random_token},
 };
+use open_compliance_core::csv_export::CsvSeparator;
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ENCRYPTION: &str = "164.312(a)(2)(iv)";
@@ -340,9 +341,18 @@ async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() 
         .unwrap();
     }
 
-    let (name, bytes) = call!(pool, |db| store::export(db, &priya, id, 1)).unwrap();
+    let (name, bytes) = call!(pool, |db| store::export(
+        db,
+        &priya,
+        id,
+        1,
+        CsvSeparator::Semicolon
+    ))
+    .unwrap();
     assert_eq!(name, format!("hipaa-security-risk-assessment-{id}-v1.csv"));
-    let mut reader = csv::Reader::from_reader(bytes.as_slice());
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(b';')
+        .from_reader(bytes.as_slice());
     let rows: Vec<csv::StringRecord> = reader.records().map(Result::unwrap).collect();
     let catalogue = catalogue::shipped().unwrap();
     let safeguards: Vec<&str> = rows
@@ -362,6 +372,8 @@ async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() 
     assert_eq!(safeguards, catalogue.safeguard_ids());
     assert_eq!(threats, catalogue.threat_keys());
 
+    // An open version says so on every row.
+    assert!(rows.iter().all(|row| &row[14] == "1, not completed"));
     let encryption = rows.iter().find(|row| &row[1] == ENCRYPTION).unwrap();
     assert_eq!(&encryption[5], "Implemented");
     assert_eq!(&encryption[11], "'=HYPERLINK(\"https://example.test\")");
@@ -385,6 +397,12 @@ async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() 
         1
     );
 
-    let missing = call!(pool, |db| store::export(db, &priya, id, 2));
+    let missing = call!(pool, |db| store::export(
+        db,
+        &priya,
+        id,
+        2,
+        CsvSeparator::Comma
+    ));
     assert_eq!(refused(missing).0, StatusCode::NOT_FOUND);
 }

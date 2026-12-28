@@ -25,7 +25,7 @@ use super::{
         ALERTS_QUERY_FILTER, ALERTS_QUERY_MAX_WINDOW, ALERTS_QUERY_PAGE_LIMIT,
         DISCOVER_HOSTS_FILTER, DISCOVER_PAGE_LIMIT, NETSCAN_PAGE_LIMIT,
         SENSOR_UPDATE_POLICIES_PAGE_LIMIT, SPOTLIGHT_CLOSED_FILTER, SPOTLIGHT_CLOSED_PROBE_LIMIT,
-        SPOTLIGHT_OPEN_FILTER, SPOTLIGHT_PAGE_LIMIT, SPOTLIGHT_SORT,
+        SPOTLIGHT_CLOSED_SORT, SPOTLIGHT_OPEN_FILTER, SPOTLIGHT_OPEN_SORT, SPOTLIGHT_PAGE_LIMIT,
     },
     rules::{
         EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS,
@@ -126,7 +126,7 @@ pub fn spotlight_vulnerabilities_path(after: Option<&str>) -> String {
     let mut pairs = vec![
         ("filter", SPOTLIGHT_OPEN_FILTER.to_owned()),
         ("facet", "host_info".to_owned()),
-        ("sort", SPOTLIGHT_SORT.to_owned()),
+        ("sort", SPOTLIGHT_OPEN_SORT.to_owned()),
         ("limit", SPOTLIGHT_PAGE_LIMIT.to_string()),
     ];
     if let Some(after) = after {
@@ -139,7 +139,7 @@ pub fn spotlight_closed_probe_path() -> String {
     let pairs = [
         ("filter", SPOTLIGHT_CLOSED_FILTER.to_owned()),
         ("facet", "host_info".to_owned()),
-        ("sort", SPOTLIGHT_SORT.to_owned()),
+        ("sort", SPOTLIGHT_CLOSED_SORT.to_owned()),
         ("limit", SPOTLIGHT_CLOSED_PROBE_LIMIT.to_string()),
     ];
     path_with_query("/spotlight/combined/vulnerabilities/v1", &pairs)

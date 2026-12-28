@@ -1458,7 +1458,7 @@ pub async fn create_person(
 /// The external references of people who came from a roster: the provider's name, a colon and its
 /// own ID of the person.
 pub const ROSTER_REF_PATTERN: &str =
-    "^(rippling|bamboohr|deel|personio|google_workspace|okta|entra):";
+    "^(rippling|bamboohr|deel|personio|hibob|google_workspace|okta|entra):";
 
 /// What applying a people roster changed in the directory.
 #[derive(Clone, Copy, Debug, Default)]

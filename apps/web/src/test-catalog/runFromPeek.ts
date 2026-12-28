@@ -30,6 +30,9 @@ export async function runFromPeek(access: WorkspaceAccess, provider: TestCatalog
     case "email_domain":
       await (await import("../email-domains/transport")).runEmailDomains(access);
       break;
+    case "websites":
+      await (await import("../websites/transport")).runWebsites(access);
+      break;
     case "gitlab":
       await (await import("../gitlab-connection/transport")).runGitlabCollection(access);
       break;

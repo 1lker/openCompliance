@@ -234,7 +234,6 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
           onToggleAll={toggleMany}
           search={search}
           onSearch={setSearch}
-          liveSearch
           searchLabel={t("searchControls")}
           searchDescription={t("matchesTheControlTitleObjectiveOrScope")}
           loading={loading || (retrying && controlRecords.length === 0)}

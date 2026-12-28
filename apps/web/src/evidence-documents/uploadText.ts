@@ -1,4 +1,5 @@
 import { evidenceText } from "../evidence/messages";
+import { fileScanRefusals } from "../shared/fileScan";
 import type { DocumentLimits } from "./transport";
 
 const typeNames: Record<string, string> = {
@@ -22,6 +23,9 @@ export const uploadFailureMessages: Record<string, string> = {
   get document_too_large() { return evidenceText("evidence.thisFileIsLargerThanTheUpload"); },
   get document_hash_mismatch() { return evidenceText("evidence.theFileChangedWhileUploadingChooseIt"); },
   get document_empty() { return evidenceText("evidence.thisFileIsEmpty"); },
+  get file_malware_found() { return fileScanRefusals.file_malware_found!; },
+  get file_not_scannable() { return fileScanRefusals.file_not_scannable!; },
+  get malware_scanner_unavailable() { return fileScanRefusals.malware_scanner_unavailable!; },
   get document_access_denied() { return evidenceText("evidence.yourRoleCannotUploadDocuments"); },
 };
 

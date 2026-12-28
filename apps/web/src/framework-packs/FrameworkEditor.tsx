@@ -109,27 +109,27 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     enabled: Boolean(initial), retry: false, gcTime: 0,
   });
   const save = useMutation({
-    mutationFn: async ({ value, publish, discard = false, outline }: Save) => {
+    mutationFn: async ({ value, publish, discard = false, outline }: Save): Promise<{ levelEnded: boolean }> => {
       const send = (version: Version) => {
         const body = JSON.stringify([version, publish, discard]);
         if (lastRequest.current?.body !== body) lastRequest.current = { body, id: createRequestId() };
         return saveVersion(access, version, publish, discard, lastRequest.current.id);
       };
       try {
-        await send(value);
+        return await send(value);
       } catch (failure) {
         if (discard && isNotFound(failure)) {
           const published = await publishedEdition();
           if (published !== null && published !== value.baseEdition) throw new DraftPublishedError(published);
           // A colleague discarded the draft first, which is what this person asked for.
-          return;
+          return { levelEnded: false };
         }
         const isStale = isRefusedWith(failure, "stale_revision") || (source !== "@new" && isRefusedWith(failure, "framework_id_taken"));
         if (!isStale || !initial || !outline) throw failure;
         const newer = await newerVersion(initial, value.document, outline);
         if (!newer.merged || newer.merged.changes.length > 0) throw new VersionChangedError(newer);
         // The newer version differs in nothing this form shows, so the save goes out once more on it.
-        await send({ ...newer.saved, document: withParentIds(newer.merged.document, newer.merged.outline.parents) });
+        return await send({ ...newer.saved, document: withParentIds(newer.merged.document, newer.merged.outline.parents) });
       }
     },
     onError: (failure, { discard }) => {
@@ -153,7 +153,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       }
       setError(failureMessage(failure));
     },
-    onSuccess: (_, { value, publish, discard }) => {
+    onSuccess: ({ levelEnded }, { value, publish, discard }) => {
       const { name, framework, edition } = value.document;
       const keys: (readonly unknown[])[] = [editorKey(access), editorKey(access, framework)];
       if (publish) {
@@ -162,7 +162,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       }
       for (const queryKey of keys) void client.invalidateQueries({ queryKey, exact: true });
       onClose();
-      if (publish) toast.done(t("recordPublished", { value: name }), { href: packHref({ origin: "custom", framework, edition }) });
+      if (publish) toast.done([t("recordPublished", { value: name }), levelEnded && t("frameworkLevel.ended")].filter(Boolean).join(" "), { href: packHref({ origin: "custom", framework, edition }) });
       else if (discard) toast.done(t("draftDiscardedFor1", { value: name }));
       else toast.done(t("draftSavedFor1", { value: name }));
     },
@@ -246,7 +246,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
           setError("");
           setInitial(selected);
         }}>
-        <Selector label={t("framework")} labelTooltip={t("createAFrameworkResumeASharedDraftOr")} value={source} onChange={(value) => { setSource(value ?? "@new"); setError(""); }}
+        <Selector label={t("framework")} value={source} onChange={(value) => { setSource(value ?? "@new"); setError(""); }}
           options={[{ value: "@new", label: t("createCustomFramework") }, ...(catalogue.data ?? []).map((choice) => ({
             value: choice.framework, label: t(choice.draft ? "resumeDraft" : "newVersion", { name: choice.name }),
           }))]} hasSearch />

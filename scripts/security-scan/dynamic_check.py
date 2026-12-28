@@ -33,6 +33,12 @@ OAUTH_PRESENTING_ROUTES = {
     "/api/connectors/google-workspace/complete",
 }
 
+# Deployment modes the approval example does not run in: these routes answer everyone with 404.
+SWITCHED_OFF_PREFIXES = ("/api/platform/v1/", "/api/workspace-exports")
+
+# Longest life of the session cookie: SESSION_MAX_AGE_SECONDS in apps/api/crates/core/src/access.
+SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
+
 MINIMAL_PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 MINIMAL_PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -72,6 +78,17 @@ def extract_cookie(header_list):
     return None, None, None
 
 
+def session_cookie_ok(header):
+    """The session cookie carries every protective flag and ends within the longest session."""
+    flags = [part.strip() for part in (header or "").split(";")]
+    ages = [int(flag[8:]) for flag in flags if re.fullmatch(r"Max-Age=\d+", flag)]
+    return (
+        all(flag in flags for flag in ("HttpOnly", "SameSite=Strict", "Path=/"))
+        and len(ages) == 1
+        and 0 < ages[0] <= SESSION_MAX_AGE_SECONDS
+    )
+
+
 def role_admitted(cap_label, role, presets):
     if cap_label == "public":
         return True
@@ -88,6 +105,8 @@ def role_admitted(cap_label, role, presets):
         term = term.strip()
         if term == "any_internal_member":
             return role == "operator"
+        if term == "administrator_preset":
+            return role == "operator" and "administrator" in presets
         if term in ("reviewer", "tester", "participant"):
             return role == term
         if ":" in term and role == "operator":
@@ -153,6 +172,7 @@ class DynamicClient:
         self.target_url = target_url.rstrip("/")
         self.origin = origin.rstrip("/")
         self.host, self.port = parse_target_url(self.target_url)
+        self.unanswered = 0
 
     def raw_request(self, method, path, headers=None, body=None, timeout=15):
         conn = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
@@ -174,6 +194,10 @@ class DynamicClient:
                 conn.endheaders()
             resp = conn.getresponse()
             return resp.status, resp.getheaders(), resp.read()
+        except (OSError, http.client.HTTPException):
+            # A panic, or the app is gone. No check expects 0, and dynamic_gate.py reads the count.
+            self.unanswered += 1
+            return 0, [], b""
         finally:
             conn.close()
 
@@ -246,7 +270,11 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
                 h["Cookie"] = cookie_hdr
             st, _, _ = client.raw_request(method, req_path, headers=h)
             unauth_checked += 1
-            ok = (st == 401) or (st == 303 and path in OAUTH_PRESENTING_ROUTES)
+            ok = (
+                st == 404
+                if path.startswith(SWITCHED_OFF_PREFIXES)
+                else st == 401 or (st == 303 and path in OAUTH_PRESENTING_ROUTES)
+            )
             if not ok:
                 unauth_failures.append({"mode": mode, "method": method, "path": path, "status": st})
 
@@ -284,10 +312,7 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
         "unauth_failures": unauth_failures,
         "duplicate_cookie_failures": dup_cookie_failures,
         "token_route_session_failures": token_route_failures,
-        "cookie_flags_ok": all(
-            flag in (op_cookie_hdr or "")
-            for flag in ("HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=28800")
-        ),
+        "cookie_flags_ok": session_cookie_ok(op_cookie_hdr),
         "role_switch_revokes_old_token": role_switch_ok,
         "signout_revokes_token": st_signout in (200, 204) and st_after_signout == 401,
         "metrics_disabled_404": st_metrics_unauth == 404,
@@ -309,6 +334,8 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
                 expected = {401} if cap.startswith("api_token:") else {403}
                 if path in OAUTH_PRESENTING_ROUTES:
                     expected.add(303)
+                if path.startswith(SWITCHED_OFF_PREFIXES):
+                    expected = {404}
                 if st_p not in expected:
                     disallowed_failures.append({"method": method, "path": path, "cap": cap, "status": st_p})
             elif method == "GET" and "{" not in path:
@@ -627,7 +654,7 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
 
     # 5.7 CORS policy
     cors_failures = []
-    cors_checked = 0
+    cors_answered = 0
     for path in ("/api/check-summaries", "/api/session", "/api/health"):
         for bad_origin in ("https://evil.example", "null", f"{client.origin}.evil.example"):
             for method in ("OPTIONS", "GET", "POST"):
@@ -637,12 +664,12 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
                     headers={"Origin": bad_origin, "Cookie": f"{cookie_name}={op_tok}"},
                 )
                 hm = headers_multi(rh)
-                cors_checked += 1
+                cors_answered += st != 0
                 if "access-control-allow-origin" in hm or "access-control-allow-credentials" in hm:
                     cors_failures.append({"method": method, "path": path, "origin": bad_origin, "status": st})
 
     results["5.7_cors_policy"] = {
-        "probes": cors_checked,
+        "probes": cors_answered,
         "failures": cors_failures,
     }
 
@@ -665,12 +692,11 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
             "retry_after": retry_after,
         }
 
+    results["unanswered"] = client.unanswered
     with open(out_file, "w", encoding="utf-8") as fh:
         json.dump(results, fh, indent=2)
-    print(
-        f"Area 5 Suite A done: unauth_failures={len(unauth_failures)}, "
-        f"csrf_failures={len(csrf_failures)}, cors_failures={len(cors_failures)}"
-    )
+    # No counts of failures: the job log is public, and the report has them.
+    print("Area 5 Suite A done")
     return results
 
 

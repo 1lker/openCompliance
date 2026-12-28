@@ -33,15 +33,16 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
 import { languageName } from "./AnswerSource";
 import { opensWith } from "./choice";
-import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
+import { questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
+import { QuestionnaireOutcome } from "./QuestionnaireOutcome";
 import { replyDraft } from "./reply";
 import { questionnairesHref } from "./route";
 import {
   completeQuestionnaire, exportQuestionnaire, hasCommentPlace, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
-import { saveBlob } from "../shared/download";
+import { csvSeparator, saveBlob } from "../shared/download";
 import { useBulkDraft } from "./useBulkDraft";
 
 type QuestionTab = "to_review" | "unanswered" | "approved";
@@ -54,20 +55,10 @@ function inTab(question: SecurityQuestion, tab: QuestionTab): boolean {
   return question.state === "suggested" || question.state === "drafted";
 }
 
-function emptyTab(tab: QuestionTab, open: boolean): { title: string; description: string } {
-  if (tab === "to_review") {
-    return {
-      title: translate("questionnaires.nothingToReview"),
-      description: translate("questionnaires.reviewHint"),
-    };
-  }
-  if (tab === "unanswered") {
-    return {
-      title: translate("questionnaires.allAnswered"),
-      description: open ? translate("questionnaires.allAnsweredHint") : translate("questionnaires.allApproved"),
-    };
-  }
-  return { title: translate("questionnaires.noApproved"), description: translate("questionnaires.noApprovedHint") };
+function emptyTab(tab: QuestionTab): string {
+  if (tab === "to_review") return translate("questionnaires.nothingToReview");
+  if (tab === "unanswered") return translate("questionnaires.allAnswered");
+  return translate("questionnaires.noApproved");
 }
 
 /** Whether the customer's file takes only the choice of an answer, as it has no place for the text beside it. */
@@ -79,7 +70,7 @@ function isTextLeftOut({ answerPlace, choice, answer }: SecurityQuestion): boole
  * DESIGN.md pattern 1 (record detail) with pattern 11 (confirm): one questionnaire with the facts the person
  * answering needs (who sent it, when it is due, progress), its questions as list rows under To review, Unanswered
  * and Approved tabs, a row click to answer, Suggest answers (and Draft with AI, when drafting is on) over the unanswered questions, Download answered file (the customer's own file with the approved answers in it, the primary action once complete)
- * and Export CSV as header actions, and Complete as the one
+ * and Download CSV as header actions, and Complete as the one
  * primary action once every answer is approved.
  */
 export default function QuestionnaireRecord({
@@ -193,7 +184,7 @@ export default function QuestionnaireRecord({
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs(t("questionnaires.questionnaire"))} />
-          <PageSkeleton kind="record" label={t("questionnaires.loading")} />
+          <PageSkeleton kind="record" label={t("questionnaires.loading")} hasOutcome />
         </ContentStack>
       </Page>
     );
@@ -297,7 +288,8 @@ export default function QuestionnaireRecord({
     setExporting(format);
     try {
       // Writing the answers into a file takes longer than a read, and each file has its own time.
-      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS));
+      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS),
+        reply ? undefined : csvSeparator());
       const { blob, filename, sent } = await exported(format).then(
         (file) => ({ ...file, sent: format }),
         // An email can always go with the answers as rows.
@@ -443,7 +435,7 @@ export default function QuestionnaireRecord({
         />
       ) : undefined}
       plainFacts
-      leadFacts={[t("questionnaires.due"), t("questionnaires.progress")]}
+      leadFacts={[t("questionnaires.due")]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("questionnaires.sender")}><bdi>{visitor && !questionnaire.requesterEmail ? t("questionnaires.removed") : questionnaire.requester}</bdi></MetadataListItem>
@@ -465,7 +457,6 @@ export default function QuestionnaireRecord({
               )}
             </MetadataListItem>
           )}
-          <MetadataListItem label={t("questionnaires.progress")}>{questionnaireProgress(questionnaire)}</MetadataListItem>
           {questionnaire.completedBy && questionnaire.completedAt && (
             <MetadataListItem label={t("questionnaires.completedBy")}>
               <Person person={questionnaire.completedBy} secondary={<DateText value={questionnaire.completedAt} />} inline />
@@ -534,14 +525,16 @@ export default function QuestionnaireRecord({
       )}
     >
       <ContentStack>
+        <QuestionnaireOutcome questionnaire={questionnaire} toReview={counts.to_review} unanswered={counts.unanswered} />
         <ViewTabs
           label={t("questionnaires.questions")}
+          // While it is open, the panel above states how many questions each tab holds.
           tabs={[
             ...(open ? [
-              { id: "to_review", label: t("questionnaires.toReview"), endContent: <TabCount value={formatNumber(counts.to_review)} />, href: questionnairesHref({ questionnaireId }) },
-              { id: "unanswered", label: t("questionnaires.unanswered"), endContent: <TabCount value={formatNumber(counts.unanswered)} />, href: questionnairesHref({ questionnaireId }) },
+              { id: "to_review", label: t("questionnaires.toReview"), href: questionnairesHref({ questionnaireId }) },
+              { id: "unanswered", label: t("questionnaires.unanswered"), href: questionnairesHref({ questionnaireId }) },
             ] : []),
-            { id: "approved", label: t("questionnaires.approved"), endContent: <TabCount value={formatNumber(counts.approved)} />, href: questionnairesHref({ questionnaireId }) },
+            { id: "approved", label: t("questionnaires.approved"), endContent: open ? undefined : <TabCount value={formatNumber(counts.approved)} />, href: questionnairesHref({ questionnaireId }) },
           ]}
           currentId={tab}
           onSelect={(id) => setTab(id === "unanswered" ? "unanswered" : id === "approved" ? "approved" : "to_review")}
@@ -561,7 +554,7 @@ export default function QuestionnaireRecord({
           </Actions>
         )}
         {shown.length === 0 ? (
-          <EmptyState isCompact headingLevel={2} title={emptyTab(tab, open).title} description={emptyTab(tab, open).description} />
+          <EmptyState isCompact headingLevel={2} title={emptyTab(tab)} />
         ) : (
           <RegisterTable
             kind="records"

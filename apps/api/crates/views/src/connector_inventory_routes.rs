@@ -8,7 +8,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use open_compliance_connectors::{hr_roster, training_roster};
+use open_compliance_connectors::{hr_roster, saved_settings, training_roster};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -23,20 +23,18 @@ use crate::{
         secret_reference::{self, ReferenceError},
         store,
     },
+    connector_settings_routes::seals_connection,
     crowdstrike_falcon, datadog, deel, device_roster, digitalocean_connector, entra, errors, fleet,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    gitlab, google_cloud, google_routes, intune, jamf_pro, jira, jumpcloud_connector, kandji,
-    knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
+    gitlab, google_cloud, google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector,
+    kandji, knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
     onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector, rippling,
     sentinelone, snowflake, snyk, sophos_central, tailscale, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
-use crate::{
-    anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
-    sentry, terraform, zendesk,
-};
+use crate::{confluence, hetzner, kubernetes, notion, oci, posthog, sentry, terraform, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_inventory::routes";
@@ -78,10 +76,10 @@ fn refused(state: &AppState) -> Vec<Refused> {
     if state.access.multi_workspace {
         return Vec::new();
     }
-    open_compliance_connectors::saved_settings::registry::CONNECTIONS
+    saved_settings::registry::CONNECTIONS
         .iter()
         .filter_map(|connection| {
-            open_compliance_connectors::saved_settings::refusal(connection).map(|reason| Refused {
+            saved_settings::refusal(connection).map(|reason| Refused {
                 provider: connection.provider,
                 // The list names a setting as its connection form does.
                 reason: connection.fields.iter().fold(reason, |reason, field| {
@@ -533,6 +531,19 @@ async fn bootstraps(
             has_connection: true,
         });
     }
+    if let Some(config) = hibob::routes::configured_for(&platforms.hibob, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Hibob,
+            resources: vec![config.scope_id().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.secret_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
     if let Some(config) = auth0::routes::configured_for(&platforms.auth0, workspace) {
         items.push(Bootstrap {
             provider: Provider::Auth0,
@@ -585,58 +596,10 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = anthropic::routes::configured_for(&platforms.anthropic, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Anthropic,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = openai::routes::configured_for(&platforms.openai, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Openai,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = clerk::routes::configured_for(&platforms.clerk, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Clerk,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = doppler::routes::configured_for(&platforms.doppler, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Doppler,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.anthropic, database, workspace).await?);
+    items.extend(account_read(&platforms.openai, database, workspace).await?);
+    items.extend(account_read(&platforms.clerk, database, workspace).await?);
+    items.extend(account_read(&platforms.doppler, database, workspace).await?);
     if let Some(config) = hetzner::routes::configured_for(&platforms.hetzner, workspace) {
         items.push(Bootstrap {
             provider: Provider::Hetzner,
@@ -876,14 +839,14 @@ async fn bootstraps(
            ON ci.workspace_id = r.workspace_id
           AND ci.provider = r.provider
          WHERE r.workspace_id = $1
-           AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
+           AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
            AND ci.disconnected_at IS NULL
            AND r.connection_generation = COALESCE(ci.connection_generation, 0)
          UNION
          SELECT ci.provider
          FROM connector_inventory ci
          WHERE ci.workspace_id = $1
-           AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
+           AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
            AND ci.disconnected_at IS NULL
          ORDER BY provider",
     )
@@ -939,6 +902,23 @@ async fn bootstraps(
                 (
                     vec![scope.unwrap_or_else(|| Provider::Personio.as_str().to_owned())],
                     SecretReference::setting("OPEN_COMPLIANCE_PERSONIO_WORKSPACE"),
+                )
+            }
+            Provider::Hibob => {
+                let scope: Option<String> = sqlx::query_scalar(
+                    "SELECT scope_id
+                     FROM hibob_runs
+                     WHERE workspace_id = $1
+                     ORDER BY started_at DESC, id DESC
+                     LIMIT 1",
+                )
+                .bind(workspace)
+                .fetch_optional(&mut *database)
+                .await
+                .map_err(errors::database_unavailable)?;
+                (
+                    vec![scope.unwrap_or_else(|| Provider::Hibob.as_str().to_owned())],
+                    SecretReference::setting("OPEN_COMPLIANCE_HIBOB_WORKSPACE"),
                 )
             }
             _ => continue,
@@ -1066,6 +1046,7 @@ fn is_hr_configured(
         Provider::Personio => {
             personio::routes::configured_for(&platforms.personio, workspace).is_some()
         }
+        Provider::Hibob => hibob::routes::configured_for(&platforms.hibob, workspace).is_some(),
         _ => false,
     }
 }
@@ -1271,6 +1252,9 @@ pub(crate) async fn connected_count(state: &AppState, workspace: &str) -> Result
             Provider::EmailDomain => {
                 open_compliance_email_domain::email_domain::has_domains(&mut db, workspace).await
             }
+            Provider::Websites => {
+                open_compliance_websites::websites::has_websites(&mut db, workspace).await
+            }
             Provider::PeopleJoins => {
                 open_compliance_hr::people_joins::store::health_state(&mut db, workspace)
                     .await
@@ -1309,6 +1293,7 @@ fn provider(value: &str) -> Result<Provider, AppError> {
         "kandji" => Ok(Provider::Kandji),
         "fleet" => Ok(Provider::Fleet),
         "personio" => Ok(Provider::Personio),
+        "hibob" => Ok(Provider::Hibob),
         "auth0" => Ok(Provider::Auth0),
         "tailscale" => Ok(Provider::Tailscale),
         "sentinelone" => Ok(Provider::Sentinelone),
@@ -1551,7 +1536,7 @@ fn unreadable(error: ReferenceError) -> AppError {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -1658,7 +1643,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -1843,7 +1828,11 @@ async fn set_connected(
     let unconfigured_hr =
         matches!(
             provider,
-            Provider::Rippling | Provider::Bamboohr | Provider::Deel | Provider::Personio
+            Provider::Rippling
+                | Provider::Bamboohr
+                | Provider::Deel
+                | Provider::Personio
+                | Provider::Hibob
         ) && !is_hr_configured(provider, &member.workspace_id, &rippling, &platforms);
     if connected && unconfigured_hr {
         return Err(errors::not_found());
@@ -1863,6 +1852,13 @@ async fn set_connected(
         provider,
     )
     .await?;
+    let deletes_key = !connected && seals_connection(provider);
+    if deletes_key {
+        // Whoever connects locks the saved settings before the inventory.
+        saved_settings::lock_own(&mut *tx, &member.workspace_id, provider)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     // Azure DevOps, Bitbucket Cloud and GitLab wipe their stored credentials on disconnect, so
     // reconnecting through inventory alone would leave the connection table disconnected and
     // credential-less. Operators must reconnect on the provider screen.
@@ -2077,10 +2073,17 @@ async fn set_connected(
             }
         }
     }
+    let forgotten = if deletes_key {
+        saved_settings::forget(&mut tx, provider, &member.workspace_id, &member.member_id)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        saved_settings::Forgotten::default()
+    };
     let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
         .map_err(errors::database_unavailable)?;
-    if !connected && unconfigured_hr {
+    if !connected && (unconfigured_hr || forgotten.unconfigured) {
         connector.mark_unconfigured();
     }
     entra_next_run(
@@ -2092,6 +2095,7 @@ async fn set_connected(
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(Change {
         access: member,
         connector,
@@ -2123,9 +2127,9 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     responses(
-        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential and the settings saved in the app are deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)
@@ -2167,7 +2171,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),

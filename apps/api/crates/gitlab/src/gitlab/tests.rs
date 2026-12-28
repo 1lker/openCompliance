@@ -32,7 +32,7 @@ use super::{
         MergedMrWindowReading, MrApprovalReceipt, MrReceipt, REQUIRED_APPROVALS_RANGE,
     },
     store::{self, ClaimedLease, ConnectInput, ExplicitWindow, RunError, TargetConflict, Trigger},
-    test_support::{FakeGitLab, FakePage, FakeTlsGitLab, user_basic},
+    test_support::{FakeGitLab, FakePage, FakeTlsGitLab, MISSING_BRANCH, user_basic},
 };
 use crate::{
     access::{self},
@@ -337,6 +337,79 @@ async fn pagination_enforces_sequential_pages_and_same_origin_link_header() {
     );
     let truncated = client.list_projects(&token, None).await;
     assert_eq!(truncated.error, Some(SourceError::PaginationGap));
+
+    // One of three is deleted between the pages. The number of pages stays the same, and the
+    // third, never read, moves onto the first page.
+    let merged = "/api/v4/projects/101/merge_requests?state=merged&target_branch=main&\
+                  updated_after=2026-01-01T00%3A00%3A00%2B00%3A00&order_by=created_at&sort=asc";
+    let members = "/api/v4/projects/101/members/all?";
+    for (path, first, second) in [
+        (
+            format!("{merged}&"),
+            json!([1, 2].map(|iid| json!({
+                "iid": iid, "target_branch": "main", "author": { "id": 1, "username": "ada" }
+            }))),
+            json!([]),
+        ),
+        (
+            members.to_owned(),
+            json!([{ "id": 1, "username": "ada" }, { "id": 2, "username": "grace" }]),
+            json!([]),
+        ),
+    ] {
+        fake.set(
+            &format!("{path}per_page=100&page=1"),
+            FakePage::ok(first)
+                .header("x-next-page", "2")
+                .header("x-total-pages", "2")
+                .header("x-total", "3"),
+        );
+        fake.set(
+            &format!("{path}per_page=100&page=2"),
+            FakePage::ok(second)
+                .header("x-next-page", "")
+                .header("x-total-pages", "2")
+                .header("x-total", "2"),
+        );
+    }
+    let from = "2026-01-01T00:00:00Z".parse().unwrap();
+    let merged = client
+        .list_merged_merge_requests(&token, 101, "main", from, None)
+        .await;
+    assert_eq!(merged.items.len(), 2);
+    assert_eq!(merged.error, Some(SourceError::PaginationGap));
+    // Nothing merged is only an answer for a branch that exists.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    for (branch, error) in [
+        ("release", None),
+        (MISSING_BRANCH, Some(SourceError::BranchNotFound)),
+    ] {
+        let merged = client
+            .list_merged_merge_requests(&token, 101, branch, from, None)
+            .await;
+        assert_eq!((merged.items.len(), merged.error), (0, error));
+    }
+    let members = client.list_project_members(&token, 101, None).await;
+    assert_eq!(members.items.len(), 2);
+    assert_eq!(members.error, Some(SourceError::PaginationGap));
+
+    // GitLab's total of the notes also counts those the token may not read.
+    fake.set(
+        "/api/v4/projects/101/merge_requests/1/notes?activity_filter=only_activity&\
+         order_by=created_at&sort=asc&per_page=100&page=1",
+        FakePage::ok(
+            json!([{ "id": 1, "body": "approved this merge request", "system": true,
+            "created_at": "2026-01-02T00:00:00Z" }]),
+        )
+        .header("x-total", "2"),
+    );
+    let notes = client
+        .merge_request_system_notes(&token, 101, 1, None)
+        .await;
+    assert_eq!((notes.items.len(), notes.error), (1, None));
 }
 
 // ---- 325-22, 325-35, 325-36, 325-44: required_approvals, Free tier, protected_branches 403, PEM ----
@@ -851,9 +924,17 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
     .await
     .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    store::record_retrospective_approval(&mut tx, &member, 101, 17, "carol", "Emergency fix")
-        .await
-        .unwrap();
+    store::record_retrospective_approval(
+        &mut tx,
+        &member,
+        101,
+        17,
+        "carol",
+        "Emergency fix",
+        Some("https://tracker.example/CHG-17#note_4"),
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     // 325-5: Switching base_url while connected MUST be refused naming both targets.

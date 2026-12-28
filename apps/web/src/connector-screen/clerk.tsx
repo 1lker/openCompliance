@@ -78,7 +78,6 @@ export const clerkScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.clerkSetup"); },
     get refusedAdvice() { return translate("connections.clerkRefused"); },
   },
-  get consequence() { return translate("connections.clerkRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

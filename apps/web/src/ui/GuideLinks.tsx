@@ -3,7 +3,8 @@ import { Actions } from "./layout/Actions";
 import { ActionLink, type ActionLinkProps } from "./layout/ActionLink";
 import { TextLink } from "./layout/TextLink";
 
-const DOCS_SITE_URL = "https://secoa.ai/docs";
+/** The documentation's first page, on the docs site. */
+export const DOCS_SITE_URL = "https://secoa.ai/docs";
 const DOCS_SOURCE_URL = "https://github.com/1lker/openCompliance/blob/main/docs";
 
 /** One guide section in both places it is published: the docs site, and its Markdown source on GitHub. */

@@ -15,7 +15,7 @@ use crate::{
     checks::{CheckStatus, left_by_aws_account},
     connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
     control_register::starter_controls::library::Library,
-    framework_packs::{Origin, REQUIREMENT_IS_SECTION},
+    framework_packs::{Origin, REQUIREMENT_IS_SECTION, applicability::REQUIREMENT_APPLIES},
     github_inventory::{current_organization_record, organization_rule_ids},
     test_catalog::{CatalogRule, DirectMappings},
     test_catalog_view::{self as view, ScopeState, Sources, Viewer},
@@ -83,7 +83,8 @@ async fn count(
                 count(*) FILTER (WHERE r.identifier = ANY($3)) AS with_test,
                 count(*) FILTER (WHERE r.identifier = ANY($4)) AS covered
          FROM framework_pack_requirements r
-         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND NOT {REQUIREMENT_IS_SECTION}"
+         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND NOT {REQUIREMENT_IS_SECTION}
+           AND {REQUIREMENT_APPLIES}"
     )))
     .bind(workspace)
     .bind(pack)

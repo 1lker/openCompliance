@@ -774,6 +774,75 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
             json!({"error": "member_has_more_rights"})
         )
     );
+    // A custom role that takes a member beyond the rights of the administrator who issued their
+    // unused link ends it. The link of one who may still manage them stays.
+    sqlx::query(
+        "INSERT INTO workspace_custom_roles (workspace_id, id, name, grants)
+         VALUES ($1, 'program', 'Program',
+             '[{\"capability\": \"program_management\", \"reach\": \"workspace\"}]')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut lee = add_body(&workspace, "owner", "lee", "operator");
+    lee["presets"] = json!(["contributor"]);
+    let (status, added) = call(&app, "POST", "/api/members", &operator, Some(lee)).await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    for (issuer, cookie, action, kept) in [
+        ("desk", &desk, "assign", StatusCode::UNAUTHORIZED),
+        ("owner", &operator, "remove", StatusCode::NO_CONTENT),
+    ] {
+        let (status, issued) = call(
+            &app,
+            "POST",
+            "/api/members/lee/access-code",
+            cookie,
+            Some(binding(&workspace, issuer)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{issued}");
+        let mut change = binding(&workspace, "owner");
+        change["change"] = json!({"action": action, "id": "program", "member": "lee"});
+        let (status, changed) = call(
+            &app,
+            "POST",
+            "/api/workspace/roles",
+            &operator,
+            Some(change),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{changed}");
+        assert_eq!(
+            redeem_status(&app, issued["accessCode"]["code"].as_str().unwrap()).await,
+            kept
+        );
+    }
+    // So do the links a member made for others, once that member may no longer make them.
+    let (status, issued) = call(
+        &app,
+        "POST",
+        "/api/members/lee/access-code",
+        &desk,
+        Some(binding(&workspace, "desk")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let mut change = binding(&workspace, "owner");
+    change["role"] = json!("tester");
+    let (status, changed) = call(
+        &app,
+        "POST",
+        "/api/members/desk/role",
+        &operator,
+        Some(change),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(
+        redeem_status(&app, issued["accessCode"]["code"].as_str().unwrap()).await,
+        StatusCode::UNAUTHORIZED
+    );
     // Both addresses are told, once, in the member's language and without the other address.
     let outbox = std::sync::Arc::new(Outbox::default());
     let mailing = app.clone().layer(axum::Extension(
@@ -797,17 +866,11 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
         assert!(changed["accessCode"].is_null());
         assert!(changed["member"]["codeExpiresAt"].is_null());
     }
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while outbox.0.lock().unwrap().len() < 2 {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("both addresses were told");
-    let told = outbox.0.lock().unwrap().clone();
-    let to: Vec<_> = told.iter().map(|(to, _)| to.as_str()).collect();
-    assert_eq!(to, ["ana@example.test", new_email.as_str()]);
-    for (_, body) in &told {
+    assert_eq!(
+        outbox.receivers(2).await,
+        ["ana@example.test", new_email.as_str()]
+    );
+    for (_, body) in outbox.0.lock().unwrap().iter() {
         assert!(
             body.contains("E-Mail-Adresse Ihres Kontos") && !body.contains("@example.test"),
             "{body}"
@@ -2033,7 +2096,22 @@ fn base64url(bytes: &[u8]) -> String {
 
 /// The emails a server under test handed to its mail server: who to, and what they said.
 #[derive(Default)]
-struct Outbox(std::sync::Mutex<Vec<(String, String)>>);
+pub(crate) struct Outbox(std::sync::Mutex<Vec<(String, String)>>);
+
+impl Outbox {
+    /// Who was written to, once `count` emails went out.
+    pub(crate) async fn receivers(&self, count: usize) -> Vec<String> {
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while self.0.lock().unwrap().len() < count {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the emails went out");
+        let sent = self.0.lock().unwrap();
+        sent.iter().map(|(to, _)| to.clone()).collect()
+    }
+}
 
 impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
@@ -2279,6 +2357,33 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
             json!({"error": "password_too_short"})
         )
     );
+    // A common password, one with another sign at its end, one piece typed over and over, and the
+    // member's own email are long enough and still refused.
+    let own_email = format!("{email}2026!");
+    for guessable in [
+        "PasswordPassword",
+        "Qwerty123456!",
+        "Password000000000000",
+        "abc!abc!abc!abc!",
+        own_email.as_str(),
+    ] {
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/api/account/password",
+            &by_link,
+            Some(json!({"password": guessable})),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({"error": "password_guessable"})
+            ),
+            "{guessable}"
+        );
+    }
     let (status, setup) = call(
         &app,
         "POST",
@@ -2576,6 +2681,16 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
             json!({"error": "password_too_short"})
         )
     );
+    let common = "PasswordPassword";
+    let (status, _, body) =
+        reset(json!({"token": first_link, "password": common, "recoveryCode": recovery[1]})).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error": "password_guessable"})
+        )
+    );
     // Wrong second steps on a reset link are counted apart from the member's sign-ins: three
     // of them here, on top of the five wrong sign-in codes above, would have reached the limit
     // and kept the member, who knows the password, from their own second step.
@@ -2651,6 +2766,16 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
         [(); 5].map(|()| limit.admit_password_reset_mail(&counted)),
         [true, true, true, false, false]
     );
+    let most = limit.settings().source_max_attempts;
+    let address = |n: u32| std::net::IpAddr::from([203, 0, 113, n as u8]);
+    let told = (0..most).filter(|n| {
+        assert_eq!(limit.check_everywhere(&counted), None);
+        limit
+            .record_failure_everywhere(address(*n), &counted)
+            .is_some()
+    });
+    assert_eq!(told.count(), 1);
+    assert!(limit.check_everywhere(&counted).is_some());
     tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
     assert_eq!(
         event_count(&pool, &workspace, "pat", "password_reset_requested").await,
@@ -3126,6 +3251,20 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
         assert!(refused <= LIMIT, "no limit after {refused} wrong passwords");
     }
     assert_eq!(refused, LIMIT, "the limit came early");
+    // Another address keeps its own attempts, up to the wider limit over all addresses.
+    let elsewhere = app
+        .clone()
+        .layer(axum::Extension(axum::extract::ConnectInfo(
+            std::net::SocketAddr::from(([203, 0, 113, 7], 40_000)),
+        )));
+    let (status, _, _) = signed_out(
+        &elsewhere,
+        "/api/sign-in/password",
+        None,
+        json!({"email": email, "password": password}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
 
     // Passkeys. A browser makes none for a bare IP address, so a server at one offers none.
@@ -3238,12 +3377,66 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
             json!({"error": "sign_in_again_required"})
         )
     );
+    // So is a password beside the passkey.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &old,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
+    // And so is removing the passkey, or the password would then count as the member's first.
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/account/passkeys/remove",
+            &old,
+            Some(json!({"id": passkey_id})),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
     // The device's answer is held to the same rule as the request for it: started in time and
-    // answered too late adds nothing.
+    // answered too late adds nothing. So is the code that confirms a password.
     let lapsing = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
     let (status, started) = start_passkey(lapsing.clone()).await;
     assert_eq!(status, StatusCode::OK, "{started}");
+    let (status, setup) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &lapsing,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{setup}");
     age_sessions().await.unwrap();
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/account/password/confirm",
+            &lapsing,
+            Some(json!({"code": current_totp_code(setup["secret"].as_str().unwrap(), now())})),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
     let late = Device::new().create(&started["publicKey"]);
     let (status, body) = add_passkey(lapsing, late).await;
     assert_eq!(

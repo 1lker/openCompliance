@@ -400,22 +400,21 @@ export default function ManagementReviewsSection({
                 actions={<Button label={t("goToFirstPage")} variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
               />
             ) : list.loaded && hasFilters ? (
-              <EmptyState
+              <OcEmptyState variant="no-results"
                 headingLevel={2}
-                title={t("noManagementReviewsMatch")}
-                description={t("filterReviewsHint")}
-                actions={
+                action={
                   <Button
                     label={t("clearFilters")}
                     variant="secondary"
                     onClick={() => onNavigate({ status: [], q: "", page: 1, before: null }, true)}
                   />
-                }
-              />
+                }>
+                {t("noManagementReviewsMatch")}
+              </OcEmptyState>
             ) : list.loaded ? (
               <OcEmptyState variant="first-use" keepsFilters headingLevel={2}
                 hint={operator
-                  ? t("recordAManagementReviewWithAttendeesRequiredReview")
+                  ? undefined
                   : t("managementReviewsSelectedInYourAuditEngagementsAppear")}
                 action={operator ? <Button data-create-action="true" label={t("newManagementReview")} variant="secondary" onClick={onCreateReview} /> : undefined}>
                 {operator ? t("noManagementReviewsRecorded") : t("noManagementReviewsShared")}

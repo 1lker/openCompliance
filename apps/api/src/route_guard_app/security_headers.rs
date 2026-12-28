@@ -632,7 +632,7 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
             (status, body),
             (
                 StatusCode::BAD_REQUEST,
-                json!({ "error": "invalid_request" })
+                json!({ "error": "invalid_request", "field": "fileName", "problem": "invalid" })
             ),
             "POST /api/documents should refuse {bad_name:?}"
         );
@@ -815,11 +815,7 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
     let _reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer).await;
     let _participant = sign_in(&app, &pool, &workspace, "staff", Role::Participant).await;
 
-    let today: chrono::NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: chrono::NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     let today_str = today.format("%Y-%m-%d").to_string();
     let actor_binding = json!({ "workspaceId": workspace, "memberId": "operator" });
 

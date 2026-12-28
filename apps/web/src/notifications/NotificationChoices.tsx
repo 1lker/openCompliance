@@ -116,23 +116,50 @@ function emailNote(preferences: MyNotificationPreferences) {
   return null;
 }
 
+/** Why the member's last Slack message was not sent; nothing while Slack finds them. */
+function slackNote(preferences: MyNotificationPreferences) {
+  // Without a contact address nobody can be found; the email note already says that.
+  if (!preferences.slackConnected || !preferences.hasContactEmail) return null;
+  if (preferences.slackProblem === "slack_person_not_found") return t("notifications.slackMessages.youNotFound");
+  if (preferences.slackProblem === "slack_person_unclear") return t("notifications.slackMessages.youUnclear");
+  return null;
+}
+
 function sameChoices(a: ChoiceInput[], b: ChoiceInput[]) {
   return a.length === b.length && a.every((entry, index) => (
     entry.category === b[index]?.category && entry.choice === b[index]?.choice && entry.inApp === b[index]?.inApp
+    && entry.slack === b[index]?.slack
   ));
 }
 
-/** One kind of event's row: its in-app switch and its email menu, each named for the event. */
-function ChoiceRow({ category, inApp, choice, defaultChoice, emailPurpose, inAppPurpose, onChange }: {
+/** A small switch with its channel's name beside it; its own name also says which event it is for. */
+function ChannelSwitch({ label, name, value, onChange }: {
+  label: string;
+  name: string;
+  value: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <InlineRow as="span" wrap="nowrap">
+      <Switch label={label} isLabelHidden size="sm" value={value} onChange={onChange} />
+      <Text type="supporting" color="secondary" aria-hidden>{name}</Text>
+    </InlineRow>
+  );
+}
+
+/** One kind of event's row: its in-app switch, its Slack switch where set up, and its email menu, each named for the event. */
+function ChoiceRow({ category, inApp, slack, choice, defaultChoice, emailPurpose, inAppPurpose, onChange }: {
   category: NotificationCategory;
   inApp: boolean;
+  /** Left out where the workspace sends no direct Slack messages. */
+  slack?: boolean;
   choice: NotificationChoice;
   defaultChoice: NotificationChoice;
   /** How the email menu is named: `email` for a member, `default email for members` for the defaults. */
   emailPurpose: string;
   /** How the in-app switch is named: `in the app` for a member, `in the app by default` for the defaults. */
   inAppPurpose: string;
-  onChange: (next: { inApp: boolean; choice: NotificationChoice }) => void;
+  onChange: (next: { inApp?: boolean; slack?: boolean; choice?: NotificationChoice }) => void;
 }) {
   const text = categoryText[category];
   return (
@@ -142,18 +169,20 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, emailPurpose, inApp
       value={(
         <SettingControlPair
           first={(
-            <InlineRow as="span" wrap="nowrap">
-              <Switch
-                label={t("notifications.purpose", { label: text.label, purpose: inAppPurpose })}
-                isLabelHidden
-                size="sm"
-                value={inApp}
-                onChange={(checked) => onChange({ inApp: checked, choice })}
-              />
-              <Text type="supporting" color="secondary" aria-hidden>
-                {t("notifications.inTheApp")}
-              </Text>
-            </InlineRow>
+            <ChannelSwitch
+              label={t("notifications.purpose", { label: text.label, purpose: inAppPurpose })}
+              name={t("notifications.inTheApp")}
+              value={inApp}
+              onChange={(checked) => onChange({ inApp: checked })}
+            />
+          )}
+          middle={slack !== undefined && (
+            <ChannelSwitch
+              label={t("notifications.purpose", { label: text.label, purpose: t("nav.slack") })}
+              name={t("nav.slack")}
+              value={slack}
+              onChange={(checked) => onChange({ slack: checked })}
+            />
           )}
           second={(
             <Selector
@@ -164,7 +193,7 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, emailPurpose, inApp
               renderValue={() => <Text as="span">{emailLabels[choice]}</Text>}
               renderOption={(option) => <SelectorOption label={emailLabel(option)} />}
               onChange={(value) => {
-                if (value && value !== choice) onChange({ inApp, choice: value as NotificationChoice });
+                if (value && value !== choice) onChange({ choice: value as NotificationChoice });
               }}
             />
           )}
@@ -213,7 +242,9 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
   const saved = query.data;
   const [draft, setDraft] = useState<{ categories: ChoiceInput[]; digest: DigestCadence } | null>(null);
   const savedInput = saved ? {
-    categories: saved.categories.map(({ category, choice, inApp }) => ({ category, choice, inApp })),
+    categories: saved.categories.map(({ category, choice, inApp, slack }) => (
+      saved.slackConnected ? { category, choice, inApp, slack } : { category, choice, inApp }
+    )),
     digest: saved.digest,
   } : null;
   const current = draft ?? savedInput;
@@ -266,6 +297,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
     <>
       <Region title={t("notifications.yourNotifications")}>
         {emailNote(saved) && <Notice status="info" title={emailNote(saved)} />}
+        {slackNote(saved) && <Notice status="warning" title={slackNote(saved)} />}
         <SettingRows aria-label={t("notifications.yourNotifications")} controls="paired">
           {saved.categories.map((entry) => {
             const edited = current.categories.find((item) => item.category === entry.category) ?? entry;
@@ -274,6 +306,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
                 key={entry.category}
                 category={entry.category}
                 inApp={edited.inApp}
+                slack={saved.slackConnected ? edited.slack : undefined}
                 choice={edited.choice}
                 defaultChoice={entry.defaultChoice}
                 emailPurpose={t("notifications.emailPurpose")}

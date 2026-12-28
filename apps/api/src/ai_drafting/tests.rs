@@ -166,6 +166,9 @@ async fn drafting_and_prechecks(scratch: ScratchPool) {
                 sent["records"][0]["content"],
                 "Synthetic firewall procedure"
             );
+            // The model is told how old the answer is, never whom it was given to.
+            assert_eq!(sent["records"][0]["asOf"], "2019-03-12");
+            assert!(!sent.to_string().contains("Northwind"));
             let reply = r#"{"choices":[{"message":{"content":"Sample answer"}}]}"#;
             write!(
                 stream,
@@ -296,6 +299,20 @@ async fn drafting_and_prechecks(scratch: ScratchPool) {
         .await
         .unwrap();
     assert_eq!(edit.status(), StatusCode::OK);
+    sqlx::query(
+        "WITH import AS (
+             INSERT INTO questionnaire_answer_imports
+                 (workspace_id,request_id,given_to,answered_on,file_name,content_digest,added,
+                  replaced,created_by_member_id)
+             VALUES ($1,'past','Northwind','2019-03-12','Northwind.xlsx',repeat('0',64),1,0,'alex')
+             RETURNING id)
+         UPDATE questionnaire_answers SET import_id=import.id, import_revision=revision
+         FROM import WHERE workspace_id=$1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let response = app
         .clone()
         .oneshot(
@@ -316,7 +333,12 @@ async fn drafting_and_prechecks(scratch: ScratchPool) {
     assert_eq!(answer["text"], "Sample answer");
     assert_eq!(
         answer["sources"],
-        json!([{"kind":"answer","id":id,"title":"Recovery","revision":2}])
+        json!([{
+            "kind":"answer","id":id,"title":"Recovery","revision":2,
+            "origin":{"importId":answer["sources"][0]["origin"]["importId"],
+                "givenTo":"Northwind","givenInFile":"Northwind.xlsx",
+                "answeredOn":"2019-03-12","isEdited":false}
+        }])
     );
     // A draft for a stored question waits for review, keeps its records and never replaces an answer.
     // A question about a topic no record covers sends nothing, though a record shares a word with it.
@@ -370,6 +392,9 @@ async fn drafting_and_prechecks(scratch: ScratchPool) {
             assert_eq!(question["state"], "suggested");
             assert_eq!(question["source"], "draft");
             assert_eq!(question["draftSources"], answer["sources"]);
+            let origin = &question["draftSources"][0]["origin"];
+            assert_eq!(origin["givenTo"], "Northwind");
+            assert_eq!(origin["answeredOn"], "2019-03-12");
             assert_eq!(body["questionnaire"]["approvedCount"], 0);
         }
     }

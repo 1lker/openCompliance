@@ -92,8 +92,10 @@ function footer() {
 
 function consentBanner() {
   if (!analyticsEnabled()) return "";
+  const { googleAnalyticsId, posthogKey } = site.analytics;
+  const tools = [googleAnalyticsId && "Google Analytics", posthogKey && "PostHog"].filter(Boolean);
   return markup`<div class="consent" data-consent hidden role="region" aria-label="Cookie consent">
-  <p><strong>Analytics cookies?</strong> We would like to count visits to see which pages help people. Nothing is collected unless you accept. <a href="/privacy">Privacy notice</a></p>
+  <p><strong>Analytics cookies?</strong> We would like to count visits to see which pages help people. We load ${tools.join(" and ")} only if you accept. <a href="/privacy">Privacy notice</a></p>
   <div class="consent-actions">
     <button type="button" class="btn btn-ghost btn-sm" data-consent-choice="denied">Decline</button>
     <button type="button" class="btn btn-primary btn-sm" data-consent-choice="granted">Accept</button>

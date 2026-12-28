@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { SigningKeySection } from "../../handoff-package/SigningKeySection";
+import { FeaturesSection } from "../../settings/FeaturesSection";
 import { workspaceSectionId } from "../../settings/sections";
 import ServerHealthSettingsSection from "../../settings/ServerHealthSettingsSection";
 import { WorkspaceReads, WorkspaceReadsBanner } from "../../settings/workspaceReads";
@@ -26,6 +27,8 @@ export default function SetupCheckScreen() {
         <Page type="settings" notice={<WorkspaceReadsBanner />}>
           {section === "audits" ? (
             <SigningKeySection key={sessionKey} access={access} onAccessChange={onAccessChange} />
+          ) : section === "features" ? (
+            <FeaturesSection key={sessionKey} access={access} />
           ) : (
             <WorkspaceSettingsSection access={access} />
           )}

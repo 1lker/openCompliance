@@ -299,6 +299,17 @@ async fn a_new_rule_version_is_not_covered_and_renews_the_exception_from_the_lat
         )
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
+    // Renewed early, the approved exception stays the one an audit reads until the renewal is decided.
+    let (status, early) = f
+        .call(&route, &operator, Some(renewal("early", &digest, &second)))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{early}");
+    let mut connection = f.pool.acquire().await.unwrap();
+    let read =
+        crate::check_review::exceptions::on_revision(&mut connection, &w, &later, &digest).await;
+    let read = serde_json::to_value(read.unwrap()).unwrap();
+    assert_eq!(read["id"], second.as_str());
+    assert_eq!(read["state"], "approved");
 }
 
 #[tokio::test]

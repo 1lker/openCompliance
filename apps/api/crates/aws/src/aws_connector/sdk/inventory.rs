@@ -13,8 +13,13 @@ use sqlx::PgConnection;
 use tokio::time::{Instant, timeout_at};
 use url::Url;
 
-use super::{Session, db_clusters_page, db_instances_page, named, next_page, sigv4, storage, xml};
-use crate::aws_connector::{collect::policy_match::aws_partition, source::CallError};
+use super::{
+    Session, db_clusters_page, db_instances_page, named, next_page, posture, sigv4, storage, xml,
+};
+use crate::aws_connector::{
+    collect::{critical::all_regional_service_pages, policy_match::aws_partition},
+    source::{CallError, RegionalService},
+};
 
 type Result<T> = std::result::Result<T, CallError>;
 const INVALID: CallError = CallError::Unavailable;
@@ -33,6 +38,11 @@ const LISTED: [&str; 10] = [
     "OpenSearch",
     "Redshift",
 ];
+
+/// The service whose distributions are listed once for the whole account, and what stands in the
+/// place of their Region.
+pub(crate) const CLOUDFRONT: &str = "CloudFront";
+pub(crate) const GLOBAL: &str = "global";
 
 pub(crate) struct Listing {
     pub(in crate::aws_connector) region: String,
@@ -93,6 +103,17 @@ impl Listing {
 
 pub(crate) async fn read(session: &Session, regions: &[String], deadline: Instant) -> Vec<Listing> {
     let mut listings = Vec::new();
+    if let Some(rows) = timeout_at(deadline, distributions(session))
+        .await
+        .unwrap_or(Err(INVALID))
+        .transpose()
+    {
+        listings.push(Listing {
+            region: GLOBAL.to_owned(),
+            service: CLOUDFRONT,
+            rows: rows.ok(),
+        });
+    }
     for region in regions {
         for service in LISTED {
             let rows = if Instant::now() < deadline {
@@ -494,6 +515,35 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
         row.details.insert("service".into(), service.into());
     }
     Ok(rows)
+}
+
+/// Every CloudFront distribution of the account; None where CloudFront is not offered.
+async fn distributions(session: &Session) -> Result<Option<Vec<Observed>>> {
+    let listed = all_regional_service_pages(|token| posture::distributions(session, token)).await?;
+    let RegionalService::Available(listed) = listed else {
+        return Ok(None);
+    };
+    let partition = aws_partition(session.home_region());
+    let mut identities = HashSet::new();
+    let mut rows = Vec::with_capacity(listed.len());
+    for distribution in listed {
+        let id = plain_name(distribution.id)?;
+        if !identities.insert(id.clone()) {
+            return Err(INVALID);
+        }
+        let name = distribution.alias.unwrap_or(distribution.domain);
+        // The listing carries no tags, and no action the role documents reads them.
+        let mut row = resource(id.clone(), name, Err(INVALID))?;
+        row.provider_id = format!(
+            "arn:{partition}:cloudfront::{}:distribution/{id}",
+            session.account
+        );
+        row.details.insert("resourceId".into(), id.into());
+        row.details.insert("region".into(), GLOBAL.into());
+        row.details.insert("service".into(), CLOUDFRONT.into());
+        rows.push(row);
+    }
+    Ok(Some(rows))
 }
 
 #[derive(Deserialize)]

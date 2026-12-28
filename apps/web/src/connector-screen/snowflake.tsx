@@ -118,7 +118,6 @@ export const snowflakeScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.snowflakeAccess"); },
     get refusedAdvice() { return translate("connections.snowflakeRefused"); },
   },
-  get consequence() { return translate("connections.snowflakeRequired"); },
   runResult: (run, ruleId) => {
     const test = run.tests.find((item) => item.ruleId === ruleId);
     if (!test) return null;

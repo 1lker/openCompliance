@@ -541,14 +541,17 @@ fn shown(value: &str) -> String {
 }
 
 /// The team members who may own a record, found by member ID, email address or display name.
-struct Owners {
+pub(crate) struct Owners {
     people: Vec<PersonRef>,
     /// Lowercased member IDs, addresses and names, with the place of the one person each names.
     named: HashMap<String, Option<usize>>,
 }
 
 impl Owners {
-    async fn load(connection: &mut PgConnection, workspace: &str) -> Result<Self, AppError> {
+    pub(crate) async fn load(
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Self, AppError> {
         let members = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
             "SELECT member.member_id, profile.display_name, profile.contact_email
              FROM workspace_members member
@@ -590,6 +593,12 @@ impl Owners {
 
     fn by_id(&self, id: &str) -> Option<&PersonRef> {
         self.people.iter().find(|person| person.id == id)
+    }
+
+    /// The one team member with this member ID, or else this address or name.
+    pub(crate) fn find(&self, name: &str) -> Option<&PersonRef> {
+        self.by_id(name)
+            .or_else(|| self.people.get((*self.named.get(&name_key(name))?)?))
     }
 
     /// The owner the row names, or the default one with a note that says why.

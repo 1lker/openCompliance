@@ -235,7 +235,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
           statusSize="long"
           columns={[
             { key: "owner", size: "person", content: person(r) },
-            { key: "review", size: "time", content: review(r) },
+            { key: "review", size: "time", content: <ReviewDate fields={r.fields} isLabelled /> },
           ]}
           meta={person(r)}
           date={review(r)}
@@ -248,6 +248,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
       <PeekPanel
         isOpen
         title={summary(focus)}
+        status={status(focus)}
         onClose={() => navigate(filters, { unwindPeek: true, settled: true })}
         focusKey={focus.id}
         hasNavigation={rows.length > 1}
@@ -255,7 +256,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
         onNext={index + 1 < rows.length ? () => show(index + 1) : undefined}
         footer={
           <Button
-            variant="primary"
+            variant="secondary"
             label={t("assessment.open")}
             href={workspaceHref(view, { record: focus.id })}
           />
@@ -301,6 +302,11 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
               data={rows}
               idKey="id"
               isOneColumnList
+              factHeaders={[
+                { key: "owner", label: t("assessment.owner") },
+                { key: "review", label: t("assessment.reviewDate") },
+                { key: "status", label: t("assessment.status") },
+              ]}
               pagination={
                 <Pager
                   label={t("assessment.pages")}

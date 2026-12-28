@@ -33,7 +33,7 @@ export default function CompensatingControlPicker({ access, pinned, disabled, on
   return (
     <ContentStack as="section" aria-label={t("exceptions.compensatingControl")}>
       <Field label={t("exceptions.compensatingControl")} inputID={fieldId} labelID={labelId} isGroupLabel isOptional
-        description={t("exceptions.controlHint")} isDisabled={disabled}>
+        isDisabled={disabled}>
         {pinned ? (
           <TightStack>
             <Text type="label">{pinned.title}</Text>

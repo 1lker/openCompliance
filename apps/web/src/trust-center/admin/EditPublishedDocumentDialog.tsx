@@ -325,7 +325,7 @@ export default function EditPublishedDocumentDialog({
           isDisabled={busy}
           onChange={(value) => setDocumentAccess(value as TrustCenterDocumentAccess)}
         >
-          <RadioListItem value="public" label={t("document.anyone")} description={t("document.direct")} />
+          <RadioListItem value="public" label={t("document.anyone")} />
           <RadioListItem
             value="on_request"
             label={t("document.request")}

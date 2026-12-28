@@ -84,10 +84,8 @@ export const tenableVmScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.tenableSetup"); },
-    get connectedDescription() { return translate("connections.tenableAccess"); },
     get refusedAdvice() { return translate("connections.tenableRefused"); },
   },
-  get consequence() { return translate("connections.tenableRequired"); },
   runResult: (run, ruleId) => {
     const assessment = ruleId === SCANNED_RULE_ID ? run.scanned : ruleId === SLA_RULE_ID ? run.sla : null;
     if (!assessment) return null;

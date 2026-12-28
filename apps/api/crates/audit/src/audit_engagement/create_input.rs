@@ -5,7 +5,7 @@ use utoipa::ToSchema;
 use super::{
     AuditSelection, EngagementActor, MAX_ENGAGEMENT_RECORDS,
     assurance::{self, AssuranceType},
-    document_versions, export_restrictions, github_window_sample, governance_records,
+    carry_over, document_versions, export_restrictions, github_window_sample, governance_records,
     manual_evidence, period, policies, policy_rosters, prowler, team,
 };
 use crate::{
@@ -112,6 +112,14 @@ pub struct CreateAuditEngagement {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub(super) risk_snapshot_ids: Vec<String>,
+    /// Existing reviewer members on the audit team next to the lead, who must be named with them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub(super) other_reviewer_member_ids: Vec<String>,
+    /// Requests of an earlier engagement to ask again in this one, without their answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(super) carried_requests: Option<carry_over::CarriedRequests>,
 }
 
 /// Checks the request and returns the period to store: the operating period, or for a
@@ -156,6 +164,28 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         || total + input.scope_entry_ids.len() > MAX_ENGAGEMENT_RECORDS
     {
         return Err(invalid());
+    }
+    // Without a named lead the first one added would lead, and a lead can complete the engagement.
+    if (input.reviewer_member_id.is_none() && !input.other_reviewer_member_ids.is_empty())
+        || input.other_reviewer_member_ids.len() > MAX_ENGAGEMENT_RECORDS
+        || input.other_reviewer_member_ids.iter().any(|reviewer| {
+            !valid_id(reviewer)
+                || *reviewer == input.actor.member_id
+                || input.reviewer_member_id.as_ref() == Some(reviewer)
+        })
+    {
+        return Err(invalid());
+    }
+    input.other_reviewer_member_ids.sort();
+    if input
+        .other_reviewer_member_ids
+        .windows(2)
+        .any(|pair| pair[0] == pair[1])
+    {
+        return Err(invalid());
+    }
+    if let Some(carried) = &mut input.carried_requests {
+        carried.normalize()?;
     }
     team::require_ordered_window(input.access_starts_on, input.access_ends_on)?;
     if input.selections.iter().any(|selection| !selection.valid())

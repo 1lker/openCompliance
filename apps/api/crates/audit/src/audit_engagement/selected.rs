@@ -84,8 +84,12 @@ pub async fn revoke(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
+    team::hold_team(&mut tx, &member.workspace_id, &id).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.revoked_at.is_none() {
+        crate::evidence_retention::engine::lock_before_closing(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
         sqlx::query(
             "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = $3
              WHERE workspace_id = $1 AND id = $2",
@@ -244,7 +248,10 @@ pub async fn read_check(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let basis = check_basis::of_check(&mut tx, &member, &check_id).await?;
+    let mut basis = check_basis::of_check(&mut tx, &member, &check_id).await?;
+    if redacted {
+        basis = basis.without_resource_names();
+    }
     let mut remediation_closures_without_proof =
         remediation_tasks::store::closures_without_proof(&mut tx, &member.workspace_id, &check_id)
             .await

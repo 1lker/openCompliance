@@ -1,7 +1,13 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use chrono::{DateTime, Utc};
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use sqlx::PgPool;
+use tokio::sync::Notify;
 
 use super::{
     choices::{self, Choice, ChoiceSource},
@@ -9,15 +15,15 @@ use super::{
     destinations::{self, DestinationTestHooks, NotificationSeal},
     fanout, inbox,
     message::Message,
-    notice_mail, still_open,
-    store::{self, Claimed, EMAIL, NewDelivery, SLACK, TEAMS, WEBHOOK},
+    notice_mail, slack_direct, still_open,
+    store::{self, Claimed, EMAIL, Lane, NewDelivery, Recent, SLACK, SLACK_DIRECT, TEAMS, WEBHOOK},
     transport::{self, AttemptOutcome, DestinationSend, Failure},
     unsubscribe,
 };
 use open_compliance_core::{
     account_mail,
     email_page::{Email, Link},
-    outbound_mail::UNTRANSLATED,
+    outbound_mail::{OUTSIDE_RETRY_WAITS_MINUTES, UNTRANSLATED},
     workspace_logo::{self, PrintLogo},
 };
 
@@ -31,36 +37,80 @@ use crate::{
     notification_events::NotificationCategory,
 };
 
-/// Prepares digests and alerts and delivers what is due, every poll interval. Always spawned at
+/// Workspaces whose messages are sent at the same time.
+const WORKSPACES_AT_ONCE: usize = 4;
+/// How long the messages of one workspace may take within [`SENDING_WINDOW`] before those of the
+/// others go first.
+const SENDING_SHARE: Duration = Duration::from_secs(1);
+/// How long a message that was sent counts towards the share of its workspace.
+const SENDING_WINDOW: Duration = Duration::from_secs(60);
+
+/// Prepares digests and alerts every poll interval and delivers what is due. Always spawned at
 /// server startup so workspace-configured destinations deliver without server env vars, while
-/// halting cleanly whenever the installation is paused.
+/// halting cleanly whenever the installation is paused. A destination that does not answer holds
+/// up neither the preparation nor the messages of another workspace, and Slack's direct messages
+/// hold up no other channel.
 pub async fn run(state: AppState, config: Arc<Config>, seal: Option<Arc<NotificationSeal>>) {
+    let prepared = [Notify::new(), Notify::new()];
+    let [main, slack] = &prepared;
+    let (pool, seal) = (&state.pool, seal.as_deref());
+    tokio::join!(
+        prepare_on_schedule(&state, &config, &prepared),
+        deliver_prepared(pool, &config, seal, Lane::Main, main),
+        deliver_prepared(pool, &config, seal, Lane::SlackDirect, slack)
+    );
+}
+
+async fn prepare_on_schedule(state: &AppState, config: &Config, prepared: &[Notify]) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
-        if run_once_with_seal(&state, &config, seal.as_deref())
-            .await
-            .is_err()
-        {
+        if prepare(state, config).await.is_err() {
+            tracing::warn!("Could not prepare every notification");
+        }
+        for lane in prepared {
+            lane.notify_one();
+        }
+    }
+}
+
+async fn deliver_prepared(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    lane: Lane,
+    prepared: &Notify,
+) {
+    loop {
+        prepared.notified().await;
+        if deliver_all_due(pool, config, seal, lane).await.is_err() {
             tracing::warn!("Could not complete a notification run");
         }
     }
 }
 
 pub async fn run_once(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
-    run_once_with_seal(state, config, None).await
+    // A step that fails must not hold back the deliveries that are due.
+    let prepared = prepare(state, config).await;
+    let (delivered, slack) = tokio::join!(
+        deliver_all_due(&state.pool, config, None, Lane::Main),
+        deliver_all_due(&state.pool, config, None, Lane::SlackDirect)
+    );
+    prepared.and(delivered).and(slack)
 }
 
-pub async fn run_once_with_seal(
-    state: &AppState,
-    config: &Config,
-    seal: Option<&NotificationSeal>,
-) -> Result<(), sqlx::Error> {
+/// What a run does before it sends, for tests that send with a stand-in.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn prepare_only(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
+    prepare(state, config).await
+}
+
+async fn prepare(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
     if open_compliance_core::installation_identity::is_paused(&state.pool).await? {
         return Ok(());
     }
-    // A step that fails must not hold back the ones after it, above all the deliveries that are due.
+    // A step that fails must not hold back the ones after it.
     let steps = [
         distribution::run_once(&state.pool, None).await.map(drop),
         async {
@@ -71,13 +121,58 @@ pub async fn run_once_with_seal(
         deliver_policy_links(state, config).await,
         prepare_digests(state, config).await,
         prepare_collection_alerts(&state.pool, config).await,
-        async {
-            while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
-            Ok(())
-        }
-        .await,
     ];
     steps.into_iter().collect()
+}
+
+async fn deliver_all_due(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    lane: Lane,
+) -> Result<(), sqlx::Error> {
+    let mut times = SendingTimes::default();
+    while deliver_page(pool, config, seal, lane, None, None, &mut times).await? > 0 {}
+    Ok(())
+}
+
+/// What was sent since the worker last had nothing to do.
+#[derive(Default)]
+struct SendingTimes {
+    /// The messages within [`SENDING_WINDOW`]: when each ended, its workspace and how long it took.
+    messages: Vec<(Instant, String, Duration)>,
+    /// When each workspace was served last.
+    served: HashMap<String, Instant>,
+}
+
+impl SendingTimes {
+    fn add(&mut self, workspace: String, took: Duration) {
+        let now = Instant::now();
+        self.messages
+            .retain(|(ended, ..)| ended.elapsed() < SENDING_WINDOW);
+        self.served.insert(workspace.clone(), now);
+        self.messages.push((now, workspace, took));
+    }
+
+    /// The workspaces within their [share](SENDING_SHARE), the one served longest ago first, then
+    /// the others, the one that used the least first.
+    fn recent(&self) -> Recent<'_> {
+        let mut used: HashMap<&str, Duration> = HashMap::new();
+        for (_, workspace, took) in &self.messages {
+            *used.entry(workspace).or_default() += *took;
+        }
+        used.retain(|_, took| *took > SENDING_SHARE);
+        let mut turns: Vec<_> = self
+            .served
+            .iter()
+            .map(|(workspace, served)| (used.get(workspace.as_str()), served, workspace.as_str()))
+            .collect();
+        turns.sort_unstable();
+        Recent {
+            over_share: turns.iter().map(|(over, ..)| over.is_some()).collect(),
+            workspaces: turns.into_iter().map(|(.., workspace)| workspace).collect(),
+        }
+    }
 }
 
 /// Policies named in one mail; a person with more gets the rest in the next one.
@@ -176,14 +271,14 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
                 page: super::message::policy_links_page(language, &deliveries),
                 logo: logo(&state.pool, workspace).await,
             };
-            if transport::send_email(smtp, &address, language, email, None)
+            match transport::send_email(smtp, &address, language, email, None)
                 .await
                 .result
-                .is_ok()
             {
-                sent = issued_ids;
-            } else {
-                retry.extend(issued_ids);
+                Ok(()) => sent = issued_ids,
+                // Nothing more is due, so the list says at once that the address needs a correction.
+                Err(Failure::Refused | Failure::NoContactAddress) => {}
+                Err(_) => retry.extend(issued_ids),
             }
         }
         // A workspace suspended after the claim refuses the link; keep the invitation due so the
@@ -191,8 +286,8 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         sqlx::query(
             "UPDATE policy_distribution_recipients
             SET link_emailed_at=CASE WHEN id=ANY($4) THEN clock_timestamp() ELSE link_emailed_at END,
-                link_mail_due=CASE WHEN id=ANY($5) AND link_mail_attempts<$6
-                        THEN now()+make_interval(secs=>$7*link_mail_attempts)
+                link_mail_due=CASE WHEN id=ANY($5)
+                        THEN now()+make_interval(mins=>($6::integer[])[link_mail_attempts])
                     WHEN NOT id=ANY($4) AND EXISTS (SELECT 1 FROM workspace_lifecycle l
                         WHERE l.workspace_id=$1 AND l.suspended_at IS NOT NULL) THEN now() END
             WHERE workspace_id=$1 AND id=ANY($2) AND link_mail_due=$3",
@@ -202,8 +297,7 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         .bind(lease)
         .bind(&sent)
         .bind(&retry)
-        .bind(i32::from(config.max_attempts))
-        .bind(config.retry_after.as_secs_f64())
+        .bind(OUTSIDE_RETRY_WAITS_MINUTES.as_slice())
         .execute(&state.pool)
         .await?;
     }
@@ -230,9 +324,21 @@ const DIGEST_UPDATES_LISTED: usize = 20;
 pub(crate) struct BeforeSetup {
     email: bool,
     webhook: bool,
+    slack: bool,
 }
 
 impl BeforeSetup {
+    /// For an event on a workspace that set up direct Slack messages at `slack_connected_at`.
+    pub(crate) fn slack(
+        slack_connected_at: Option<DateTime<Utc>>,
+        occurred_at: DateTime<Utc>,
+    ) -> Self {
+        Self {
+            slack: slack_connected_at.is_some_and(|at| occurred_at < at),
+            ..Self::default()
+        }
+    }
+
     fn at(set_up: &[(String, DateTime<Utc>)], raised_at: DateTime<Utc>) -> Self {
         let before = |channel: &str| {
             set_up
@@ -242,6 +348,7 @@ impl BeforeSetup {
         Self {
             email: before(EMAIL),
             webhook: before(WEBHOOK),
+            slack: false,
         }
     }
 }
@@ -310,6 +417,21 @@ async fn queue_on(
         }
         _ => false,
     };
+    let slack = match applied {
+        Some(applied) if applied.slack => {
+            queue_by_slack(
+                connection,
+                workspace,
+                member,
+                key,
+                message,
+                applied,
+                before_setup.slack,
+            )
+            .await?
+        }
+        _ => false,
+    };
     let outcome = queue_by_email(
         connection,
         config,
@@ -325,10 +447,46 @@ async fn queue_on(
     )
     .await?;
     Ok(match outcome {
+        QueueOutcome::Suppressed | QueueOutcome::Deduped if slack => QueueOutcome::Queued,
         QueueOutcome::Suppressed if in_app => QueueOutcome::InApp,
         QueueOutcome::Deduped if in_app => QueueOutcome::InApp,
         outcome => outcome,
     })
+}
+
+/// Queues a direct Slack message to one member and returns whether it is new. Whom it reaches is
+/// asked of Slack when it is sent.
+async fn queue_by_slack(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    member: &str,
+    key: &str,
+    message: &Message,
+    applied: choices::Applied,
+    before_setup: bool,
+) -> Result<bool, sqlx::Error> {
+    let suppressed = match store::contact(connection, workspace, member).await? {
+        None => Some(Failure::MemberInactive),
+        Some(None) => Some(Failure::NoContactAddress),
+        Some(Some(_)) => before_setup.then_some(Failure::BeforeSetup),
+    };
+    let inserted = store::enqueue(
+        connection,
+        NewDelivery {
+            workspace,
+            channel: SLACK_DIRECT,
+            recipient: Some(member),
+            destination_id: None,
+            destination_name_snapshot: None,
+            retried_from_delivery_id: None,
+            dedupe_key: format!("{key}:{SLACK_DIRECT}:{member}"),
+            message,
+            suppressed,
+            choice: Some((Choice::Immediate, applied.slack_source)),
+        },
+    )
+    .await?;
+    Ok(inserted.is_some() && suppressed.is_none())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -452,9 +610,9 @@ pub(crate) async fn queue_for(
     .await
 }
 
-/// Like [`queue_for`] on email alone: for workspace alerts, whose webhook goes out once for the
+/// Like [`queue_for`] on the member's own channels alone: for workspace alerts, whose webhook goes out once for the
 /// workspace rather than once per member.
-async fn queue_email_for(
+async fn queue_personal_for(
     connection: &mut sqlx::PgConnection,
     config: &Config,
     workspace: &str,
@@ -563,7 +721,7 @@ pub(crate) fn channel_str_for_kind(kind: &str) -> Option<&'static str> {
     }
 }
 
-/// Notifies workspace administrators (by email) and workspace destinations / server webhook (once
+/// Notifies workspace administrators (by email and direct Slack message) and workspace destinations / server webhook (once
 /// per destination, never once per member) for each collection alert scheduled collection raised.
 /// Alerts raised before a channel or destination was set up are recorded as `before_setup`.
 pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
@@ -592,12 +750,17 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
                 raised_at: alert.raised_at,
             };
             let key = format!("collection_incomplete:{}", alert.id);
-            let before_setup = BeforeSetup::at(&set_up, alert.raised_at);
+            let slack_connected_at =
+                slack_direct::connected_at(&mut tx, &alert.workspace_id).await?;
+            let before_setup = BeforeSetup {
+                slack: BeforeSetup::slack(slack_connected_at, alert.raised_at).slack,
+                ..BeforeSetup::at(&set_up, alert.raised_at)
+            };
 
-            // Email goes to each active administrator individually.
-            if config.smtp.is_some() {
+            // Email and direct Slack messages go to each active administrator individually.
+            if config.smtp.is_some() || slack_connected_at.is_some() {
                 for operator in store::administrators(&mut tx, &alert.workspace_id).await? {
-                    let _ = queue_email_for(
+                    let _ = queue_personal_for(
                         &mut tx,
                         config,
                         &alert.workspace_id,
@@ -723,7 +886,7 @@ async fn attempt(
     test_hooks: Option<&DestinationTestHooks>,
 ) -> AttemptOutcome {
     // A message stored before names were kept off shared channels still carries them.
-    let mut message = if claimed.channel == EMAIL {
+    let mut message = if store::is_personal(&claimed.channel) {
         claimed.message.0.clone()
     } else {
         claimed.message.0.shared()
@@ -933,13 +1096,47 @@ async fn attempt(
             )
             .await
         }
+        SLACK_DIRECT => {
+            let (Some(member), Some(address)) = (claimed.recipient_member_id.as_deref(), contact)
+            else {
+                return AttemptOutcome::err(Failure::NoContactAddress, None);
+            };
+            // A member who turned Slack off while the message waited gets no more of them there.
+            if let Some(category) = message.category() {
+                let applied = async {
+                    let mut connection = pool.acquire().await?;
+                    choices::applied(&mut connection, &claimed.workspace_id, member, category).await
+                };
+                match applied.await {
+                    Ok(Some(applied)) if applied.slack => {}
+                    Ok(Some(_)) => return AttemptOutcome::err(Failure::OptedOut, None),
+                    Ok(None) => return AttemptOutcome::err(Failure::MemberInactive, None),
+                    Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+                }
+            }
+            slack_direct::send(
+                pool,
+                seal,
+                &claimed.workspace_id,
+                member,
+                &address,
+                &message,
+                &config.public_origin,
+                language,
+                test_hooks,
+            )
+            .await
+        }
         _ => AttemptOutcome::err(Failure::NotConfigured, None),
     }
 }
 
 /// Sends up to one page of the deliveries that are due, in one workspace or all, and returns
-/// how many it attempted. Each delivery is leased just before its own attempt, so the webhook
-/// timestamp is the time of sending and a slow message never lets another worker take the next.
+/// how many it attempted. Several workspaces are served at once, each gets one message at a time
+/// and those whose messages took long come last, so a destination that answers late or not at all
+/// holds up its own workspace only. Each delivery is leased just before its own attempt, so the
+/// webhook timestamp is the time of sending and a slow message never lets another worker take the
+/// next.
 pub async fn deliver_due(
     pool: &PgPool,
     config: &Config,
@@ -959,6 +1156,30 @@ pub async fn deliver_due_with_seal(
     deliver_due_with_hooks(pool, config, seal, workspace, None).await
 }
 
+/// Sends what is due in one workspace after an answer that does not wait for it.
+pub(crate) fn deliver_soon(
+    pool: PgPool,
+    config: Arc<Config>,
+    seal: Option<Arc<NotificationSeal>>,
+    workspace: String,
+    test_hooks: Option<DestinationTestHooks>,
+) {
+    tokio::spawn(async move {
+        if deliver_due_with_hooks(
+            &pool,
+            &config,
+            seal.as_deref(),
+            Some(&workspace),
+            test_hooks.as_ref(),
+        )
+        .await
+        .is_err()
+        {
+            tracing::warn!("Could not deliver a notification sent by hand");
+        }
+    });
+}
+
 /// Like [`deliver_due_with_seal`], also accepting test-only hooks in test builds.
 pub async fn deliver_due_with_hooks(
     pool: &PgPool,
@@ -967,18 +1188,85 @@ pub async fn deliver_due_with_hooks(
     workspace: Option<&str>,
     test_hooks: Option<&DestinationTestHooks>,
 ) -> Result<usize, sqlx::Error> {
+    let lane = async |lane| {
+        let mut times = SendingTimes::default();
+        deliver_page(pool, config, seal, lane, workspace, test_hooks, &mut times).await
+    };
+    let (main, slack) = tokio::join!(lane(Lane::Main), lane(Lane::SlackDirect));
+    Ok(main? + slack?)
+}
+
+async fn deliver_page(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    lane: Lane,
+    workspace: Option<&str>,
+    test_hooks: Option<&DestinationTestHooks>,
+    times: &mut SendingTimes,
+) -> Result<usize, sqlx::Error> {
     if open_compliance_core::installation_identity::is_paused(pool).await? {
         return Ok(0);
     }
     let mut attempted = 0;
-    while attempted < PAGE_SIZE {
-        let mut connection = pool.acquire().await?;
-        let Some(delivery) = store::claim_next(&mut connection, workspace, LEASE_SECONDS).await?
-        else {
+    let mut under_way = FuturesUnordered::new();
+    let mut busy: Vec<String> = Vec::new();
+    let mut result = Ok(());
+    loop {
+        // After a failure nothing more is claimed, and what is under way still ends and is recorded.
+        while result.is_ok() && attempted < PAGE_SIZE && busy.len() < WORKSPACES_AT_ONCE {
+            match claim_next(pool, workspace, &busy, &times.recent(), lane).await {
+                Ok(Some(delivery)) => {
+                    attempted += 1;
+                    busy.push(delivery.workspace_id.clone());
+                    under_way.push(send(pool, config, seal, delivery, test_hooks));
+                }
+                Ok(None) => break,
+                Err(error) => result = Err(error),
+            }
+        }
+        let Some((served, took, sent)) = under_way.next().await else {
             break;
         };
-        drop(connection);
-        let outcome = attempt(pool, config, seal, &delivery, test_hooks).await;
+        busy.retain(|workspace| *workspace != served);
+        times.add(served, took);
+        result = result.and(sent);
+    }
+    result.map(|()| attempted)
+}
+
+async fn claim_next(
+    pool: &PgPool,
+    workspace: Option<&str>,
+    busy: &[String],
+    recent: &Recent<'_>,
+    lane: Lane,
+) -> Result<Option<Claimed>, sqlx::Error> {
+    let mut connection = pool.acquire().await?;
+    store::claim_next(
+        &mut connection,
+        workspace,
+        busy,
+        recent,
+        lane,
+        LEASE_SECONDS,
+    )
+    .await
+}
+
+/// Sends one claimed delivery and records how it ended. Returns the workspace it was for and how
+/// long the sending took.
+async fn send(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    delivery: Claimed,
+    test_hooks: Option<&DestinationTestHooks>,
+) -> (String, Duration, Result<(), sqlx::Error>) {
+    let started = Instant::now();
+    let outcome = attempt(pool, config, seal, &delivery, test_hooks).await;
+    let took = started.elapsed();
+    let recorded = async {
         let mut connection = pool.acquire().await?;
         store::finish(
             &mut connection,
@@ -987,8 +1275,8 @@ pub async fn deliver_due_with_hooks(
             config.max_attempts,
             config.retry_after.as_secs_f64(),
         )
-        .await?;
-        attempted += 1;
+        .await
     }
-    Ok(attempted)
+    .await;
+    (delivery.workspace_id, took, recorded)
 }

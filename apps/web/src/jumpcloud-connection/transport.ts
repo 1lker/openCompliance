@@ -247,6 +247,7 @@ function decodeJumpcloudConnection(payload: unknown): JumpcloudConnection {
     || !(payload.region === null || (typeof payload.region === "string" && REGIONS.has(payload.region)))
     || !isConnectorHealth(payload.health)
     || typeof payload.disconnected !== "boolean"
+    || typeof payload.listsComputers !== "boolean"
     || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
     || !(payload.connection === null || isConnectionDetails(payload.connection))
     || !(payload.latestRun === null || isRun(payload.latestRun))) {

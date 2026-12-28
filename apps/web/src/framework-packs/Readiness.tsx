@@ -1,4 +1,3 @@
-import { DescriptionTip } from "../ui/DescriptionTip";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { testTitle } from "../i18n/testTitles";
@@ -20,6 +19,7 @@ import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
   CommaList,
+  ContentStack,
   DividerRows,
   EmptyState,
   InlineFacts,
@@ -29,7 +29,9 @@ import {
   RegisterTable,
   RequirementCode,
   RowHoverActions,
+  StatTile,
   TightStack,
+  TileGrid,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -43,8 +45,9 @@ import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { ReadinessFacts } from "../ui/layout/ReadinessRows";
-import { packHref } from "./pack-display";
+import { FrameworkOutcome } from "./FrameworkOutcome";
+import { frameworkLevelName } from "./frameworkLevel";
+import { leftOutWords, outsideLevelWords, packHref } from "./pack-display";
 import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading, Requirement } from "./transport";
 
 /** The lists a readiness part opens, by their `missing` search value. */
@@ -55,16 +58,35 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
   return MISSING_PARTS.find((part) => part === value);
 }
 
+/** The level a figure counts and what it leaves out: "Level 1 · 134 outside the level · 3 not applicable". */
+function notCountedWords(figure: ReadinessFigure): string | undefined {
+  return [figure.level && frameworkLevelName(figure.level), outsideLevelWords(figure), leftOutWords(figure)].filter(Boolean).join(" · ") || undefined;
+}
+
 /**
  * The readiness figure as words, never a percentage without its count: `77% · 24 of 31` where a bar does not fit (the
  * audit's peek), and `77% ready · 24 of 31 requirements met · 5 due soon` as the accessible
  * name of a tile that draws the bar (Home).
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
-  if (figure.percent === null || figure.percent === undefined) return translate("noRequirementApplies");
-  if (length === "short") return translate("percentageOfTotal", { value: figure.percent, second: figure.met, third: figure.applicable });
+  if (figure.percent === null || figure.percent === undefined) {
+    return [translate("noRequirementApplies"), length === "short" && notCountedWords(figure)].filter(Boolean).join(" · ");
+  }
+  if (length === "short") {
+    return [translate("percentageOfTotal", { value: figure.percent, second: figure.met, third: figure.applicable }), notCountedWords(figure)]
+      .filter(Boolean).join(" · ");
+  }
   const dueSoon = figure.dueSoon > 0 ? translate("dueSoonSuffix", { value: figure.dueSoon }) : "";
   return translate("readinessSummary", { value: figure.percent, second: figure.met, third: figure.applicable, fourth: dueSoon });
+}
+
+/**
+ * An audit's figure as words, or why there is none: the framework was not active yet on the day it is judged on, or a
+ * test result of that day has been deleted since.
+ */
+export function auditReadinessWords({ figure, resultsDeleted, wasActive }: { figure: ReadinessFigure; resultsDeleted: boolean; wasActive: boolean }) {
+  if (!wasActive) return translate("figureInactiveShort");
+  return resultsDeleted ? translate("figureMissingShort") : readinessWords(figure, "short");
 }
 
 /**
@@ -86,9 +108,11 @@ export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFi
 }
 
 /** The fact under a readiness bar: the count it draws. The bar shows the share, so no percentage repeats it. */
-export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode] {
+function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode] {
   return [
-    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: figure.met, second: figure.applicable })}</Text>,
+    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>
+      {[translate("partOfTotal", { value: figure.met, second: figure.applicable }), notCountedWords(figure)].filter(Boolean).join(" · ")}
+    </Text>,
   ];
 }
 
@@ -111,46 +135,6 @@ const NOTHING_COUNTED: Record<MissingPart, string> = {
 
 function missingHref(pack: PackKey, part: MissingPart, period: string | null) {
   return packHref(pack, undefined, part, period);
-}
-
-/**
- * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): the accent
- * marks the current count and the other links keep their ordinary text colour.
- */
-function MissingLink({ pack, period, part, active, label, type, children }: {
-  pack: PackKey;
-  period: string | null;
-  part: MissingPart;
-  active?: MissingPart;
-  label?: string;
-  type?: "inherit";
-  children: ReactNode;
-}) {
-  const current = part === active;
-  return (
-    <Link href={missingHref(pack, part, period)} label={label} type={type} aria-current={current ? "true" : undefined}
-      color="primary" weight={current ? "semibold" : undefined}>
-      {children}
-    </Link>
-  );
-}
-
-/** A count with its total and no percent sign, linked to the list of what it is missing. */
-function PartLink({ pack, period, part, active, met, total, label }: {
-  pack: PackKey;
-  period: string | null;
-  part: MissingPart;
-  active?: MissingPart;
-  met: number;
-  total: number;
-  label: string;
-}) {
-  const { t } = useTranslation("controls-frameworks");
-  return (
-    <MissingLink pack={pack} period={period} part={part} active={active} label={t("namedRatio", { value: label, second: met, third: formatInlineCount(total) })}>
-      <Text color="inherit" hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatInlineCount(total) })}</Text>
-    </MissingLink>
-  );
 }
 
 /** The selector's value for today's figure: never an audit period's ID, which is letters, digits, `-` and `_`. */
@@ -182,7 +166,7 @@ function PeriodSelector({ periods, period, onReadOn }: {
  * framework with closed audit periods reads the figure as of one of their last days, labelled with that date; nothing
  * recorded after it counts.
  */
-export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn }: {
+export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn, levelAction }: {
   pack: PackKey;
   /** This reading, never another period's that stands in while it is read. */
   reading: ReadinessReading | undefined;
@@ -194,10 +178,12 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   periodUnavailable: boolean;
   /** The read failed. Without a last result the region says so with Retry; with one, the page's refresh banner does. */
   failed: boolean;
-  /** The part whose missing list is open. */
+  /** The part whose missing list is open, whose link is marked as the current one. */
   active?: MissingPart;
   onRetry: () => void;
   onReadOn: (period: string | null) => void;
+  /** Chooses the level the figure counts, on a framework that has levels. */
+  levelAction?: ReactNode;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const readiness = reading?.readiness;
@@ -225,47 +211,45 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
         <RegionSkeleton label={t("loadingReadiness")} rows={3} />
       );
     }
-    const { figure } = readiness;
-    const unmet = figure.notMet;
-    const applies = figure.applicable > 0;
+    const deleted = readiness.resultsDeleted ? t("figureMissing") : undefined;
+    const noFigure = readiness.wasActive ? deleted : t("figureInactive");
+    const isKeptAlone = readiness.kept?.listsMatch === false;
+    // A stored figure whose records are gone has no list to open.
+    const tileLink = (part: MissingPart, label: string, data: { met: number; total: number }) => isKeptAlone ? {} : {
+      href: missingHref(pack, part, period),
+      isCurrent: part === active,
+      linkLabel: t("namedRatio", { value: label, second: data.met, third: formatInlineCount(data.total) }),
+    } as const;
     const parts = [
       { part: "controls", label: t("controlsWithCurrentEvidence"), data: readiness.controls },
       { part: "checks", label: t("checksPassing"), data: readiness.checks },
       { part: "policies", label: t("policiesInForce"), data: readiness.policies },
       { part: "documents", label: t("evidenceDocumentsCollected"), data: readiness.evidenceDocuments },
     ] as const;
-    const requirement = {
-      label: t("requirementsMet"),
-      tip: <DescriptionTip inline title={t("readiness")} description={t("metWhenMappedControlsHaveCurrentEvidencePassing")} />,
-      value: applies
-        ? <Text weight="medium" hasTabularNumbers>{t("partOfTotal", { value: figure.met, second: formatInlineCount(figure.applicable) })}</Text>
-        : <Text weight="semibold">{t("noRequirementApplies")}</Text>,
-      detail: (
-        <TightStack>
-          {applies && (
-            <ProgressFigure label={t("requirementsMet")} isLabelHidden value={figure.met} max={figure.applicable} />
-          )}
-          <InlineFacts items={[
-            figure.dueSoon > 0 && t("dueSoonCount", { total: formatInlineCount(figure.dueSoon) }),
-            figure.notApplicable > 0 && t("excludedCount", { total: formatInlineCount(figure.notApplicable) }),
-            unmet > 0 && (
-              <MissingLink key="unmet" pack={pack} period={period} part="requirements" active={active} type="inherit">
-                {t("requirementsMissingCount", { total: formatInlineCount(unmet) })}
-              </MissingLink>
-            ),
-          ]} />
-        </TightStack>
-      ),
-    };
     return (
-      <ReadinessFacts
-        label={t("readinessParts")}
-        requirement={requirement}
-        items={parts.map(({ part, label, data }) => ({
-          label,
-          value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
-        }))}
-      />
+      <ContentStack>
+        <FrameworkOutcome
+          figure={readiness.figure}
+          notMetHref={missingHref(pack, "requirements", period)}
+          isNotMetOpen={active === "requirements"}
+          isPastPeriod={Boolean(period)}
+          noFigure={noFigure}
+          isKeptAlone={isKeptAlone}
+          levelAction={levelAction}
+        />
+        <TileGrid maxColumns={4} aria-label={t("readinessParts")}>
+          {parts.map(({ part, label, data }) => (
+            <StatTile
+              key={part}
+              label={<Text type="supporting" color="secondary">{label}</Text>}
+              value={formatInlineCount(data.met)}
+              unit={t("ofTotalUnit", { total: formatInlineCount(data.total) })}
+              progress={{ label, value: data.met, max: Math.max(data.total, 1) }}
+              {...tileLink(part, label, data)}
+            />
+          ))}
+        </TileGrid>
+      </ContentStack>
     );
   };
   return (

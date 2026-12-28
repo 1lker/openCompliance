@@ -27,7 +27,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { useQuery } from "@tanstack/react-query";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { logoSource, workspaceBrandQuery, workspaceLogoDataQuery } from "../settings/workspaceBrand";
-import { saveCsv } from "../shared/download";
+import { saveCsvRows } from "../shared/download";
 import { TEXT_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
@@ -65,7 +65,7 @@ import {
   reviewDocumentUploadTitles,
 } from "./DocumentField";
 import {
-  buildQuestionnaireCsv,
+  questionnaireRows,
   buildQuestionnaireJson,
   downloadTextFile,
   printQuestionnaireDocument,
@@ -81,6 +81,7 @@ import {
 import { vendorListHref, type VendorRoute } from "./route";
 import {
   dataSharedLabels,
+  lacksDetails,
   tierLabels,
   type ReviewQuestion,
   type Vendor,
@@ -580,8 +581,7 @@ function LoadedQuestionnairePage({
 
   function handleExportCsv() {
     if (!vm.data || actionsBlocked) return;
-    const csv = buildQuestionnaireCsv(vm.data, vm.answers);
-    saveCsv(csv, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.csv`);
+    saveCsvRows(questionnaireRows(vm.data, vm.answers), `${questionnaireFileSlug(vendor.name, vm.data.tier)}.csv`);
     toast.done(tVendor("questionnaireCSVDownloaded"));
   }
 
@@ -634,7 +634,6 @@ function LoadedQuestionnairePage({
 
   const effectivePhase = vendor.tier === null ? "tier_required" : vm.phase;
   const tier = vm.data?.tier ?? vendor.tier;
-  const dataShared = vm.data?.dataShared ?? vendor.dataShared;
   const showHighTierNote = Boolean(
     effectivePhase === "ready"
     && vm.data
@@ -657,7 +656,7 @@ function LoadedQuestionnairePage({
   const summaryFacts = effectivePhase === "ready" && vm.data ? (() => {
     const items: FactItem[] = [
       { label: tVendor("tier"), value: <Text>{tier ? tierLabels[tier] : tVendor("noTier")}</Text> },
-      { label: tVendor("dataShared"), value: <Text>{dataSharedLabels[dataShared]}</Text> },
+      { label: tVendor("dataShared"), value: <Text>{dataSharedLabels[vm.data.dataShared]}</Text> },
       {
         label: tVendor("answered"),
         value: <Text hasTabularNumbers>{tVendor("answeredCount", { done: formatInlineCount(vm.answeredCount), total: formatInlineCount(vm.data.questions.length) })}</Text>,
@@ -870,8 +869,8 @@ function LoadedQuestionnairePage({
         <EmptyState
           headingLevel={2}
           title={tVendor("tierRequired")}
-          description={tVendor(applicableTierQuestions(vendor, detail.tiering).length > 0 ? "tierFirst" : "tierScopeHint")}
-          actions={!isVendorEnded
+          description={tVendor(lacksDetails(vendor) ? "opening.detailsWhy" : applicableTierQuestions(vendor, detail.tiering).length > 0 ? "tierFirst" : "tierScopeHint")}
+          actions={!isVendorEnded && !lacksDetails(vendor)
             ? <Button label={tierTaskLabel(vendor, detail.tiering)} variant="secondary" onClick={() => setOverlay({ kind: "tier" })} />
             : undefined}
         />
@@ -992,30 +991,33 @@ function LoadedQuestionnairePage({
               </DividerRows>
             </Region>
           )}
-          <Region title={tVendor("questions")} headingId={questionsHeadingId}>
+          <Region
+            title={tVendor("questions")}
+            headingId={questionsHeadingId}
+            actions={(
+              <DropdownMenu
+                button={{ label: tVendor("export"), variant: "secondary", isDisabled: actionsBlocked }}
+                alignment="end"
+                items={[
+                  { label: tVendor("print"), onClick: handlePrint },
+                  { label: tVendor("exportCSV"), onClick: handleExportCsv },
+                  { label: tVendor("exportJSON"), onClick: handleExportJson },
+                ]}
+              />
+            )}
+          >
             <ContentStack aria-busy={vm.isUpdating}>
-              <InlineRow justify="between">
-                {domainOptions.length > 2 && (
-                  <CurrentSelector>
-                    <Selector
-                      variant="ghost"
-                      label={tVendor("questionDomain")}
-                      value={vm.activeDomain}
-                      options={domainOptions}
-                      onChange={(next) => vm.setSelectedDomain(next || null)}
-                    />
-                  </CurrentSelector>
-                )}
-                <DropdownMenu
-                  button={{ label: tVendor("export"), variant: "secondary", isDisabled: actionsBlocked }}
-                  alignment="end"
-                  items={[
-                    { label: tVendor("print"), onClick: handlePrint },
-                    { label: tVendor("exportCSV"), onClick: handleExportCsv },
-                    { label: tVendor("exportJSON"), onClick: handleExportJson },
-                  ]}
-                />
-              </InlineRow>
+              {domainOptions.length > 2 && (
+                <CurrentSelector>
+                  <Selector
+                    variant="ghost"
+                    label={tVendor("questionDomain")}
+                    value={vm.activeDomain}
+                    options={domainOptions}
+                    onChange={(next) => vm.setSelectedDomain(next || null)}
+                  />
+                </CurrentSelector>
+              )}
               {vm.visibleDomains.map((domain) => {
                 const questions = vm.questionsByDomain.get(domain.id) ?? [];
                 if (questions.length === 0) return null;

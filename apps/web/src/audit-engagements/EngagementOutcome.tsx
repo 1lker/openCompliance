@@ -61,7 +61,9 @@ export function EngagementOutcome({ access, engagement, facts, summary, hasReque
   if (plan.isPending || (hasRequests && requests.isPending)) return <RegionSkeleton label={auditT("plan.loading")} rows={isSlim ? 1 : 3} />;
 
   const isOpen = !engagement.revokedAt && engagement.state !== "completed" && !engagement.completedAt;
-  const open = isOpen ? requests.data?.requests ?? [] : [];
+  // A draft's requests wait for nobody: the audit team sees them with the release, which the sentence counts them for.
+  const isDraft = !engagement.releasedAt;
+  const open = isOpen && !isDraft ? requests.data?.requests ?? [] : [];
   const unansweredRequests = open.filter(isWaitingOnOrganization);
   const answeredRequests = open.filter((request) => request.state === "submitted");
   const forOrganization: WaitingCount[] = [
@@ -84,6 +86,7 @@ export function EngagementOutcome({ access, engagement, facts, summary, hasReque
       waiting: summary.waitingForReview,
       total: summary.accepted + summary.flagged + summary.notProvided + summary.waitingForReview,
     },
+    requestsToRelease: isDraft ? requests.data?.requests.filter(({ state }) => state !== "withdrawn").length ?? 0 : 0,
     waitsForReader: isOperator ? forOrganization : forAuditor,
     // The sentence already says how many items are reviewed, so an operator reads only the rest of the auditor's work.
     waitsForOthers: isOperator ? forAuditor.filter(({ kind }) => kind !== "item") : forOrganization,
@@ -96,14 +99,13 @@ export function EngagementOutcome({ access, engagement, facts, summary, hasReque
     id: "open-requests",
     form: isOperator ? "attention" : "progress",
     label: translate("outcome.openRequests", { count: unansweredRequests.length, value: inlineCount(unansweredRequests.length) }),
-    detail: overdue > 0 ? translate("counts.overdueRequest", { count: overdue, value: inlineCount(overdue) }) : auditT("outcome.openRequestsDetail"),
+    detail: overdue > 0 ? translate("counts.overdueRequest", { count: overdue, value: inlineCount(overdue) }) : undefined,
     section: "requests",
   }] : [];
   const answered: OpenPoint[] = answeredRequests.length > 0 ? [{
     id: "answered-requests",
     form: isOperator ? "progress" : "attention",
-    label: translate("outcome.answeredRequests", { count: answeredRequests.length, value: inlineCount(answeredRequests.length) }),
-    detail: auditT(isOperator ? "outcome.answeredWaits" : "outcome.answeredCheck"),
+    label: translate(isOperator ? "outcome.answersWait" : "outcome.answersToCheck", { count: answeredRequests.length, value: inlineCount(answeredRequests.length) }),
     section: "requests",
   }] : [];
   const points = [...blockers, ...(isOperator ? [...unanswered, ...answered] : [...answered, ...unanswered]), ...openPoints];

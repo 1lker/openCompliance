@@ -299,7 +299,6 @@ export default function AnswerQuestionDrawer({
         {choices.length > 0 && (
           <Selector
             label={t("questionnaires.choice")}
-            labelTooltip={t("questionnaires.choiceHint")}
             hasClear
             options={choices.map((option) => ({ value: option, label: option }))}
             value={choice}
@@ -339,7 +338,7 @@ export default function AnswerQuestionDrawer({
             description={t("questionnaires.otherLanguageHint", { language: languageName(question.answerLanguage) })} />
         )}
         {fromLibrary && picked ? (
-          <LibrarySource title={picked.question} />
+          <LibrarySource title={picked.question} origin={picked.origin} />
         ) : typed !== "" && !ownText && <AnswerSource question={question} />}
         <CheckboxInput
           label={t("questionnaires.approval")}

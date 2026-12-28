@@ -9,6 +9,11 @@ export function reviewProviders(review: AccessReview): string[] {
   return review.source === "connected" ? (review.sourceNote ?? "").split(",").map((key) => key.trim()).filter(Boolean) : [];
 }
 
+/** Whether a system may be read completely and still list nobody: service accounts alone can hold every role in it. */
+export function canListNobody(provider: string): boolean {
+  return provider === "google_cloud" || provider === "azure";
+}
+
 /** Where a review's accounts come from, under a column that says so: each system with its logo, on its own line. */
 export function ReviewSystems({ source, providers, note }: {
   source: AccessReview["source"];

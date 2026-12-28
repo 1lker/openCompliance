@@ -269,6 +269,28 @@ pub struct DefenderProtectionAssessment {
     pub devices: Vec<DefenderDeviceResult>,
 }
 
+/// Whether the operator's settings leave the device out of this check: its ID is excluded, or its
+/// owner type is not included. Not for a device the check never covers, such as one managed by
+/// Configuration Manager.
+pub(super) fn left_out_by_settings(
+    device: &ManagedDevice,
+    parameters: &DefenderProtectionParameters,
+) -> bool {
+    if normalized_ids(&parameters.excluded_device_ids).contains(&device.id) {
+        return true;
+    }
+    let owner = device
+        .managed_device_owner_type
+        .as_deref()
+        .and_then(OwnerType::parse);
+    let included = parameters
+        .included_owner_types
+        .as_deref()
+        .filter(|owners| !owners.is_empty());
+    !is_config_manager_agent(device.management_agent.as_deref())
+        && matches!((owner, included), (Some(owner), Some(included)) if !included.contains(&owner))
+}
+
 fn evaluate_device(
     device: &ManagedDevice,
     protection: Option<&WindowsProtectionState>,

@@ -328,7 +328,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         version: RULE_VERSION,
         checks: "Lists non-closed Falcon alerts via Alerts v2 (GET /alerts/queries/alerts/v2 and POST /alerts/entities/alerts/v2) and evaluates every new, in_progress, or reopened alert at or above minimum severity against the operator's per-severity triage SLA hours from created_timestamp. Records alert metadata without raw command lines; provides partial automated evidence for ISM-1228.",
         passes_when: "Alerts were read in full, operator minimum severity and per-severity triage SLA thresholds for every in-scope tier are set, every alert carries a valid status and severity, every in-scope open alert carries a valid created_timestamp, and zero non-closed in-scope alerts exceed their configured SLA.",
-        fails_when: "Alerts were read in full, operator thresholds are set, and at least one non-closed (new, in_progress, or reopened) alert at or above minimum severity exceeds its configured triage SLA.",
+        fails_when: "Operator thresholds are set, and at least one non-closed (new, in_progress, or reopened) alert that was read, at or above minimum severity, exceeds its configured triage SLA.",
         insufficient_when: "Alerts: READ is missing, token authentication failed, HTTP 429 exceeded retries, pagination or entity hydration truncated before meta.pagination.total, an alert has an unrecognized status/severity or an in-scope open alert has a missing/future created_timestamp, or minimum severity or any required per-severity SLA setting is unset.",
         ..RuleVersion::BASE
     }],
@@ -703,6 +703,18 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 
     if let Some(error) = inputs.alerts_error {
         let coverage = Coverage::interrupted(!inputs.alerts.is_empty(), coverage_reason(error));
+        // An overdue alert that was read is a failure whatever was not read.
+        let (read, judged) = evaluate_read(inputs, parameters);
+        if read.outcome == Outcome::Failed {
+            return (
+                Assessment {
+                    coverage: coverage.state(),
+                    coverage_reasons: coverage.reasons().to_vec(),
+                    ..read
+                },
+                judged,
+            );
+        }
         return (
             Assessment {
                 outcome: Outcome::InsufficientEvidence,
@@ -721,6 +733,14 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             JudgedInputs::default(),
         );
     }
+    evaluate_read(inputs, parameters)
+}
+
+/// Judges the alerts that were read.
+fn evaluate_read(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
+    let missing_keys = parameters.missing_parameter_keys();
+    let missing_parameters: Vec<String> =
+        missing_keys.iter().map(|key| (*key).to_owned()).collect();
 
     let mut deduped: BTreeMap<&str, &Alert> = BTreeMap::new();
     let mut unclassified_alerts: u32 = 0;
@@ -996,8 +1016,12 @@ pub fn result(
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
 
-    let summary_detail = if let Some(error) = inputs.alerts_error {
+    let undecided = assessment.outcome != Outcome::Failed;
+    let alerts_error = inputs.alerts_error.map(|error| {
         source_error_detail(error, ALERTS_ENDPOINT_DESCRIPTION, ALERTS_SCOPE, "alerts")
+    });
+    let summary_detail = if let Some(detail) = alerts_error.clone().filter(|_| undecided) {
+        detail
     } else if let Some(min_severity) = parameters.min_severity() {
         format!(
             "Read {} Falcon alert(s) at {}: {} open ({} at or above {} severity, {} overdue), {} closed, {} unclassified, {} missing/invalid created_timestamp. Partial automated evidence for ISM-1228 (covers CrowdStrike Falcon alerts only; raw command lines omitted).",
@@ -1031,6 +1055,9 @@ pub fn result(
         observed_at: finished_at,
     }];
 
+    if let Some(detail) = alerts_error.filter(|_| !undecided) {
+        facts.push(rule_support::incomplete_reading(detail, finished_at));
+    }
     if inputs.alerts_error == Some(SourceError::ScopeDenied) {
         facts.push(Observation {
             key: "scope-alerts-read".to_owned(),
@@ -1082,7 +1109,7 @@ pub fn result(
         });
     }
 
-    let description = if inputs.alerts_error.is_some() {
+    let description = if undecided && inputs.alerts_error.is_some() {
         "CrowdStrike Falcon alert triage SLA compliance could not be judged because Alerts v2 could not be read in full."
             .to_owned()
     } else if !assessment.missing_parameters.is_empty() {
@@ -1531,7 +1558,8 @@ mod tests {
         );
         verify_portable_alerts(&collected.receipt.inputs, &settings, collected.started_at);
 
-        // 6. Entity hydration drops one queried composite_id -> PaginationGap -> insufficient_evidence.
+        // 6. Entity hydration drops one queried composite_id -> PaginationGap. The overdue alert
+        //    that was read still fails the test; one within its SLA would leave it undecided.
         let fake_drop = FakeFalcon::start().await;
         fake_drop.serve_all_covered(now);
         fake_drop.set(
@@ -1565,14 +1593,21 @@ mod tests {
             collected.receipt.inputs.alerts_error,
             Some(SourceError::PaginationGap)
         );
-        let outcome = collected
+        let read = &collected
             .receipt
             .alerts_triaged
             .as_ref()
             .unwrap()
-            .assessment
-            .outcome;
-        assert_eq!(outcome, Outcome::InsufficientEvidence);
+            .assessment;
+        assert_eq!(read.outcome, Outcome::Failed);
+        assert_eq!(read.coverage_reasons, vec![CoverageReason::PaginationGap]);
+        verify_portable_alerts(&collected.receipt.inputs, &settings, collected.started_at);
+        let mut within = collected.receipt.inputs.clone();
+        within.alerts[0].created_timestamp = Some(within.observed_at);
+        assert_eq!(
+            assess(&within, &settings).outcome,
+            Outcome::InsufficientEvidence
+        );
     }
 
     #[tokio::test]

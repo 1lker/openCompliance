@@ -21,7 +21,7 @@ use super::{
     roster,
     run::Lease,
     schedule::{Renewal, renew_lease},
-    source::{Fetch, GRAPH, SourceError, list_all, list_all_with_lease},
+    source::{Fetch, GRAPH, Listing, SourceError, list_all, list_all_with_lease},
     valid_guid,
 };
 
@@ -955,12 +955,7 @@ async fn listing<T>(
 }
 
 /// A role holding listing, and the holdings of the pages read before it stopped early.
-async fn holding_listing(
-    fetch: &impl Fetch,
-    url: String,
-    held: Held,
-) -> (Read<Vec<Holding>>, Vec<Holding>) {
-    let listing = list_all(fetch, url).await;
+fn holding_listing(listing: Listing, held: Held) -> (Read<Vec<Holding>>, Vec<Holding>) {
     let parsed = holdings(&listing.items, held);
     match (listing.gap, parsed) {
         (None, parsed) => (Read::now(parsed), Vec::new()),
@@ -1007,10 +1002,21 @@ fn add_group_holdings(
     result
 }
 
+/// Reads a list of Privileged Identity Management. An answer that the tenant has no licence for it
+/// counts only when nothing was listed before: otherwise the two contradict each other.
+async fn eligibility_listing(fetch: &impl Fetch, url: String) -> Listing {
+    let mut listing = list_all(fetch, url).await;
+    if listing.gap == Some(SourceError::NoPrivilegedIdentityManagement) && !listing.items.is_empty()
+    {
+        listing.gap = Some(SourceError::Refused);
+    }
+    listing
+}
+
 /// Every principal who can activate a membership of `group`, with the first error that kept the
 /// list from being complete. A group that is eligible itself counts with its members.
 async fn eligible_principals(fetch: &impl Fetch, group: &str) -> (Vec<Value>, Option<SourceError>) {
-    let listing = list_all(fetch, eligible_members_url(group)).await;
+    let listing = eligibility_listing(fetch, eligible_members_url(group)).await;
     let mut error = listing.gap;
     let mut principals = Vec::new();
     for item in &listing.items {
@@ -2067,9 +2073,12 @@ pub(crate) async fn snapshot_core_with_roster(
             .collect())
     })
     .await;
-    let (active, active_unfinished) = holding_listing(fetch, active_url(), Held::Active).await;
-    let (eligible, eligible_unfinished) =
-        holding_listing(fetch, eligible_url(), Held::Eligible).await;
+    let (active, active_unfinished) =
+        holding_listing(list_all(fetch, active_url()).await, Held::Active);
+    let (eligible, eligible_unfinished) = holding_listing(
+        eligibility_listing(fetch, eligible_url()).await,
+        Held::Eligible,
+    );
     let mut unfinished: Vec<Holding> = active_unfinished
         .into_iter()
         .chain(eligible_unfinished)
@@ -2113,8 +2122,12 @@ pub(crate) async fn snapshot_core_with_roster(
         }
 
         let (principals, error) = eligible_principals(fetch, group).await;
-        if let Some(error) = error {
-            eligible_members_error.get_or_insert(error);
+        // A missing licence stands only when no group's list failed for another reason.
+        if let Some(error) = error
+            && eligible_members_error
+                .is_none_or(|first| first == SourceError::NoPrivilegedIdentityManagement)
+        {
+            eligible_members_error = Some(error);
         }
         let inactive_roles: Vec<_> = held_roles
             .iter()

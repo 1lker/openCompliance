@@ -497,7 +497,7 @@ impl Snapshot {
 }
 
 /// The allow policy of a project, folder or organization, by its resource name.
-async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, SourceError> {
+pub(crate) async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, SourceError> {
     fetch
         .fetch(Request::Read {
             url: format!("{RESOURCE_MANAGER}/{resource}:getIamPolicy"),

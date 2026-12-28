@@ -6,7 +6,7 @@ mod system;
 
 use crate::{access::AccessPolicy, route_guard::ApiRoutes};
 
-pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
+pub fn api_routes(access: &AccessPolicy) -> ApiRoutes {
     ApiRoutes::new()
         .merge(system::routes(access))
         .merge(open_compliance_identity::routes())
@@ -25,7 +25,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .merge(open_compliance_controls::routes())
         .merge(open_compliance_remediation::routes())
         .merge(open_compliance_audit::routes(account_readers::registry))
-        .merge(open_compliance_views::routes())
+        .merge(open_compliance_views::routes(account_readers::registry))
         .merge(connectors::routes())
         .with_extension(crate::audit_engagement::phases::policy_changes())
 }

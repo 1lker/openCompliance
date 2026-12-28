@@ -183,7 +183,7 @@ function itemReading(item: EvidenceItem): {
     // Only what the control requires is work to do; the rest is offered.
     case "missing": return item.need === "required"
       ? { group: "needs", tone: "attention", state: translate("missing") }
-      : { group: "suggested", tone: "idle", state: translate("missing") };
+      : { group: "suggested", tone: "idle", state: translate("suggestedNotAdded") };
     case "stale": return { group: "needs", tone: "attention", state: translate("stale"), date: newestEvidenceOn(item) };
     case "due_soon": return { group: "proof", tone: "attention", isTimed: true, state: translate("dueSoon"), date: item.dueOn };
     case "current": return { group: "proof", tone: "good", state: translate("current"), date: newestEvidenceOn(item) };
@@ -707,7 +707,7 @@ export default function ControlEvidenceItems({
           note={(canChange && hasLibraryOffer && offered.data && offerText(offered.data.changes)) || undefined}
           empty={others.status === "error" ? t("couldNotLoadControlTests")
             // The dated evidence behind the health can be a record of its own section further down.
-            : [t(others.health?.evidenceDate ? "evidenceListedBelow" : "nothingInPlace"), items.length === 0 && canChange && !isOneGroup && t("addAnItemOrAttachADocumentCheck")].filter(Boolean).join(" ")}>
+            : t(others.health?.evidenceDate ? "evidenceListedBelow" : "nothingInPlace")}>
           {proof}
         </DecisionGroup>
       )}
@@ -788,7 +788,6 @@ export default function ControlEvidenceItems({
             error={error}
             label={t("linkDocument")}
             subtitle={activeItem.name}
-            note={t("theControlKeepsThisExactVersionAsEvidence", { value: activeItem.name })}
             submitLabel={t("linkDocument")}
             uploadSubmitLabel={t("uploadAndLink")}
             attached={unlinkedPins(activeItem, attached.data)}

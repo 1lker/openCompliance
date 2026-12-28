@@ -422,6 +422,21 @@ impl ActiveKey {
     }
 }
 
+/// The public key an export of `workspace` would sign with, found or created as the export does, in
+/// its own transaction.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn first_key(
+    pool: sqlx::PgPool,
+    secret: Arc<SigningSecret>,
+    workspace: String,
+) -> Vec<u8> {
+    let mut tx = pool.begin().await.unwrap();
+    lock_before_first_key(&mut tx, &workspace).await.unwrap();
+    let key = active(&mut tx, &secret, &workspace).await.unwrap();
+    tx.commit().await.unwrap();
+    key.public_key
+}
+
 /// A freshly generated key sealed for `workspace`, as the database would hold it.
 #[cfg(any(test, feature = "test-support"))]
 pub fn test_key(secret: &SigningSecret, workspace: &str) -> ActiveKey {

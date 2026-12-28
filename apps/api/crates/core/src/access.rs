@@ -240,6 +240,13 @@ impl Member {
         !other.has_administrator_preset() && (held.is_empty() || self.may_delegate(&held))
     }
 
+    /// Whether this member may make a sign-in link for `other`: an administrator for a member they
+    /// may manage, a program manager for a reviewer.
+    pub fn may_make_link_for(&self, other: &Member) -> bool {
+        (self.has_workspace_administration() && self.may_manage(other))
+            || (other.role == Role::Reviewer && route_guard::MANAGE_PROGRAM.admits(self))
+    }
+
     /// The presets this administrator may give, as [`Self::may_manage`] compares them.
     pub fn givable_presets(&self) -> Vec<Preset> {
         capabilities::PRESETS

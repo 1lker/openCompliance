@@ -16,9 +16,11 @@ export function targetCountsText(results: readonly CheckResult[]): string {
   ].filter(Boolean).join(" · ");
 }
 
+const days = (results: readonly { checkedAt: string | null }[]) => results.map((item) => item.checkedAt).filter((date) => date !== null).sort();
+
 /**
  * One row for a test that ran on several targets (projects, subscriptions, repositories): the worst result, how many
- * targets had each one, and the newest day. It names no check, because each target has its own.
+ * targets had each one, and the newest and oldest day. It names no check, because each target has its own.
  */
 export function summarizeTargets(
   test: { ruleId: string; title: string },
@@ -43,7 +45,8 @@ export function summarizeTargets(
       lapsed > 0 ? connectorText("providers.common.outOfDate", { v0: lapsed }) : null,
       notRun > 0 ? connectorText("providers.googleCloud.notRun", { v0: notRun }) : null,
     ],
-    checkedAt: results.map((item) => item.checkedAt).filter((date) => date !== null).sort().at(-1) ?? null,
+    checkedAt: days(results).at(-1) ?? null,
+    oldestCheckedAt: days(counted).at(0) ?? null,
     checkId: null,
   };
 }

@@ -12,7 +12,10 @@ use super::{
     },
     regional,
 };
-use crate::aws_connector::source::{PolicyResource, Source, UrlAuth};
+use crate::aws_connector::{
+    rules,
+    source::{PolicyResource, Source, UrlAuth},
+};
 
 /// What evidence calls a resource whose identifier has no name to give.
 const UNNAMED: &str = "(unnamed)";
@@ -183,7 +186,15 @@ pub(crate) async fn list_functions<S: Source>(
             deadline,
             all_pages(|token| source.policy_resources(PolicyResource::Function, region, token)),
         )
-        .await;
+        .await
+        .map(|listed| {
+            source.left_out().keep(
+                &[rules::FUNCTION_POLICY, rules::FUNCTION_URL_AUTH],
+                ("Lambda", region),
+                listed,
+                |function| function,
+            )
+        });
         listings.push((region.clone(), listed));
     }
     listings

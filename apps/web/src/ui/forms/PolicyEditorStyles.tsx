@@ -44,6 +44,9 @@ export function PolicyEditorStyles() {
 .pe-body ul { list-style: disc; }
 .pe-body ol { list-style: decimal; }
 .pe-body :is(li,td,th) p { margin: 0; }
+.pe-body .oc-text-picture { margin-block: 0; }
+.pe-body .tiptap > .oc-text-picture + *, .pe-body .tiptap > * + .oc-text-picture { margin-top: var(--spacing-3); }
+.pe-body .oc-text-picture.ProseMirror-selectednode { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .pe-body code { background: var(--oc-field-fill); padding-inline: var(--spacing-1); border-radius: var(--radius-inner); }
 .pe-body a { color: inherit; font-weight: var(--font-weight-semibold); text-decoration: none; }
 .pe-body a:hover { background-color: var(--color-overlay-hover); box-shadow: 0 0 0 2px var(--color-overlay-hover); border-radius: var(--radius-inner); }
@@ -59,7 +62,8 @@ export function PolicyEditorStyles() {
   padding: var(--spacing-1);
   z-index: 2;
 }
-.pe-members { position: absolute; bottom: var(--spacing-2); left: var(--spacing-2); max-width: 94%; max-height: 21dvh; overflow: auto; }
+/* PolicyMentions sets its place, beside the "@" being typed. */
+.pe-members { position: absolute; width: max-content; max-width: 94%; max-height: 21dvh; overflow: auto; }
 .pe-members button { display: flex; width: 100%; justify-content: start; text-align: start; }
 .pe-members > span { display: block; padding: var(--spacing-2); color: var(--color-text-secondary); }
 .pe-error { color: var(--color-text-error); margin-top: var(--spacing-2); }
@@ -67,10 +71,6 @@ export function PolicyEditorStyles() {
 /* In a page drawer the document is as long as its text: the page scrolls, and the tools stay under the header bar. */
 .oc-panel-page .pe-body { max-height: none; overflow: visible; }
 .oc-panel-page .pe-body .tiptap { min-height: 60dvh; }
-.oc-panel-page .pe-members {
-  position: sticky; left: auto; bottom: calc(var(--spacing-2) - var(--oc-panel-page-pad-end));
-  width: fit-content; margin: 0 var(--spacing-2) var(--spacing-2);
-}
 @media (min-width: 40rem) {
   .oc-panel-page .pe-bar { position: sticky; top: calc(var(--oc-panel-page-pad) * -1); z-index: 1; }
   .oc-panel-page .pe-body .tiptap { padding: var(--spacing-8); }

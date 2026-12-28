@@ -101,11 +101,33 @@ export function findPageFallbackTarget(
   return isUsableFallbackTarget(heading) ? heading : null;
 }
 
+/** For a control that its own action removes: the next Tab goes on from the page's title. The page does not scroll. */
+export function focusPageTitle(): void {
+  const heading = findMainContainer()?.querySelector<HTMLElement>("h1") ?? null;
+  if (!isUsableFallbackTarget(heading)) return;
+  if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
 export function focusFallbackTarget(target: HTMLElement): void {
   if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) {
     target.tabIndex = -1;
   }
   focusRestoredTarget(target);
+}
+
+/**
+ * The page's control that opened the overlay on screen. An overlay opened from inside another one keeps it, so that
+ * focus finds the way back to the page's own control once the overlay in between has closed.
+ */
+let pageOpener: HTMLElement | null = null;
+
+/**
+ * Hands the page's control that opened a preview on to the form that took the preview's place. A preview that has
+ * already handed its control on calls this once more without one, which changes nothing.
+ */
+export function keepPageOpener(opener: HTMLElement | null): void {
+  if (opener) pageOpener = opener.isConnected && !opener.closest("dialog") ? opener : null;
 }
 
 /**
@@ -126,8 +148,6 @@ export function useRestoreOverlayFocus(
   const staleOpenerRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const openerModalRef = useRef<HTMLDialogElement | null>(null);
-  /** The page's control that first opened this overlay, for one that hides while a form opened from it is on screen. */
-  const pageOpenerRef = useRef<HTMLElement | null>(null);
   const fallbackRefLatest = useRef(fallbackRef);
   fallbackRefLatest.current = fallbackRef;
   const ownDialogRefLatest = useRef(ownDialogRef);
@@ -147,7 +167,7 @@ export function useRestoreOverlayFocus(
     }
     if (openerRef.current === null) {
       const active = document.activeElement;
-      if (!active?.closest("dialog")) pageOpenerRef.current = null;
+      if (!active?.closest("dialog")) pageOpener = null;
       const ownDialog = ownDialogRefLatest.current?.current ?? null;
       if (
         active instanceof HTMLElement
@@ -158,7 +178,7 @@ export function useRestoreOverlayFocus(
       ) {
         openerRef.current = active;
         openerModalRef.current = active.closest<HTMLDialogElement>('dialog[aria-modal="true"]');
-        if (!active.closest("dialog")) pageOpenerRef.current = active;
+        if (!active.closest("dialog")) pageOpener = active;
       }
     }
   }
@@ -220,6 +240,9 @@ export function useRestoreOverlayFocus(
       return;
     }
 
+    // The last overlay is closed: a later one must not find the way back to this one's control.
+    const lastPageOpener = pageOpener;
+    pageOpener = null;
     if (isOpenerReachable(opener) && active === opener) {
       if (!isElementVisible(opener)) {
         opener.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -242,8 +265,13 @@ export function useRestoreOverlayFocus(
       focusRestoredTarget(opener);
       return;
     }
-    const fallback = [fallbackRefLatest.current?.current, pageOpenerRef.current].find(isOpenerReachable);
-    if (fallback) focusRestoredTarget(fallback);
+    const fallback = [fallbackRefLatest.current?.current, lastPageOpener].find(isOpenerReachable);
+    if (fallback) {
+      focusRestoredTarget(fallback);
+      return;
+    }
+    // The save removed its own opener (an approved change has no Approve button): go on from the page's title.
+    focusPageTitle();
   }, []);
 
   useEffect(() => {

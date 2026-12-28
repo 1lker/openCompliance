@@ -1,8 +1,10 @@
 //! Comprehensive fixture, fail-closed, stress-export, secret-hygiene, and offline judged replay
 //! tests for the three AWS IAM Identity Center rules:
-//! - `aws-identity-center-privileged-access-approved@1`
+//! - `aws-identity-center-privileged-access-approved@3`
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
+
+use std::collections::HashMap;
 
 use chrono::{NaiveDate, TimeZone, Utc};
 
@@ -11,7 +13,7 @@ use super::{
     IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
     IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
     IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
-    IdentityCenterUserStatus, READ_ONLY, US, page,
+    IdentityCenterUserStatus, READ_ONLY, US, authorization, managed, page,
 };
 use crate::{
     aws_connector::identity_center_settings::IdentityCenterSettings,
@@ -332,8 +334,72 @@ pub(super) fn healthy_account(fake: &mut Fake) {
     );
 }
 
+/// Who may hold a permission set whose inline policy cannot be judged, and whether the test on
+/// administrators still passes.
+pub(super) const UNJUDGED_HOLDERS: [(Option<&str>, bool); 4] = [
+    (None, true),
+    (Some(PRIYA_ID), true),
+    (Some(CLEO_ID), false),
+    // The directory does not list this one.
+    (Some("u-unknown-0009"), false),
+];
+
+/// Gives `holder` a permission set whose inline policy cannot be judged.
+pub(super) fn hold_unjudged_permission_set(fake: &mut Fake, holder: Option<&str>) {
+    let policy = r#"{"Statement":{"Effect":"Allow","NotAction":"ec2:*","Resource":"*","Condition":{"Bool":{"aws:MultiFactorAuthPresent":"true"}}}}"#;
+    let [region, instance, set] = [US, INSTANCE_ARN, READONLY_PS_ARN].map(str::to_owned);
+    fake.sso_inline_policy.insert(
+        (region.clone(), instance.clone(), set.clone()),
+        Ok(Some(policy.to_owned())),
+    );
+    fake.sso_provisioned_accounts.insert(
+        (region, instance, set, None),
+        page(vec![ACCOUNT.to_owned()]),
+    );
+    let assignments = holder.map(|user| IdentityCenterAssignment {
+        account_id: ACCOUNT.to_owned(),
+        permission_set_arn: READONLY_PS_ARN.to_owned(),
+        principal_id: user.to_owned(),
+        principal_type: IdentityCenterPrincipalType::User,
+    });
+    fake.sso_account_assignments.insert(
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            ACCOUNT.to_owned(),
+            READONLY_PS_ARN.to_owned(),
+            None,
+        ),
+        page(assignments.into_iter().collect()),
+    );
+}
+
+/// Gives somebody who is no approved administrator a permission set with these AWS managed
+/// policies. The account lists the last one when `listed` names the actions it allows.
+pub(super) fn hold_managed_policies(fake: &mut Fake, policies: &[&str], listed: Option<&str>) {
+    hold_unjudged_permission_set(fake, Some(CLEO_ID));
+    let [region, instance, set] = [US, INSTANCE_ARN, READONLY_PS_ARN].map(str::to_owned);
+    fake.sso_inline_policy
+        .insert((region.clone(), instance.clone(), set.clone()), Ok(None));
+    let arn = |name: &str| format!("arn:aws:iam::aws:policy/{name}");
+    let attached = policies.iter().map(|name| IdentityCenterManagedPolicy {
+        arn: arn(name),
+        name: Some((*name).to_owned()),
+    });
+    fake.sso_managed_policies
+        .insert((region, instance, set, None), page(attached.collect()));
+    if let (Some(actions), Some(name)) = (listed, policies.last()) {
+        let document = format!(
+            r#"{{"Version":"2012-10-17","Statement":{{"Effect":"Allow","Action":"{actions}","Resource":"*"}}}}"#
+        );
+        let mut items = authorization();
+        items.push(managed(&arn(name), name, 1, &document));
+        fake.authorization = HashMap::from([(None, page(items))]);
+    }
+}
+
 // ---------------------------------------------------------------------------
-// Rule 1: aws-identity-center-privileged-access-approved@1
+// Rule 1: aws-identity-center-privileged-access-approved@3
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------

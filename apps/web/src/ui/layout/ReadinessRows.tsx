@@ -91,8 +91,7 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
           <div role="columnheader">{t("framework")}</div>
           <div className="oc-readiness-caption" role="columnheader" aria-colspan={2}>{t("requirementsMet")}</div>
           <div role="columnheader">{t("controlsWithCurrentEvidence")}</div>
-          <div className="oc-readiness-row-action" role="columnheader"><VisuallyHidden>{t("actions")}</VisuallyHidden></div>
-          <div role="columnheader" />
+          <div className="oc-readiness-row-action" role="columnheader" aria-colspan={2}><VisuallyHidden>{t("actions")}</VisuallyHidden></div>
         </div>
         {rows.map((row) => (
           <div key={row.key} className="oc-readiness-group" role="rowgroup" aria-label={row.label}>
@@ -112,35 +111,8 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
   );
 }
 
-type FrameworkFact = { label: string; value: ReactNode };
-
 export function RequirementSummary({ children }: { children: ReactNode }) {
   return <p className="oc-requirement-summary" dir="auto">{children}</p>;
-}
-
-/** The bar and unmet action belong to requirements alone. The other counts open their own gap lists. */
-export function ReadinessFacts({ label, requirement, items }: {
-  label: string;
-  requirement: FrameworkFact & { detail: ReactNode; tip: ReactNode };
-  items: readonly FrameworkFact[];
-}) {
-  return (
-    <div className="oc-framework-progress">
-      <dl className="oc-readiness-facts" aria-label={label}>
-        <div className="oc-readiness-result">
-          <dt>{requirement.label}{requirement.tip}</dt>
-          <dd className="oc-readiness-total">{requirement.value}</dd>
-          <dd className="oc-readiness-requirement-detail">{requirement.detail}</dd>
-        </div>
-        {items.map((item) => (
-          <div className="oc-readiness-part" key={item.label}>
-            <dt>{item.label}</dt>
-            <dd>{item.value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
 }
 
 export function MappedControlFacts({ owner, freshness, children }: {

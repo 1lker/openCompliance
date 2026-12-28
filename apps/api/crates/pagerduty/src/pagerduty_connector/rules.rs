@@ -18,7 +18,7 @@ use super::{
     Failure,
     auth::{
         SCOPE_AUDIT_RECORDS, SCOPE_ESCALATION_POLICIES, SCOPE_INCIDENT_REVIEWS, SCOPE_INCIDENTS,
-        SCOPE_ONCALLS, SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS,
+        SCOPE_ONCALLS, SCOPE_PRIORITIES, SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS,
     },
 };
 use crate::{
@@ -213,8 +213,8 @@ pub const CATALOG_SERVICE_ONCALL_COVERAGE: CatalogRule = CatalogRule {
         version: SERVICE_ONCALL_COVERAGE_VERSION,
         checks: "Checks that every enabled PagerDuty service has an active on-call schedule and responder. Reads GET /services, GET /escalation_policies, GET /schedules, GET /oncalls (at the run observation instant in UTC), and GET /users to verify each enabled service resolves to an escalation policy targeting a v2 or v3 shift-based schedule with at least one responder on call.",
         passes_when: "All five PagerDuty listings were read in full, at least one enabled service exists, and every enabled service has an escalation policy targeting an on-call schedule with at least one active on-call responder.",
-        fails_when: "All five PagerDuty listings were read in full and at least one enabled service is missing its escalation policy, references an escalation policy with no valid on-call schedule (such as direct-user-only targets), or has no active on-call responder on its schedule at the observation time.",
-        insufficient_when: "Credentials were refused or unreadable, a required scope was not granted, PagerDuty rate-limited requests beyond the retry budget, a listing truncated or exceeded PagerDuty's 10,000-record classic pagination ceiling, PagerDuty was unreachable or returned invalid data, or the account has zero enabled services.",
+        fails_when: "At least one enabled service that was read is missing its escalation policy, references an escalation policy with no valid on-call schedule (such as direct-user-only targets), or has no active on-call responder on its schedule at the observation time, and every listing that decides this for the service was read.",
+        insufficient_when: "Credentials were refused or unreadable, a required scope was not granted, PagerDuty rate-limited requests beyond the retry budget, a listing truncated or exceeded PagerDuty's 10,000-record classic pagination ceiling, PagerDuty was unreachable or returned invalid data, or the account has zero enabled services, and no service that was read is known to fail.",
         ..RuleVersion::BASE
     }],
 };
@@ -227,8 +227,8 @@ pub const CATALOG_INCIDENT_TIMINGS: CatalogRule = CatalogRule {
         version: INCIDENT_TIMINGS_VERSION,
         checks: "Checks that PagerDuty incidents record valid acknowledgement and resolution timestamps. Reads GET /incidents (time_zone=UTC, include[]=priorities) over the lookback window and GET /incidents/{id}/log_entries?is_overview=true for resolved incidents and acknowledged incidents without inline acknowledgements, verifying timestamps are present and ordered consistently.",
         passes_when: "The incident listing and required log entry reads completed in full with valid timestamp ordering, and every resolved incident records both acknowledgement and resolution timestamps while every acknowledged incident records an acknowledgement timestamp (0 incidents in a complete listing also passes). An incident merged into another one in the window is not judged on its own.",
-        fails_when: "The incident listing and log entry reads completed in full, and at least one resolved incident is missing an acknowledgement or resolution timestamp, or an acknowledged incident is missing an acknowledgement timestamp.",
-        insufficient_when: "Credentials were refused or unreadable, incidents.read was not granted, PagerDuty rate-limited requests beyond the retry budget, the incident listing or log entry fan-out truncated, timed out, or exceeded PagerDuty's 10,000-record ceiling, or PagerDuty returned an unknown status or impossible timestamp ordering (such as resolved_at before acknowledged_at).",
+        fails_when: "The log entries of every incident that was read were read too, and at least one resolved incident is missing an acknowledgement or resolution timestamp, or an acknowledged incident is missing an acknowledgement timestamp.",
+        insufficient_when: "No incident that was read is known to fail and credentials were refused or unreadable, incidents.read was not granted, PagerDuty rate-limited requests beyond the retry budget, the incident listing or log entry fan-out truncated, timed out, or exceeded PagerDuty's 10,000-record ceiling, or PagerDuty returned an unknown status or impossible timestamp ordering (such as resolved_at before acknowledged_at).",
         ..RuleVersion::BASE
     }],
 };
@@ -241,8 +241,8 @@ pub const CATALOG_POST_INCIDENT_REVIEWS: CatalogRule = CatalogRule {
         version: POST_INCIDENT_REVIEWS_VERSION,
         checks: "Checks that resolved major PagerDuty incidents have completed reviews and closed follow-ups. Reads GET /incidents, GET /incidents/reviews, and GET /incidents/reviews/action_items over the lookback window, verifying every resolved major incident (high urgency by default, or configured major_incident_priorities) has a completed Post-Incident Review and zero incomplete follow-up action items.",
         passes_when: "Incident, Post-Incident Review, and action-item listings all completed in full with consistent provider data, and every resolved major incident in the window has a completed review with all follow-up action items completed (0 resolved major incidents in complete listings also passes). A major incident merged into another resolved major one in the window needs no review of its own.",
-        fails_when: "All listings completed in full and at least one resolved major incident has no Post-Incident Review, has a review that is not completed, or has one or more incomplete follow-up action items.",
-        insufficient_when: "Post-Incident Reviews are not included on the connected PagerDuty plan (HTTP 402, error code 2014, or plan-gating 403), credentials were refused or unreadable, incidents.read or incident_reviews.read was not granted, a listing failed, truncated, looped, or timed out, or PagerDuty returned conflicting duplicate reviews, an unrecognized review status, or impossible action-item counts.",
+        fails_when: "At least one resolved major incident that was read has no Post-Incident Review while every review was read, has a review that is not completed, or has one or more incomplete follow-up action items.",
+        insufficient_when: "Post-Incident Reviews are not included on the connected PagerDuty plan (HTTP 402, error code 2014, or plan-gating 403), credentials were refused or unreadable, incidents.read or incident_reviews.read was not granted, a listing failed, truncated, looped, or timed out while no incident that was read is known to fail, PagerDuty has no priority of a name in major_incident_priorities, its priorities could not be read while no incident had one of those names, or PagerDuty returned conflicting duplicate reviews, an unrecognized review status, or impossible action-item counts.",
         ..RuleVersion::BASE
     }],
 };
@@ -717,12 +717,24 @@ pub struct Inputs {
     pub incidents: Vec<Incident>,
     pub incidents_error: Option<SourceError>,
     pub incident_logs_error: Option<SourceError>,
+    /// The incidents whose log entries were not read, when `incident_logs_error` is set. Empty in
+    /// evidence stored before this was recorded, which then decides nothing.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub incident_logs_unread: BTreeSet<String>,
     pub incident_reviews: Vec<IncidentReview>,
     pub reviews_error: Option<SourceError>,
     pub action_items: Vec<ActionItem>,
     pub action_items_error: Option<SourceError>,
     pub audit_records: Vec<AuditRecord>,
     pub audit_records_error: Option<SourceError>,
+    /// The names of the account's priorities, read only when `major_incident_priorities` names one
+    /// that no incident of the run has. `None` when they were not needed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority_names: Option<Vec<String>>,
+    /// Why the names could not be read. It concerns one setting of one test, so it is no source
+    /// error of the connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priorities_error: Option<SourceError>,
     pub missing_scopes: Vec<String>,
 }
 
@@ -745,12 +757,15 @@ impl Inputs {
             incidents: Vec::new(),
             incidents_error: None,
             incident_logs_error: None,
+            incident_logs_unread: BTreeSet::new(),
             incident_reviews: Vec::new(),
             reviews_error: None,
             action_items: Vec::new(),
             action_items_error: None,
             audit_records: Vec::new(),
             audit_records_error: None,
+            priority_names: None,
+            priorities_error: None,
             missing_scopes: Vec::new(),
         }
     }
@@ -840,19 +855,17 @@ pub struct ServiceCoverageJudgedInputs {
 
 impl ServiceCoverageJudgedInputs {
     fn consistent(&self) -> bool {
-        if !self.complete {
-            return self.enabled_services == 0
-                && self.covered_services == 0
-                && self.failing_services == 0;
+        if !self.complete && self.failing_services == 0 {
+            return self.enabled_services == 0 && self.covered_services == 0;
         }
         self.covered_services.checked_add(self.failing_services) == Some(self.enabled_services)
     }
 
     fn outcome(&self) -> ContractOutcome {
-        if !self.complete || self.enabled_services == 0 {
-            ContractOutcome::InsufficientEvidence
-        } else if self.failing_services > 0 {
+        if self.failing_services > 0 {
             ContractOutcome::Failed
+        } else if !self.complete || self.enabled_services == 0 {
+            ContractOutcome::InsufficientEvidence
         } else {
             ContractOutcome::Passed
         }
@@ -969,9 +982,70 @@ pub fn evaluate_service_coverage(
         for error in rule_errors.into_iter().flatten() {
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
+        if inputs.failure.is_none() {
+            let (read, judged) = evaluate_read_services(&services_known_in_full(inputs));
+            if read.outcome == Outcome::Failed {
+                return (
+                    ServiceCoverageAssessment {
+                        coverage: coverage.state(),
+                        coverage_reasons: coverage.reasons().to_vec(),
+                        ..read
+                    },
+                    ServiceCoverageJudgedInputs {
+                        complete: false,
+                        ..judged
+                    },
+                );
+            }
+        }
         return incomplete_service_coverage(coverage);
     }
+    evaluate_read_services(inputs)
+}
 
+/// The run's inputs with only the services whose result the unread rest of a listing cannot
+/// change. One of them that fails is a failure whatever was not read.
+fn services_known_in_full(inputs: &Inputs) -> Inputs {
+    let policies: BTreeMap<&str, &EscalationPolicy> = inputs
+        .escalation_policies
+        .iter()
+        .map(|policy| (policy.id.as_str(), policy))
+        .collect();
+    let schedules: BTreeSet<&str> = inputs
+        .schedules
+        .iter()
+        .map(|schedule| schedule.id.as_str())
+        .collect();
+    let mut known = inputs.clone();
+    known.services.retain(|service| {
+        let Some(policy_id) = service.escalation_policy_id.as_deref() else {
+            return true;
+        };
+        let Some(policy) = policies.get(policy_id) else {
+            return inputs.escalation_policies_error.is_none();
+        };
+        let mut targets = policy
+            .escalation_rules
+            .iter()
+            .flat_map(|rule| &rule.targets)
+            .filter(|target| !target.id.trim().is_empty());
+        let schedules_known = inputs.schedules_error.is_none()
+            || targets.clone().all(|target| {
+                !is_v2_schedule_target(&target.kind) || schedules.contains(target.id.trim())
+            });
+        let has_schedule = targets.any(|target| {
+            is_v3_schedule_target(&target.kind)
+                || is_v2_schedule_target(&target.kind) && schedules.contains(target.id.trim())
+        });
+        schedules_known && (inputs.oncalls_error.is_none() || !has_schedule)
+    });
+    known
+}
+
+/// Judges the services in `inputs`, whose listings are taken as complete.
+fn evaluate_read_services(
+    inputs: &Inputs,
+) -> (ServiceCoverageAssessment, ServiceCoverageJudgedInputs) {
     let mut total_services: u32 = 0;
     let mut disabled_services: u32 = 0;
     let mut enabled: Vec<(&Service, String)> = Vec::new();
@@ -1402,6 +1476,17 @@ fn service_observation(row: &ServiceCoverageRow, observed_at: DateTime<Utc>) -> 
     }
 }
 
+/// Says beside a failure what could not be read, since more may fail there.
+fn incomplete_reading_observation(detail: String, observed_at: DateTime<Utc>) -> Observation {
+    Observation {
+        key: "incomplete-reading".to_owned(),
+        label: "Not read in full".to_owned(),
+        detail: format!("{detail} The counts cover only what was read and could be judged."),
+        source: SOURCE.to_owned(),
+        observed_at,
+    }
+}
+
 // The service or incident the rule judged, matched by ID and named by its title, never by a responder.
 fn failing_resources<'a>(
     outcome: Outcome,
@@ -1456,7 +1541,16 @@ pub fn service_coverage_result(
             .map(|row| (row.service_id.as_str(), row.service_name.as_str())),
     );
 
-    let summary_detail = if !judged_inputs.complete {
+    // The test skips disabled services: a pass proves nothing about one that failed before.
+    let disabled: Vec<String> = inputs
+        .services
+        .iter()
+        .filter(|service| is_disabled_service(service))
+        .map(|service| format!("service/{}", service.id))
+        .collect();
+
+    let undecided = !judged_inputs.complete && assessment.outcome != Outcome::Failed;
+    let summary_detail = if undecided {
         service_error_detail(inputs)
     } else if assessment.enabled_services == 0 {
         format!(
@@ -1484,6 +1578,12 @@ pub fn service_coverage_result(
     }];
 
     if !judged_inputs.complete {
+        if !undecided {
+            facts.push(incomplete_reading_observation(
+                service_error_detail(inputs),
+                finished_at,
+            ));
+        }
         let missing_scopes: BTreeSet<&str> = inputs
             .missing_scopes
             .iter()
@@ -1509,7 +1609,7 @@ pub fn service_coverage_result(
         | ServiceCoverageStatus::NoActiveOncall => 0,
     });
 
-    let description = if !judged_inputs.complete {
+    let description = if undecided {
         "PagerDuty service on-call coverage could not be judged because one or more PagerDuty listings were incomplete."
             .to_owned()
     } else if assessment.enabled_services == 0 {
@@ -1569,6 +1669,7 @@ pub fn service_coverage_result(
             description.clone(),
         )
         .with_failing_resources(resources.clone())
+        .passing_over(disabled.clone())
         .with_judged(judged.clone())
     };
 
@@ -1650,6 +1751,60 @@ fn major_priorities(settings: &Settings) -> Option<Vec<String>> {
         .names(MAJOR_INCIDENT_PRIORITIES.key)
         .map(|names| normalize_priority_names(&names))
         .filter(|names| !names.is_empty())
+}
+
+/// The configured priorities that no incident of the run has: a name nobody used in the window, or
+/// one PagerDuty does not know.
+pub fn priorities_no_incident_has(inputs: &Inputs, settings: &Settings) -> Vec<String> {
+    let used: BTreeSet<String> = inputs
+        .incidents
+        .iter()
+        .filter_map(incident_priority_label)
+        .map(|label| label.to_ascii_lowercase())
+        .collect();
+    major_priorities(settings)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| !used.contains(name))
+        .collect()
+}
+
+/// Why the configured priorities cannot say which incidents are major, when they cannot: PagerDuty
+/// has no priority of a configured name, or its priorities could not be read to look up a name no
+/// incident has. A priority that exists and was not used is no gap.
+fn priorities_gap(inputs: &Inputs, settings: &Settings) -> Option<(CoverageReason, String)> {
+    let unused = priorities_no_incident_has(inputs, settings);
+    if unused.is_empty() {
+        return None;
+    }
+    if let Some(error) = inputs.priorities_error {
+        return Some((
+            coverage_reason(error),
+            format!(
+                "No incident has the priority {}, and PagerDuty's priorities could not be read to check that it exists. Reading them needs the {SCOPE_PRIORITIES} scope.",
+                unused.join(", ")
+            ),
+        ));
+    }
+    let known: BTreeSet<String> = inputs
+        .priority_names
+        .as_ref()?
+        .iter()
+        .map(|name| name.trim().to_ascii_lowercase())
+        .collect();
+    let unknown: Vec<String> = unused
+        .into_iter()
+        .filter(|name| !known.contains(name))
+        .collect();
+    (!unknown.is_empty()).then(|| {
+        (
+            CoverageReason::NotStated,
+            format!(
+                "PagerDuty has no priority named {}. Correct the major incident priorities in this test's settings.",
+                unknown.join(", ")
+            ),
+        )
+    })
 }
 
 /// The observation that says how many incidents of the window a test left out because one it
@@ -1804,12 +1959,11 @@ pub struct IncidentTimingsJudgedInputs {
 
 impl IncidentTimingsJudgedInputs {
     pub fn consistent(&self) -> bool {
-        if !self.complete {
+        if !self.complete && self.missing_lifecycle_timestamps == 0 {
             return self.total_incidents == 0
                 && self.recorded_resolved == 0
                 && self.open_acknowledged == 0
-                && self.open_unacknowledged == 0
-                && self.missing_lifecycle_timestamps == 0;
+                && self.open_unacknowledged == 0;
         }
         self.recorded_resolved
             .checked_add(self.open_acknowledged)
@@ -1819,10 +1973,10 @@ impl IncidentTimingsJudgedInputs {
     }
 
     pub fn outcome(&self) -> ContractOutcome {
-        if !self.complete {
-            ContractOutcome::InsufficientEvidence
-        } else if self.missing_lifecycle_timestamps > 0 {
+        if self.missing_lifecycle_timestamps > 0 {
             ContractOutcome::Failed
+        } else if !self.complete {
+            ContractOutcome::InsufficientEvidence
         } else {
             ContractOutcome::Passed
         }
@@ -1887,8 +2041,66 @@ pub fn evaluate_incident_timings(
         for error in rule_errors.into_iter().flatten() {
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
+        if inputs.failure.is_none()
+            && (inputs.incident_logs_error.is_none() || !inputs.incident_logs_unread.is_empty())
+        {
+            // An incident whose log entries were not read has no times to judge.
+            let mut undecided = merged_into_unread(inputs);
+            undecided.extend(inputs.incident_logs_unread.iter().map(String::as_str));
+            let (read, judged) = evaluate_read_incident_timings(inputs, settings, &undecided);
+            if read.outcome == Outcome::Failed {
+                return (
+                    IncidentTimingsAssessment {
+                        coverage: coverage.state(),
+                        coverage_reasons: coverage.reasons().to_vec(),
+                        ..read
+                    },
+                    IncidentTimingsJudgedInputs {
+                        complete: false,
+                        ..judged
+                    },
+                );
+            }
+        }
         return incomplete_incident_timings(coverage, default_days, inputs.window_from, None);
     }
+    evaluate_read_incident_timings(inputs, settings, &BTreeSet::new())
+}
+
+/// The incidents merged into one that an incomplete listing left out: that other incident may
+/// answer for them.
+fn merged_into_unread(inputs: &Inputs) -> BTreeSet<&str> {
+    if inputs.incidents_error.is_none() {
+        return BTreeSet::new();
+    }
+    let read: BTreeSet<&str> = inputs
+        .incidents
+        .iter()
+        .map(|incident| incident.id.as_str())
+        .collect();
+    inputs
+        .incidents
+        .iter()
+        .filter(|incident| {
+            incident
+                .merged_into
+                .as_deref()
+                .is_some_and(|target| !read.contains(target))
+        })
+        .map(|incident| incident.id.as_str())
+        .collect()
+}
+
+/// Judges the incidents in `inputs`, whose listing is taken as complete, but not the `undecided`
+/// ones. Those still answer for the incidents that were merged into them.
+fn evaluate_read_incident_timings(
+    inputs: &Inputs,
+    settings: &Settings,
+    undecided: &BTreeSet<&str>,
+) -> (IncidentTimingsAssessment, IncidentTimingsJudgedInputs) {
+    let default_days = settings
+        .days(INCIDENT_LOOKBACK_DAYS.key)
+        .unwrap_or(DEFAULT_INCIDENT_LOOKBACK_DAYS);
 
     let (lookback_days, effective_from) = match resolve_lookback_window(inputs, settings) {
         Ok(resolved) => resolved,
@@ -1913,7 +2125,9 @@ pub fn evaluate_incident_timings(
         .filter(|incident| incident.created_at >= effective_from)
         .collect();
     let merged = merged_into_judged(&in_window);
-    in_window.retain(|incident| !merged.contains(&incident.id));
+    in_window.retain(|incident| {
+        !merged.contains(&incident.id) && !undecided.contains(incident.id.as_str())
+    });
     in_window.sort_by(|a, b| (a.created_at, a.id.as_str()).cmp(&(b.created_at, b.id.as_str())));
 
     let mut rows = Vec::with_capacity(in_window.len());
@@ -2335,7 +2549,8 @@ pub fn incident_timings_result(
             .map(|row| (row.incident_id.as_str(), row.title.as_str())),
     );
 
-    let summary_detail = if !judged_inputs.complete {
+    let undecided = !judged_inputs.complete && assessment.outcome != Outcome::Failed;
+    let summary_detail = if undecided {
         incident_timings_error_detail(inputs, assessment)
     } else if assessment.total_incidents == 0 {
         format!(
@@ -2377,6 +2592,12 @@ pub fn incident_timings_result(
     }
 
     if !judged_inputs.complete {
+        if !undecided {
+            facts.push(incomplete_reading_observation(
+                incident_timings_error_detail(inputs, assessment),
+                finished_at,
+            ));
+        }
         let missing_scopes: BTreeSet<&str> = inputs
             .missing_scopes
             .iter()
@@ -2402,7 +2623,7 @@ pub fn incident_timings_result(
         IncidentTimingStatus::Recorded => 3,
     });
 
-    let description = if !judged_inputs.complete {
+    let description = if undecided {
         "PagerDuty incident acknowledgement and resolution times could not be judged because incident reads were incomplete or failed integrity verification."
             .to_owned()
     } else if assessment.total_incidents == 0 {
@@ -2560,13 +2781,13 @@ pub struct PostIncidentReviewsJudgedInputs {
 }
 
 impl PostIncidentReviewsJudgedInputs {
+    fn any_failing(&self) -> bool {
+        self.missing_reviews > 0 || self.incomplete_reviews > 0 || self.incomplete_follow_ups > 0
+    }
+
     pub fn consistent(&self) -> bool {
-        if !self.complete {
-            return self.major_incidents == 0
-                && self.completed_reviews == 0
-                && self.missing_reviews == 0
-                && self.incomplete_reviews == 0
-                && self.incomplete_follow_ups == 0;
+        if !self.complete && !self.any_failing() {
+            return self.major_incidents == 0 && self.completed_reviews == 0;
         }
         self.completed_reviews
             .checked_add(self.missing_reviews)
@@ -2576,13 +2797,10 @@ impl PostIncidentReviewsJudgedInputs {
     }
 
     pub fn outcome(&self) -> ContractOutcome {
-        if !self.complete {
-            ContractOutcome::InsufficientEvidence
-        } else if self.missing_reviews > 0
-            || self.incomplete_reviews > 0
-            || self.incomplete_follow_ups > 0
-        {
+        if self.any_failing() {
             ContractOutcome::Failed
+        } else if !self.complete {
+            ContractOutcome::InsufficientEvidence
         } else {
             ContractOutcome::Passed
         }
@@ -2663,6 +2881,38 @@ pub fn evaluate_post_incident_reviews(
         for error in rule_errors.into_iter().flatten() {
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
+        if inputs.failure.is_none() && !plan_gated {
+            let mut undecided = merged_into_unread(inputs);
+            if inputs.reviews_error.is_some() {
+                // The review of an incident may be among those not read.
+                let reviewed: BTreeSet<&str> = inputs
+                    .incident_reviews
+                    .iter()
+                    .map(|review| review.incident_id.trim())
+                    .collect();
+                undecided.extend(
+                    inputs
+                        .incidents
+                        .iter()
+                        .map(|incident| incident.id.as_str())
+                        .filter(|id| !reviewed.contains(id)),
+                );
+            }
+            let (read, judged) = evaluate_read_post_incident_reviews(inputs, settings, &undecided);
+            if read.outcome == Outcome::Failed {
+                return (
+                    PostIncidentReviewsAssessment {
+                        coverage: coverage.state(),
+                        coverage_reasons: coverage.reasons().to_vec(),
+                        ..read
+                    },
+                    PostIncidentReviewsJudgedInputs {
+                        complete: false,
+                        ..judged
+                    },
+                );
+            }
+        }
         return incomplete_post_incident_reviews(
             coverage,
             default_days,
@@ -2671,6 +2921,22 @@ pub fn evaluate_post_incident_reviews(
             None,
         );
     }
+    evaluate_read_post_incident_reviews(inputs, settings, &BTreeSet::new())
+}
+
+/// Judges the incidents and reviews in `inputs`, whose listings are taken as complete, but not the
+/// `undecided` incidents. Those still answer for the incidents that were merged into them.
+fn evaluate_read_post_incident_reviews(
+    inputs: &Inputs,
+    settings: &Settings,
+    undecided: &BTreeSet<&str>,
+) -> (
+    PostIncidentReviewsAssessment,
+    PostIncidentReviewsJudgedInputs,
+) {
+    let default_days = settings
+        .days(INCIDENT_LOOKBACK_DAYS.key)
+        .unwrap_or(DEFAULT_INCIDENT_LOOKBACK_DAYS);
 
     let (lookback_days, effective_from) = match resolve_lookback_window(inputs, settings) {
         Ok(resolved) => resolved,
@@ -2738,7 +3004,9 @@ pub fn evaluate_post_incident_reviews(
         })
         .collect();
     let merged = merged_into_judged(&major_resolved);
-    major_resolved.retain(|incident| !merged.contains(&incident.id));
+    major_resolved.retain(|incident| {
+        !merged.contains(&incident.id) && !undecided.contains(incident.id.as_str())
+    });
     major_resolved
         .sort_by(|a, b| (a.created_at, a.id.as_str()).cmp(&(b.created_at, b.id.as_str())));
 
@@ -2947,12 +3215,25 @@ pub fn evaluate_post_incident_reviews(
     } else {
         Outcome::Passed
     };
-    let complete = Coverage::complete();
+    let coverage = match priorities_gap(inputs, settings) {
+        None => Coverage::complete(),
+        Some((reason, _)) => Coverage::interrupted(true, reason),
+    };
+    let complete = coverage == Coverage::complete();
+    if outcome == Outcome::Passed && !complete {
+        return incomplete_post_incident_reviews(
+            coverage,
+            lookback_days,
+            Some(effective_from),
+            false,
+            None,
+        );
+    }
     (
         PostIncidentReviewsAssessment {
             outcome,
-            coverage: complete.state(),
-            coverage_reasons: complete.reasons().to_vec(),
+            coverage: coverage.state(),
+            coverage_reasons: coverage.reasons().to_vec(),
             lookback_days,
             window_from: Some(effective_from),
             plan_gated: false,
@@ -2965,7 +3246,7 @@ pub fn evaluate_post_incident_reviews(
             incidents: rows,
         },
         PostIncidentReviewsJudgedInputs {
-            complete: true,
+            complete,
             major_incidents,
             completed_reviews,
             missing_reviews,
@@ -2978,6 +3259,7 @@ pub fn evaluate_post_incident_reviews(
 fn post_incident_reviews_error_detail(
     inputs: &Inputs,
     assessment: &PostIncidentReviewsAssessment,
+    priorities_gap: Option<&str>,
 ) -> String {
     if let Some(integrity) = assessment.integrity_error.as_deref() {
         return format!(
@@ -3018,7 +3300,9 @@ fn post_incident_reviews_error_detail(
     .collect();
 
     if failed.is_empty() {
-        return "PagerDuty post-incident review listings were incomplete.".to_owned();
+        return priorities_gap
+            .unwrap_or("PagerDuty post-incident review listings were incomplete.")
+            .to_owned();
     }
 
     let parts: Vec<String> = failed
@@ -3105,6 +3389,19 @@ pub fn post_incident_reviews_result(
     let finished_at = inputs.observed_at;
     let (_, judged_inputs) = evaluate_post_incident_reviews(inputs, settings);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
+    let priorities_gap = (!judged_inputs.complete
+        && assessment.integrity_error.is_none()
+        && inputs.failure.is_none()
+        && [
+            inputs.incidents_error,
+            inputs.reviews_error,
+            inputs.action_items_error,
+        ]
+        .iter()
+        .all(Option::is_none))
+    .then(|| priorities_gap(inputs, settings))
+    .flatten()
+    .map(|(_, detail)| detail);
 
     let resources = failing_resources(
         assessment.outcome,
@@ -3117,8 +3414,9 @@ pub fn post_incident_reviews_result(
             .map(|row| (row.incident_id.as_str(), row.title.as_str())),
     );
 
-    let summary_detail = if !judged_inputs.complete {
-        post_incident_reviews_error_detail(inputs, assessment)
+    let undecided = !judged_inputs.complete && assessment.outcome != Outcome::Failed;
+    let summary_detail = if undecided {
+        post_incident_reviews_error_detail(inputs, assessment, priorities_gap.as_deref())
     } else if assessment.major_incidents == 0 {
         format!(
             "0 resolved major incidents occurred in the observed {}-day window.",
@@ -3166,6 +3464,12 @@ pub fn post_incident_reviews_result(
     }
 
     if !judged_inputs.complete {
+        if !undecided {
+            facts.push(incomplete_reading_observation(
+                post_incident_reviews_error_detail(inputs, assessment, priorities_gap.as_deref()),
+                finished_at,
+            ));
+        }
         let missing_scopes: BTreeSet<&str> = inputs
             .missing_scopes
             .iter()
@@ -3191,9 +3495,12 @@ pub fn post_incident_reviews_result(
         ReviewCheckStatus::Completed => 3,
     });
 
-    let description = if !judged_inputs.complete {
+    let description = if undecided {
         if assessment.plan_gated {
             "Post-incident reviews are not on this PagerDuty plan.".to_owned()
+        } else if priorities_gap.is_some() {
+            "PagerDuty post-incident reviews could not be judged, because a configured major incident priority could not be found."
+                .to_owned()
         } else {
             "PagerDuty post-incident reviews could not be judged because one or more listings were incomplete or failed integrity verification."
                 .to_owned()

@@ -5,7 +5,7 @@
 //! transaction and emits `retention_rule_updated` in Activity.
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
@@ -17,6 +17,7 @@ use super::{
     activity::{
         EVENT_RETENTION_RULE_UPDATED, LifecycleEvent, TARGET_RETENTION_RULE, record_lifecycle_event,
     },
+    engine::{AUDIT_FIGURE_CLASSES, audit_figure_blocker},
     types::{
         DeletionTrigger, EvidenceRetentionClass, MIN_RETENTION_DAYS, RetentionOverviewResponse,
         RetentionRuleResponse, RetentionRuleSummary, RetentionRunSummary,
@@ -25,6 +26,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, access,
+    config::DueSoonWindow,
     errors::{database_input, database_unavailable, invalid},
     limits::TEXT_MAX,
     people::{PersonRef, person_sql},
@@ -112,6 +114,7 @@ async fn class_stats(
                  + (SELECT count(*) FROM people_joins_training_imports WHERE workspace_id = $1)
                  + (SELECT count(*) FROM vendor_contacts WHERE workspace_id = $1)
                  + (SELECT count(*) FROM assets WHERE workspace_id = $1 AND kind = 'account')
+                 + (SELECT count(*) FROM custom_list_records WHERE workspace_id = $1)
              )::bigint AS record_count,
              (SELECT min(due_at) FROM (
                  SELECT retention_due_at AS due_at FROM workspace_member_profiles
@@ -156,6 +159,9 @@ async fn class_stats(
                  UNION ALL
                  SELECT retention_due_at AS due_at FROM assets
                  WHERE workspace_id = $1 AND kind = 'account' AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM custom_list_records
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
              ) combined) AS next_due_at"
         }
         EvidenceRetentionClass::ActivityLog => {
@@ -265,6 +271,9 @@ async fn max_class_anchor(
                  UNION ALL
                  SELECT max(last_seen_at) AS anchor FROM assets
                  WHERE workspace_id = $1 AND kind = 'account'
+                 UNION ALL
+                 SELECT max(read_at) AS anchor FROM custom_list_records
+                 WHERE workspace_id = $1
              ) anchors"
         }
         EvidenceRetentionClass::ActivityLog => {
@@ -693,6 +702,28 @@ async fn bulk_update_retention_due_at(
             .await?
             .rows_affected();
 
+            let own_records = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT id
+                     FROM custom_list_records
+                     WHERE workspace_id = $1
+                     ORDER BY id ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE custom_list_records t
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE t.read_at + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE t.workspace_id = $1 AND t.id = locked.id",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
             Ok((profiles
                 + google
                 + hr
@@ -706,7 +737,8 @@ async fn bulk_update_retention_due_at(
                 + pj_screening
                 + pj_training
                 + contacts
-                + account_assets) as i64)
+                + account_assets
+                + own_records) as i64)
         }
         EvidenceRetentionClass::ActivityLog => {
             let result = sqlx::query(
@@ -748,7 +780,11 @@ async fn bulk_update_retention_due_at(
 pub async fn overview(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
 ) -> Result<Json<RetentionOverviewResponse>, AppError> {
+    let paused = open_compliance_core::installation_identity::is_paused(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
 
     let mut rules = Vec::with_capacity(EvidenceRetentionClass::ALL.len());
@@ -799,6 +835,17 @@ pub async fn overview(
     let cookie_consents = super::kept_records::cookie_consents(&mut tx, &member.workspace_id)
         .await
         .map_err(database_unavailable)?;
+    let audit_figure_not_stored = !paused
+        && rules.iter().any(|rule| {
+            AUDIT_FIGURE_CLASSES.contains(&rule.evidence_class) && rule.retention_days.is_some()
+        })
+        && audit_figure_blocker(
+            &mut tx,
+            &member.workspace_id,
+            window.map(|Extension(window)| window),
+        )
+        .await?
+        .is_some();
     tx.commit().await.map_err(database_unavailable)?;
 
     let can_configure_retention = member.has_privacy();
@@ -813,6 +860,7 @@ pub async fn overview(
         active_hold_count,
         tombstone_count,
         last_run: last_run.map(Into::into),
+        audit_figure_not_stored,
     }))
 }
 

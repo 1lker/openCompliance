@@ -97,6 +97,26 @@
     "hrSystems": "Risorse umane",
     "deviceManagement": "Dispositivi"
   },
+  "start": {
+    "title": "Iniziare con bozze pronte",
+    "lede": "Selezionate in base alle risposte. È possibile modificarle ora o in seguito.",
+    "controls": "Controlli",
+    "controlsDetail": "Aggiunti insieme per i framework scelti; il responsabile è chi configura. Modificabili in seguito.",
+    "policies": "Politiche",
+    "policiesDetail": "Bozze con i dati aziendali già inseriti. Nulla viene pubblicato.",
+    "risks": "Rischi",
+    "risksDetail": "Rischi comuni con valutazioni suggerite da verificare.",
+    "vendors": "Fornitori",
+    "vendorsDetail": "Dagli strumenti scelti, aggiunti come proposti.",
+    "selected": "Selezionati: {{selected}} di {{total}}",
+    "choose": "Scegli",
+    "showAll": "Mostra tutto ({{total}})",
+    "without": "Inizia senza bozze",
+    "loading": "Caricamento delle bozze…",
+    "failed": "Impossibile caricare le bozze.",
+    "retry": "Riprova",
+    "nothingLeft": "Tutto ciò che potremmo suggerire è già nell’area di lavoro."
+  },
   "team": {
     "title": "Chi partecipa alla configurazione?",
     "lede": "I responsabili di controlli, politiche o evidenze. È possibile saltare questo passaggio e invitarli in seguito.",
@@ -105,6 +125,7 @@
     "role": "Ruolo all’ingresso",
     "contributor": "Collaboratore",
     "administrator": "Amministratore",
+    "administratorAlone": "Per aprire controlli e politiche serve anche Responsabile della conformità in Membri.",
     "emailed": "Al termine ogni persona riceverà via email un link di accesso.",
     "links": "Al termine sarà disponibile un link di accesso da inoltrare a ciascuna persona.",
     "localLinks": "Al termine si ottiene un link di accesso per ogni persona. I link si aprono solo su questo computer finché il server non ha un indirizzo raggiungibile dagli altri.",
@@ -124,6 +145,8 @@
     "title": "Configurazione di {{name}} completata",
     "lede": "Tre passaggi per ottenere la prima evidenza.",
     "next": "Passaggi successivi",
+    "leftovers": "Ancora nell’area di lavoro, anche se non più selezionati",
+    "leftoversDetail": "Un tentativo precedente li aveva già aggiunti. Rimuova dal relativo registro ciò che non serve.",
     "connect": "Connetti {{name}}",
     "connectDetail": "Importa i record ed esegue le prime verifiche.",
     "connectors": "Connetti il primo strumento",
@@ -135,7 +158,18 @@
     "policies": "Inizia dai modelli di politica",
     "policiesDetail": "Le politiche previste dai framework.",
     "policiesAction": "Apri",
-    "open": "Apri area di lavoro"
+    "open": "Apri area di lavoro",
+    "risks": "Verifica i rischi",
+    "risksDetail": "Le valutazioni sono suggerimenti. Adattarle alla propria azienda.",
+    "ownControls": "Esamina i controlli",
+    "ownControlsDetail": "Affidare ciascuno alla persona che lo esegue.",
+    "drafts": "Completa le bozze delle politiche",
+    "draftsDetail": "Inserire ciò che manca, poi inviarle per l’approvazione.",
+    "featuresUnused": "Non usato dai tuoi framework: {{features}}",
+    "featuresOff": "Tolto dal menu: {{features}}",
+    "featuresDetail": "Il menu del tuo team si accorcia. Reversibile nelle impostazioni.",
+    "featuresTurnOff": "Togli dal menu",
+    "featuresTurnOn": "Mostra nel menu"
   },
   "preview": {
     "caption": "Anteprima dell’area di lavoro in base alle risposte",
@@ -147,11 +181,13 @@
     "evidence": "Evidenze",
     "connectors": "Connettori",
     "people": "Persone",
-    "controlsReady": "Controlli iniziali pronti per l’adozione"
+    "controlsReady": "Controlli iniziali pronti per l’adozione",
+    "program": "Il programma"
   },
   "resume": {
     "title": "Completa configurazione",
-    "body": "Dati aziendali, framework, strumenti e team in pochi passaggi.",
+    "body": "Dati aziendali, framework, strumenti, prime bozze e team in pochi passaggi.",
+    "cutShort": "La configurazione si è interrotta prima di aggiungere tutto. Continuare per aggiungere il resto.",
     "start": "Avvia configurazione",
     "continue": "Continua configurazione",
     "hide": "Nascondi"

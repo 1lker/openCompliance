@@ -200,7 +200,6 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
       connected: t("providers.pagerduty.pagerdutyIsConnectedAgain"),
       reconnectFailed: t("providers.pagerduty.pagerdutyCouldNotBeReconnected"),
       menu: t("providers.pagerduty.pagerdutyConnectionActions"),
-      subtitle: t("providers.pagerduty.scheduledRunsReadPagerDutyAtThisIntervalIn"),
       confirm: t("providers.pagerduty.disconnectPagerDuty"),
       hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery"),
       runAgain: t("providers.common.runAgain2"),
@@ -237,7 +236,6 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
         provider="pagerduty"
         setup={{
           access,
-          consequence: t("providers.pagerduty.onCallCoverageIncidentLifecyclePostIncidentReview"),
           permissions: (
             <PagerDutyAccessRegion
               scopes={connection.scopes}

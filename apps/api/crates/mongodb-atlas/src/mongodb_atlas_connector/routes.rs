@@ -2,7 +2,7 @@
 //! Service Account (`ORG_READ_ONLY`), verify credentials, run all 25 checks now, configure the
 //! schedule, and disconnect.
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -370,7 +370,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No MongoDB Atlas connector configured for this workspace", body = ApiError),
-        (status = 409, description = "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed)", body = ApiError),
+        (status = 409, description = "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Atlas was being read", body = ApiError),
         (status = 500, description = "Connection could not be saved", body = ApiError),
         (status = 502, description = "MongoDB Atlas was unavailable or rate-limited", body = ApiError)
     )
@@ -384,16 +384,30 @@ pub async fn connect(
     let (member, config) = operator_for_network(&state, &ext, &headers).await?;
     let Json(payload) = payload.map_err(|_| invalid_atlas_request())?;
 
-    let credentials = {
+    // `before` is read ahead of the secret: a disconnect from here on deletes it, so it must not be
+    // stored again.
+    let (before, saved_before, credentials) = {
         let mut connection = state
             .pool
             .acquire()
             .await
             .map_err(errors::database_unavailable)?;
-        config
+        let before = connector_inventory::changed_at(
+            &mut connection,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+        let saved =
+            saved_settings::saved_at(&mut *connection, Provider::MongodbAtlas, CLIENT_SECRET_FILE)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let credentials = config
             .read_credentials(&mut connection, &member.workspace_id)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (before, saved, credentials)
     };
     let org_id = payload
         .org_id
@@ -450,15 +464,25 @@ pub async fn connect(
         return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
 
-    let _ = connector_inventory::store::lock(
+    connector_inventory::store::lock_if_unchanged(
         &mut tx,
         &member.workspace_id,
         Provider::MongodbAtlas,
         std::slice::from_ref(&identity.id),
         &member.member_id,
+        before,
     )
     .await
-    .map_err(errors::database_unavailable)?;
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(|| errors::conflict(ErrorCode::ConnectorDisconnected))?;
+    // A secret can be deleted while nothing is connected, which leaves the inventory as it was.
+    if saved_settings::saved_at(&mut *tx, Provider::MongodbAtlas, CLIENT_SECRET_FILE)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,
@@ -891,7 +915,7 @@ pub async fn configure_schedule(
     path = "/api/connectors/mongodb-atlas/disconnect",
     operation_id = "disconnectMongodbAtlas",
     responses(
-        (status = 200, description = "MongoDB Atlas connection removed and inventory marked disconnected", body = Connection),
+        (status = 200, description = "MongoDB Atlas connection and the settings saved in the app deleted, and inventory marked disconnected", body = Connection),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No MongoDB Atlas connection in this workspace", body = ApiError),
@@ -910,6 +934,10 @@ pub async fn disconnect(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(errors::not_found)?;
+    // Whoever connects locks the saved settings before the inventory.
+    saved_settings::lock_own(&mut *tx, &member.workspace_id, Provider::MongodbAtlas)
+        .await
+        .map_err(errors::database_unavailable)?;
     if let Some(existing) =
         connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::MongodbAtlas)
             .await
@@ -933,10 +961,20 @@ pub async fn disconnect(
     super::disconnect_from_inventory(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(errors::database_unavailable)?;
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::MongodbAtlas,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
 
-    let view = read_connection(&mut tx, Some(&config), member)
+    let config = (!forgotten.unconfigured).then_some(config);
+    let view = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(view))
 }

@@ -25,13 +25,16 @@ import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NotificationsAction } from "./notifications/NotificationsAction";
 import { useNotifications } from "./notifications/useNotifications";
 import { SetPasswordNotice } from "./password-sign-in/SetPasswordNotice";
+import { ConfirmInstallationDialog } from "./recovery/ConfirmInstallationDialog";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
+import type { ConfirmableInstallationMode } from "./recovery/transport";
 import {
   ADD_MEMBER_BUTTON_ID, CREATE_API_TOKEN_BUTTON_ID, CREATE_ENGAGEMENT_BUTTON_ID, NEW_CONTROL_BUTTON_ID,
 } from "./routes/createButtons";
 import { embeddedParent, embeddedHref } from "./routes/embedded";
 import { EmbeddedScreen } from "./ui/layout/EmbeddedScreen";
 import { isPublicPagePath } from "./routes/paths";
+import { AreaOffNotice } from "./settings/AreaOffNotice";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { useSessionLanguage } from "./settings/language";
@@ -152,6 +155,12 @@ function WorkspaceApp({
   useEffect(() => {
     setPackImportRequested(false);
     setStarterRequested(false);
+  }, [sessionKey]);
+  const [confirmingInstallation, setConfirmingInstallation] = useState<ConfirmableInstallationMode | null>(null);
+  const onInstallationConfirmClosed = useCallback(() => setConfirmingInstallation(null), []);
+  // The question belongs to the session it was raised in.
+  useEffect(() => {
+    setConfirmingInstallation(null);
   }, [sessionKey]);
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
@@ -321,12 +330,15 @@ function WorkspaceApp({
           access={access}
           collectionPause={overview?.collectionPause}
           showLoadFailure={view === "setup-check"}
-          onAccessChange={onAccessChange}
+          onConfirm={setConfirmingInstallation}
         />
       )}
       {!parent && access && access.workspaceId !== "demo" && (view === "overview" || view === "my-work") && !notFound
         && !needsStartRedirect && !roleRestricted && !verifyingNavigation && !hideProtectedContent
         && isReadyWorkspaceState(state) && <SetPasswordNotice access={access} />}
+      {!parent && access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
+        && !verifyingNavigation && !hideProtectedContent && isReadyWorkspaceState(state)
+        && <AreaOffNotice access={access} view={view} />}
       {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
         <ContentStack as="section" aria-label={t("states.workspaceRefreshStatus")}>
           <PageFailure
@@ -410,6 +422,10 @@ function WorkspaceApp({
         : undefined}
     >
       <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
+      {access && (
+        <ConfirmInstallationDialog key={sessionKey} access={access} mode={confirmingInstallation}
+          onClose={onInstallationConfirmClosed} onAccessChange={onAccessChange} />
+      )}
     </WorkspaceShell>
   );
 }

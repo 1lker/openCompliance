@@ -25,12 +25,15 @@ export async function readStarterRisks(access: WorkspaceAccess, language: string
 /** Creates an active risk from each selected entry, linked to the controls in the register that the entry names. */
 export async function adoptStarterRisks(access: WorkspaceAccess, input: {
   language: string; libraryVersion: number; entryIds: string[]; ownerMemberId: string; requestId: string;
+  /** The risks stay drafts until someone reassesses them: nobody has looked at their ratings yet. */
+  asDrafts?: boolean;
 }, signal: AbortSignal): Promise<RiskAdoption> {
   const { payload } = await requestControlResponse(`${libraryPath}/adoptions`, access, {
     method: "POST", headers: { "Content-Type": "application/json", "Accept-Language": input.language }, signal,
     body: JSON.stringify({
       workspaceId: access.workspaceId, memberId: access.memberId, requestId: input.requestId,
       libraryVersion: input.libraryVersion, entryIds: input.entryIds, ownerMemberId: input.ownerMemberId,
+      asDrafts: input.asDrafts ?? false,
     }),
   });
   if (!isAdoption(payload.adoption)) throw new ControlScopeError();

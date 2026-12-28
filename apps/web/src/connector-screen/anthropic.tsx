@@ -27,7 +27,6 @@ export const anthropicScreen: ConnectorScreenDefinition<Connection> = {
     cautionInDescription: true,
     get refusedAdvice() { return translate("connections.anthropicRefused"); },
   },
-  get consequence() { return translate("connections.anthropicRequired"); },
   runResult: (run, ruleId) => {
     const result = run.results.find(({ assessment }) => assessment.ruleId === ruleId);
     if (!result) return null;

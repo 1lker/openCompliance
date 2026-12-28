@@ -3,12 +3,13 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
+use open_compliance_core::invalid_field::{InField, invalid_field, refused_body};
 
 use super::{
     AnswerTierQuestions, ApproveVendor, Change, ChangeVendorOwner, CreateVendor, EditVendor,
     OffboardVendor, ReopenVendor, StartVendorUse, VendorChange, VendorResponse, VendorStatus,
-    at_revision, due_soon_days, insert_revision, optional_catalog_vendor_id, request_digest,
-    revise, suggestions, tiering, today, valid_date, vendor_member, writer,
+    at_revision, catalog_vendor_taken, due_soon_days, insert_revision, optional_catalog_vendor_id,
+    request_digest, revise, suggestions, tiering, today, valid_date, vendor_member, writer,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -29,7 +30,7 @@ use crate::{
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor register or owner unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Request ID already used for a different vendor", body = ApiError),
+        (status = 409, description = "Request ID already used for a different vendor, or onlyIfNew is set and a vendor on the register is linked to the catalog vendor (already_on_register)", body = ApiError),
         (status = 500, description = "The vendor could not be stored", body = ApiError)
     )
 )]
@@ -40,7 +41,7 @@ pub async fn create(
     payload: Result<Json<CreateVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let (mut tx, member, _) = vendor_member(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(refused_body)?;
     input.binding.bind(&member)?;
     input.fields.normalize()?;
     input.catalog_vendor_id = optional_catalog_vendor_id(input.catalog_vendor_id.as_deref())?;
@@ -96,6 +97,19 @@ pub async fn create(
         Role::Operator,
     )
     .await?;
+    if let (true, Some(catalog_vendor_id)) = (input.only_if_new, &input.catalog_vendor_id) {
+        // Two people who finish the first setup at the same time take turns, so the second finds the first's vendor.
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('new-catalog-vendor:' || $1, 0))",
+        )
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if catalog_vendor_taken(&mut tx, &member, id, catalog_vendor_id).await? {
+            return Err(conflict(ErrorCode::AlreadyOnRegister));
+        }
+    }
     let draft = input
         .fields
         .proposed()
@@ -134,7 +148,7 @@ pub async fn create(
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
         (status = 201, description = "Vendor details revised", body = VendorResponse),
-        (status = 400, description = "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)", body = ApiError),
+        (status = 400, description = "Invalid fields, the data shared, processing role or country left out although the vendor has it (vendor_details_required), or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
@@ -150,9 +164,10 @@ pub async fn edit(
     payload: Result<Json<EditVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(refused_body)?;
     input.fields.normalize()?;
-    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
+    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)
+        .in_field("dpaExemptionReason")?;
     input.catalog_vendor_id = optional_catalog_vendor_id(input.catalog_vendor_id.as_deref())?;
     // A link names a vendor the starter catalog ships: an unknown ID would leave no way back in the form.
     if let Some(catalog_vendor_id) = &input.catalog_vendor_id
@@ -161,7 +176,7 @@ pub async fn edit(
             .iter()
             .any(|vendor| &vendor.id == catalog_vendor_id)
     {
-        return Err(invalid());
+        return Err(invalid_field("catalogVendorId"));
     }
     let digest = request_digest("edit", &input)?;
     let fields = &input.fields;
@@ -180,6 +195,7 @@ pub async fn edit(
         },
         |mut draft, _, _| {
             draft.require_open()?;
+            fields.require_recorded_details(&draft)?;
             fields.apply(&mut draft);
             draft.dpa_exemption_reason.clone_from(reason);
             Ok(draft)
@@ -198,7 +214,7 @@ pub async fn edit(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has ended, nobody has said which data it receives (vendor_details_required), or the request ID belongs to a different change", body = ApiError),
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
@@ -210,7 +226,7 @@ pub async fn answer_tier(
     payload: Result<Json<AnswerTierQuestions>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     let digest = request_digest("tier", &input)?;
     let answers = &input.answers;
     revise(
@@ -227,8 +243,11 @@ pub async fn answer_tier(
         },
         |mut draft, today, _| {
             draft.require_open()?;
+            let data_shared = draft
+                .data_shared
+                .ok_or_else(|| conflict(ErrorCode::VendorDetailsRequired))?;
             let tier = tiering::rule()?
-                .tier(draft.data_shared, answers)
+                .tier(data_shared, answers)
                 .ok_or_else(invalid)?;
             draft.tier = Some(tier);
             draft.tier_answers = Some(answers.clone());
@@ -245,7 +264,7 @@ pub async fn answer_tier(
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
         (status = 201, description = "Approval recorded with the approver, date and conditions", body = VendorResponse),
-        (status = 400, description = "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason", body = ApiError),
+        (status = 400, description = "Invalid fields, the data shared, role or country is not stated (vendor_details_required), or personal data shared without a data processing agreement reference, link or recorded reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
@@ -261,11 +280,13 @@ pub async fn approve(
     payload: Result<Json<ApproveVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
-    input.conditions = optional_text(input.conditions.as_deref(), TEXT_MAX)?;
-    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
+    let Json(mut input) = payload.map_err(refused_body)?;
+    input.conditions =
+        optional_text(input.conditions.as_deref(), TEXT_MAX).in_field("conditions")?;
+    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)
+        .in_field("dpaExemptionReason")?;
     if !valid_date(Some(input.approved_on)) {
-        return Err(invalid());
+        return Err(invalid_field("approvedOn"));
     }
     let digest = request_digest("approve", &input)?;
     revise(
@@ -285,7 +306,7 @@ pub async fn approve(
                 return Err(conflict(ErrorCode::VendorNotProposed));
             }
             if input.approved_on > today {
-                return Err(invalid());
+                return Err(invalid_field("approvedOn"));
             }
             draft.status = VendorStatus::Approved;
             draft.approved_by_member_id = Some(member.member_id.clone());
@@ -322,7 +343,7 @@ pub async fn start_use(
     payload: Result<Json<StartVendorUse>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     let digest = request_digest("use", &input)?;
     revise(
         writer,
@@ -369,10 +390,10 @@ pub async fn offboard(
     payload: Result<Json<OffboardVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
-    input.confirmation = text(&input.confirmation, TEXT_MAX)?;
+    let Json(mut input) = payload.map_err(refused_body)?;
+    input.confirmation = text(&input.confirmation, TEXT_MAX).in_field("confirmation")?;
     if !valid_date(Some(input.ended_on)) {
-        return Err(invalid());
+        return Err(invalid_field("endedOn"));
     }
     let digest = request_digest("offboard", &input)?;
     revise(
@@ -390,7 +411,7 @@ pub async fn offboard(
         |mut draft, today, _| {
             draft.require_open()?;
             if input.ended_on > today {
-                return Err(invalid());
+                return Err(invalid_field("endedOn"));
             }
             draft.status = VendorStatus::Ended;
             draft.ended_on = Some(input.ended_on);
@@ -426,9 +447,9 @@ pub async fn change_owner(
     payload: Result<Json<ChangeVendorOwner>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     if !valid_id(&input.owner_member_id) {
-        return Err(invalid());
+        return Err(invalid_field("ownerMemberId"));
     }
     let digest = request_digest("owner", &input)?;
     let owner_member_id = &input.owner_member_id;
@@ -475,8 +496,8 @@ pub async fn reopen(
     payload: Result<Json<ReopenVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
-    input.reason = text(&input.reason, TEXT_MAX)?;
+    let Json(mut input) = payload.map_err(refused_body)?;
+    input.reason = text(&input.reason, TEXT_MAX).in_field("reason")?;
     let digest = request_digest("reopen", &input)?;
     let reason = input.reason.clone();
     revise(

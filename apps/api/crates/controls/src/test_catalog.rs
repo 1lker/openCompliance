@@ -35,8 +35,8 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    hetzner, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector,
+    hetzner, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     notion, oci, okta_connector, onepassword, openai, pagerduty_connector, personio, posthog,
     qualys_vmdr, render_connector, rippling, sentinelone, sentry,
@@ -71,7 +71,7 @@ pub const SHIPPED: &[CatalogRule] = &[
                     "A final review can catch risky changes added after an earlier approval.",
                 ),
                 checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged, or is an emergency change that was approved independently afterwards.",
-                passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge, or the pull request carries the emergency change label and someone other than its author approved it in Open Compliance within the days set after the merge.",
+                passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge, or the pull request carries the emergency change label and an approval by someone other than its author was recorded in Open Compliance within the days set after the merge.",
                 fails_when: "The pull request was merged without an independent approval of its final head and is not an emergency change, a reviewer had requested changes, or an emergency change passed its approval window without an independent approval.",
                 insufficient_when: "Reviews, dismissals or labels could not be read in full, an emergency change still waits inside its approval window, or only one of the two emergency change settings is set and the pull request needs the other.",
             },
@@ -347,6 +347,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     crate::email_domain::CATALOG[9],
     crate::email_domain::CATALOG[10],
     crate::email_domain::CATALOG[11],
+    crate::websites::CATALOG[0],
+    crate::websites::CATALOG[1],
+    crate::websites::CATALOG[2],
+    crate::websites::CATALOG[3],
     azure::CATALOG[0],
     azure::CATALOG[1],
     azure::CATALOG[2],
@@ -401,6 +405,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     github_tests::rules::CATALOG[19],
     github_tests::rules::CATALOG[20],
     github_tests::rules::CATALOG[21],
+    github_tests::rules::CATALOG[22],
     aws::CATALOG_S3_PUBLIC_ACCESS,
     aws::CATALOG_CLOUDTRAIL,
     aws::CATALOG_ROOT_MFA,
@@ -423,6 +428,13 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_RDS_ENCRYPTED,
     aws::CATALOG_RDS_BACKUPS,
     aws::CATALOG_ACCESS_KEYS_ROTATED,
+    aws::CATALOG_KMS_KEY_ROTATION,
+    aws::CATALOG_VPC_FLOW_LOGS,
+    aws::CATALOG_ACM_CERTIFICATES,
+    aws::CATALOG_CLOUDFRONT_HTTPS,
+    aws::CATALOG_CLOUDFRONT_WAF,
+    aws::CATALOG_EC2_IMDSV2,
+    aws::CATALOG_S3_HTTPS_ONLY,
     aws::CATALOG_RDS_SNAPSHOTS_NOT_PUBLIC,
     aws::CATALOG_RDS_SNAPSHOTS_ENCRYPTED,
     aws::CATALOG_DOCUMENTDB_ENCRYPTED,
@@ -493,6 +505,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::M365_CATALOG[3],
     entra::CATALOG_RISK_DETECTIONS_TRIAGED,
     entra::CATALOG_LEAVERS_DISABLED,
+    entra::CATALOG_USERS_MFA,
     okta_connector::rules::CATALOG,
     okta_connector::log_streams::CATALOG,
     okta_connector::posture::CATALOG[0],
@@ -651,6 +664,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     kandji::rules::CATALOG[0],
     fleet::rules::CATALOG[0],
     personio::rules::CATALOG[0],
+    hibob::rules::CATALOG[0],
     auth0::rules::CATALOG[0],
     tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
@@ -784,6 +798,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(google_directory::essential_eight::RULES);
     rules.extend(google_directory::essential_eight::HISTORICAL_RULES);
     rules.extend(crate::email_domain::CATALOG.iter().map(|entry| entry.rule));
+    rules.extend(crate::websites::CATALOG.iter().map(|entry| entry.rule));
     rules.extend(crate::azure::rules::RULES);
     rules.extend(azure::V1_RULES);
     rules.extend(azure::V2_RULES);
@@ -792,7 +807,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(gcp::FIREWALL_V1_RULES);
     rules.extend(aws::ALL);
     rules.extend(aws::ESSENTIAL_EIGHT_V1);
-    rules.extend(aws::identity_center_history());
+    rules.extend(aws::permission_history());
     rules.extend(crate::entra::rules::RULES);
     rules.extend(entra::HISTORICAL_RULES);
     rules.extend([
@@ -812,6 +827,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(kandji::rules::RULES);
     rules.extend(fleet::rules::RULES);
     rules.extend(personio::rules::RULES);
+    rules.extend(hibob::rules::RULES);
     rules.extend(auth0::rules::RULES);
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
@@ -916,12 +932,13 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(entra::PARAMETERS)
         .chain(entra::M365_PARAMETERS)
         .chain(entra::IDENTITY_PROTECTION_PARAMETERS)
-        .chain([entra::LEAVERS_PARAMETERS])
+        .chain([entra::LEAVERS_PARAMETERS, entra::USERS_MFA_PARAMETERS])
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
         .chain(fleet::rules::PARAMETERS)
         .chain(personio::rules::PARAMETERS)
+        .chain(hibob::rules::PARAMETERS)
         .chain(auth0::rules::PARAMETERS)
         .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
@@ -972,6 +989,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
     aws::PARAMETER_INPUTS
         .iter()
         .chain(sentry::rules::PARAMETER_INPUTS)
+        .chain(hibob::rules::PARAMETER_INPUTS)
         .chain(aws::IDENTITY_CENTER_PARAMETER_INPUTS)
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
@@ -1046,12 +1064,13 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(entra::HISTORICAL_JUDGES)
         .chain(entra::M365_JUDGES)
         .chain(entra::IDENTITY_PROTECTION_JUDGES)
-        .chain([entra::LEAVERS_JUDGE])
+        .chain([entra::LEAVERS_JUDGE, entra::USERS_MFA_JUDGE])
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)
         .chain(fleet::rules::JUDGES)
         .chain(personio::rules::JUDGES)
+        .chain(hibob::rules::JUDGES)
         .chain(auth0::rules::JUDGES)
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)

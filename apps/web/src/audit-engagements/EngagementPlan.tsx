@@ -14,12 +14,10 @@ import { useActionToast } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { useNewerRecord } from "../ui/forms/useNewerRecord";
-import { PageFailure, PhasePlan, TightStack, type PlanPhase } from "../ui/layout";
+import { TightStack } from "../ui/layout";
 import type { OutcomeStep } from "../ui/layout/OutcomePanel";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Region } from "../ui/Region";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { PhaseStatusText } from "../ui/status/PhaseStatusText";
 import {
   daysBetween,
@@ -109,21 +107,6 @@ function PhaseStanding({ plan, phase }: { plan: EngagementPhases; phase: Engagem
     : phase.kind === "report" ? translate("plan.engagementClosed")
       : phase.kind === "follow_ups" ? translate("plan.noneOpen") : undefined;
   return <PhaseStatusText state={phase.status} days={phaseDays(phase, plan.today)} isRunning={plan.open} doneLabel={doneLabel} />;
-}
-
-export function planPhases(plan: EngagementPhases, engagement: PlannedEngagement): PlanPhase[] {
-  return plan.phases.map((phase) => {
-    const length = daysBetween(phase.startsOn, phase.endsOn) + 1;
-    return {
-      key: phase.kind,
-      name: phaseName(phase.kind, engagement.assuranceType),
-      dates: <PhaseRange phase={phase} engagement={engagement} />,
-      status: phase.status,
-      statusText: <PhaseStanding plan={plan} phase={phase} />,
-      note: plan.open ? phaseNote(phase, Boolean(engagement.releasedAt)) : undefined,
-      elapsed: phase.status === "in_progress" ? (daysBetween(phase.startsOn, plan.today) + 1) / length : undefined,
-    };
-  });
 }
 
 /** A date of the plan in the drawer: the phase and which end of it. */
@@ -308,8 +291,8 @@ export function useEngagementPlan(access: WorkspaceAccess, engagement: AuditEnga
 const STEP_STATES = { done: "done", in_progress: "now", late: "late", upcoming: "todo", no_requests: "todo" } as const;
 
 /**
- * The plan as the steps of the record's outcome panel: each phase with its first and last day, its status in the same
- * form as in the whole plan, and what it waits for. `targetOf` says where the work of a phase is.
+ * The plan as the steps of the record's outcome panel: each phase with its first and last day, its status
+ * and what it waits for. `targetOf` says where the work of a phase is.
  */
 export function planOutcomeSteps(
   plan: EngagementPhases,
@@ -364,32 +347,5 @@ export function EditPlanDates({ access, engagement, plan, onAuthFailure }: {
         />
       </OverlayPresence>
     </>
-  );
-}
-
-/**
- * The whole plan on the engagement's details (DESIGN.md "Phase plans"): every phase with its first and last day, each
- * marked done by the engagement's own work, in progress, late or still ahead on the server's day.
- */
-export default function EngagementPlan({ access, engagement, onAuthFailure }: {
-  access: WorkspaceAccess;
-  engagement: AuditEngagement;
-  onAuthFailure: (error?: ApiError) => void;
-}) {
-  const { t: auditT } = useTranslation("audit-engagements");
-  const plan = useEngagementPlan(access, engagement, onAuthFailure);
-  return (
-    <Region title={auditT("plan.title")} headingId="engagement-plan-heading" level={2}>
-      {plan.isPending && <RegionSkeleton label={auditT("plan.loading")} rows={2} />}
-      {plan.isError && !plan.data && (
-        <PageFailure kind="load" title={auditT("plan.couldNotLoad")} onRetry={() => void plan.refetch()} />
-      )}
-      {plan.data && (
-        <PhasePlan
-          label={auditT("plan.title")}
-          phases={planPhases(plan.data, engagement)}
-        />
-      )}
-    </Region>
   );
 }

@@ -10,6 +10,7 @@ use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -18,14 +19,18 @@ use self::{
     rules::SourceError,
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
-    connector_contract::health::{HealthChange, HealthState},
+    connector_contract::{
+        Provider,
+        health::{HealthChange, HealthState},
+    },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_OPENAI_WORKSPACE";
@@ -38,12 +43,12 @@ pub const SETTINGS: [&str; 3] = [WORKSPACE, ORGANIZATION, ADMIN_KEY_FILE];
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "openai_collected";
 
-/// The OpenAI connection settings of this installation. The admin key is read from its file
-/// when each run starts, so a rotated token needs no restart; it never prints.
+/// The OpenAI organization of one workspace. The admin key is read when each run starts, so a rotated
+/// one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
-    token_file: PathBuf,
+    token: TokenSource,
     openai: Openai,
 }
 
@@ -54,6 +59,57 @@ impl fmt::Debug for Config {
             .field("workspace", &self.workspace)
             .field("target", &self.target)
             .finish_non_exhaustive()
+    }
+}
+
+/// The OpenAI connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Openai;
+
+    const PROVIDER: Provider = Provider::Openai;
+    const ACCOUNT: &'static str = ORGANIZATION;
+    const TOKEN: &'static str = ADMIN_KEY_FILE;
+    const ORIGIN: &'static str = "https://api.openai.com/v1/organization/";
+
+    fn client(origin: Url) -> Option<Openai> {
+        Openai::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        client::valid_identifier(account) && account.starts_with("org-")
+    }
+
+    fn new(workspace: String, target: String, token: TokenSource, openai: Openai) -> Self {
+        Self {
+            workspace,
+            target,
+            token,
+            openai,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The expected organization ID, verified before each collection.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
     }
 }
 
@@ -68,19 +124,6 @@ impl Config {
             .await
             .error()
             .is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
-    /// Where the admin key is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no OpenAI setting is present. Refuses to start
@@ -113,7 +156,7 @@ impl Config {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
         let organization = read(ORGANIZATION)
-            .filter(|id| client::valid_identifier(id) && id.starts_with("org-"))
+            .filter(|id| Self::valid_account(id))
             .ok_or_else(|| invalid_setting(ORGANIZATION, "must be an OpenAI organization ID"))?;
         let token_file = read(ADMIN_KEY_FILE)
             .map(|file| file.trim().to_owned())
@@ -125,15 +168,11 @@ impl Config {
                     "must name the OpenAI admin key file on the server",
                 )
             })?;
-        let origin =
-            Url::parse("https://api.openai.com/v1/organization/").map_err(io::Error::other)?;
-        let openai =
-            Openai::new(origin).map_err(|_| io::Error::other("no HTTPS client for OpenAI"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             target: organization,
-            token_file,
-            openai,
+            token: TokenSource::File(token_file),
+            openai: Self::production()?,
         })))
     }
 }
@@ -212,13 +251,7 @@ async fn observe(
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Openai,
-        ADMIN_KEY_FILE,
-        &config.token_file,
-        AuthToken::new,
-    )
-    .await;
+    let token = config.read_token(AuthToken::new).await;
     let data = match token {
         None => client::Data::unreadable(),
         Some(token) => {
@@ -244,15 +277,31 @@ pub mod test_support {
     use crate::{
         connector_contract::{Outcome, Provider, portable},
         hr_roster::{Recorded, Roster},
-        test_settings::Value,
+        test_settings::Value as Setting,
     };
+    use axum::http::{HeaderMap, Uri};
+    use serde_json::{Value, json};
+
+    /// What OpenAI answers the admin key of `organization`, which is empty.
+    pub fn own_organization(organization: &str, uri: &Uri, headers: &HeaderMap) -> Option<Value> {
+        if headers.get("openai-organization")? != organization {
+            return None;
+        }
+        Some(match uri.path() {
+            "/organization" => json!({"id": organization, "name": organization}),
+            "/users" | "/invites" | "/projects" => {
+                json!({"object": "list", "data": [], "has_more": false})
+            }
+            _ => return None,
+        })
+    }
 
     pub async fn exercise(workspace: &str, origin: Url, token_file: PathBuf) -> Arc<Config> {
         assert_eq!(origin.host_str(), Some("127.0.0.1"));
         let config = Arc::new(Config {
             workspace: workspace.into(),
             target: "org-example".into(),
-            token_file,
+            token: TokenSource::File(token_file),
             openai: Openai::new(origin).unwrap(),
         });
         let mut settings = rules::PARAMETERS.map(|p| Settings::defaults(p.parameters));
@@ -265,13 +314,13 @@ pub mod test_support {
         );
         settings[0] = settings[0]
             .clone()
-            .with("leaver_grace_days", Value::Days { days: 0 });
+            .with("leaver_grace_days", Setting::Days { days: 0 });
         settings[1] = settings[1]
             .clone()
-            .with("max_key_age_days", Value::Days { days: 30 });
+            .with("max_key_age_days", Setting::Days { days: 30 });
         settings[2] = settings[2]
             .clone()
-            .with("max_owners", Value::Count { count: 1 });
+            .with("max_owners", Setting::Count { count: 1 });
         let person = serde_json::from_value(serde_json::json!({
             "id":"former","status":"leaver","sourceStatus":"left",
             "endDate":"2020-01-01","workEmail":"Former@example.test"

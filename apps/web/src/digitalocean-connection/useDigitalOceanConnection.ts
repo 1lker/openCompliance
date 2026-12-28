@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -208,6 +209,7 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         setVerifyFailed(null);
         setTargetMismatch(null);
         toast.done(t("providers.digitalocean.digitaloceanIsDisconnected2"));
+        readAgainAfterKeyDeleted(queryClient, access, "digitalocean");
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -215,7 +217,7 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         if (error instanceof ApiError && error.status === 404) refresh();
       },
     });
-  }, [mutateDisconnect, refresh, setConnection, toast]);
+  }, [access, mutateDisconnect, queryClient, refresh, setConnection, toast]);
 
   return {
     query,

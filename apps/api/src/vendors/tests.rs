@@ -14,9 +14,9 @@ use tower::ServiceExt;
 use super::*;
 use crate::{
     access::AccessPolicy,
+    clock_skew::skewed_pool,
     connector_contract::Provider,
-    control_register::tests::{ORIGIN, call, import_csv, outcomes, sign_in},
-    github_routes::tests::harness::skewed_pool,
+    control_register::tests::{ORIGIN, call, export_csv, import_csv, outcomes, sign_in},
     my_work,
 };
 
@@ -87,10 +87,7 @@ async fn fixture_on(pool: PgPool, due_soon_days: Option<u16>) -> Fixture {
     .execute(&pool)
     .await
     .unwrap();
-    let today = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let today = open_compliance_core::test_support::utc_today(&pool).await;
     Fixture {
         pool,
         app,
@@ -337,6 +334,12 @@ async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
     let (status, page) = call(&fx.app, VENDORS, Some(&reviewer), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids(&page["vendors"]), [selected["id"].as_str().unwrap()]);
+    let exported = format!("{VENDORS}/export");
+    let file = export_csv(&fx.app, &exported, &reviewer).await;
+    assert_eq!(file.lines().count(), 2, "{file}");
+    assert!(file.contains("Payments processor"), "{file}");
+    let file = export_csv(&fx.app, &exported, &foreign).await;
+    assert_eq!(file.lines().count(), 1, "{file}");
 
     let write = fx.vendor_body("refused", "Refused", "none", "none");
     for cookie in [&reviewer, &tester, &participant] {
@@ -898,6 +901,7 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
     assert_eq!(foreign_rev_body, missing_rev_body);
 
     suggestions_stay_decided_and_in_their_workspace(&fx, &foreign).await;
+    dora_register::keeps_its_facts_in_its_workspace(&fx, &foreign, selected).await;
 
     // A reviewer reads securityPageUrl and catalogVendorId only on vendors in their open engagement.
     let (status, engagement) = fx
@@ -978,6 +982,35 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
             .0,
         StatusCode::NOT_FOUND
     );
+
+    // Two people who finish the first setup together do not each add the same catalog vendor.
+    let mut twice = fx.vendor_body("twice", "Stripe", "none", "none");
+    twice["catalogVendorId"] = json!("stripe");
+    twice["onlyIfNew"] = json!(true);
+    let (status, refused) = call(&fx.app, VENDORS, Some(&fx.operator), Some(twice)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "already_on_register");
+
+    // A vendor proposed without its data, role and country is no fact yet: it takes no tier and no approval until
+    // someone states all three.
+    let mut open = fx.vendor_body("open", "Open Host", "none", "none");
+    for field in ["dataShared", "processingRole", "country"] {
+        open.as_object_mut().unwrap().remove(field);
+    }
+    let (status, open) = call(&fx.app, VENDORS, Some(&fx.operator), Some(open)).await;
+    assert_eq!(status, StatusCode::CREATED, "{open}");
+    let open = &open["vendor"];
+    for field in ["dataShared", "processingRole", "country"] {
+        assert_eq!(open[field], Value::Null, "{field}");
+    }
+    let answers = json!({"answers":{"system_access":"no","service_dependency":"no"}});
+    let (status, refused) = fx.change(open, "tier", "open-tier", answers).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "vendor_details_required");
+    let (status, refused) = fx.approve(open, json!({})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["error"], "vendor_details_required");
+    assert_eq!(fx.read(open).await["vendor"]["status"], "proposed");
 }
 
 /// Suggestions skip what the register holds, stay dismissed over a later read of the source, end
@@ -1539,9 +1572,22 @@ async fn list_filters_by_status_tier_and_owner_and_scopes_owners_by_role() {
     )
     .await;
     assert!(proposed.to_string().contains("Parcel Print"), "{proposed}");
+
+    // A downloaded file holds the filtered list and is a file the import reads.
+    let exported = format!("{VENDORS}/export?separator=semicolon");
+    let some = export_csv(&fx.app, &format!("{exported}&status=ended"), &fx.operator).await;
+    assert!(some.contains("\r\nLegacy Fax;"), "{some}");
+    assert_eq!(some.lines().count(), 2, "{some}");
+    let mut file = file;
+    file["csv"] = json!(export_csv(&fx.app, &exported, &fx.operator).await);
+    let import = format!("{VENDORS}/import/preview");
+    let (status, preview) = call(&fx.app, &import, Some(&fx.operator), Some(file)).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(outcomes(&preview), ["existing"; 5], "{preview}");
 }
 
 mod catalog;
+mod dora_register;
 mod public_signals;
 mod questions;
 mod remediation;

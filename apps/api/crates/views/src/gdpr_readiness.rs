@@ -116,6 +116,8 @@ impl From<IncidentRegisterSummary> for GdprBreachSummary {
 pub struct GdprProcessorSummary {
     /// Vendors not ended that receive personal data or special category data.
     pub personal_data_vendors: i64,
+    /// Vendors not ended for which nobody has recorded what data they receive. They are in no other count here.
+    pub data_not_recorded: i64,
     /// Of those, vendors with no data processing agreement reference or link and no recorded
     /// reason there is none.
     pub without_agreement: i64,
@@ -307,6 +309,9 @@ async fn read_processor_summary(
          )
          SELECT
              (SELECT count(*) FROM personal) AS personal_data_vendors,
+             (SELECT count(*) FROM vendor_current v
+              WHERE v.workspace_id = $1 AND v.status <> 'ended' AND v.data_shared IS NULL)
+                 AS data_not_recorded,
              (SELECT count(*) FROM personal
               WHERE dpa_reference IS NULL AND dpa_url IS NULL AND dpa_exemption_reason IS NULL)
                  AS without_agreement,

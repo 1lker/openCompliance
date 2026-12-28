@@ -62,6 +62,7 @@ pub struct Sources {
     pub google_workspace_interval_hours: Option<i32>,
     pub google_cloud_interval_hours: Option<i32>,
     pub email_domain_interval_hours: Option<i32>,
+    pub websites_interval_hours: Option<i32>,
     /// The interval of the Azure schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
     pub azure_interval_hours: Option<i32>,
@@ -162,6 +163,9 @@ pub struct Sources {
     /// The interval of the Personio schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub personio_interval_hours: Option<i32>,
+    /// The interval of the HiBob schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub hibob_interval_hours: Option<i32>,
     /// The interval of the Auth0 schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub auth0_interval_hours: Option<i32>,
@@ -250,6 +254,7 @@ impl Sources {
             &mut self.github_interval_hours,
             &mut self.google_cloud_interval_hours,
             &mut self.email_domain_interval_hours,
+            &mut self.websites_interval_hours,
             &mut self.azure_interval_hours,
             &mut self.aws_interval_hours,
             &mut self.entra_interval_hours,
@@ -286,6 +291,7 @@ impl Sources {
             &mut self.qualys_vmdr_interval_hours,
             &mut self.fleet_interval_hours,
             &mut self.personio_interval_hours,
+            &mut self.hibob_interval_hours,
             &mut self.auth0_interval_hours,
             &mut self.tailscale_interval_hours,
             &mut self.sentinelone_interval_hours,
@@ -1363,6 +1369,7 @@ fn entry(
         Provider::QualysVmdr => sources.qualys_vmdr_interval_hours,
         Provider::Fleet => sources.fleet_interval_hours,
         Provider::Personio => sources.personio_interval_hours,
+        Provider::Hibob => sources.hibob_interval_hours,
         Provider::Auth0 => sources.auth0_interval_hours,
         Provider::Tailscale => sources.tailscale_interval_hours,
         Provider::Sentinelone => sources.sentinelone_interval_hours,
@@ -1380,7 +1387,8 @@ fn entry(
         Provider::Confluence => sources.confluence_interval_hours,
         Provider::Zendesk => sources.zendesk_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
-        Provider::Slack | Provider::PeopleJoins => None,
+        Provider::Websites => sources.websites_interval_hours,
+        Provider::Slack | Provider::PeopleJoins | Provider::CustomLists => None,
     };
     let cadence = match interval {
         Some(interval_hours) => Cadence::Scheduled { interval_hours },

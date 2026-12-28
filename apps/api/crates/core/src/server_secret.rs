@@ -58,6 +58,8 @@ pub enum Purpose {
     NotificationDestinationUrl,
     /// The workspace custom webhook signing secrets.
     NotificationWebhookSecret,
+    /// The bot tokens of the Slack apps that send members their notices as direct messages.
+    NotificationSlackToken,
     /// The connector secrets (tokens, keys, passwords) an administrator saved in the app.
     ConnectorSetting,
     /// The members' authenticator app secrets, the second step of a password sign-in.
@@ -68,7 +70,7 @@ pub enum Purpose {
 
 impl Purpose {
     /// Every AEAD sealing purpose.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::DocumentSealKey,
         Self::HandoffSigningKey,
         Self::GoogleRefreshToken,
@@ -83,6 +85,7 @@ impl Purpose {
         Self::NotificationSmtpPassword,
         Self::NotificationDestinationUrl,
         Self::NotificationWebhookSecret,
+        Self::NotificationSlackToken,
         Self::ConnectorSetting,
         Self::MemberTotpSecret,
         Self::SignInProviderSecret,
@@ -105,6 +108,7 @@ impl Purpose {
             Self::NotificationSmtpPassword => b"open-compliance/notification-smtp-password/v1",
             Self::NotificationDestinationUrl => b"open-compliance/notification-destination-url/v1",
             Self::NotificationWebhookSecret => b"open-compliance/notification-webhook-secret/v1",
+            Self::NotificationSlackToken => b"open-compliance/notification-slack-token/v1",
             Self::ConnectorSetting => b"open-compliance/connector-setting/v1",
             Self::MemberTotpSecret => b"open-compliance/member-totp-secret/v1",
             Self::SignInProviderSecret => b"open-compliance/sign-in-provider-secret/v1",
@@ -214,6 +218,7 @@ impl EncryptionSecret {
             | Purpose::NotificationSmtpPassword
             | Purpose::NotificationDestinationUrl
             | Purpose::NotificationWebhookSecret
+            | Purpose::NotificationSlackToken
             | Purpose::ConnectorSetting
             | Purpose::MemberTotpSecret
             | Purpose::SignInProviderSecret => (!plain.is_empty()).then_some(()),

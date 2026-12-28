@@ -117,7 +117,6 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
         )}
         <Selector
           label={placeLabel}
-          labelTooltip={t("tickets.placeHint")}
           placeholder={t(jira ? "tickets.chooseProject" : "tickets.chooseTeam")}
           options={choices.map((item) => ({ value: item.id, label: `${item.name} (${item.key})` }))}
           value={targetId}

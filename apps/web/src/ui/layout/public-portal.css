@@ -205,6 +205,22 @@
     scrollbar-width: none;
   }
 
+  /* The scrolling strip keeps room for the links' 44 px touch area above them, as it does below (the page tabs' rule). */
+  .oc-portal-nav {
+    padding-block-start: var(--spacing-1-5);
+    margin-block-start: calc(-1 * var(--spacing-1-5));
+  }
+
+  .oc-portal-nav-link {
+    position: relative;
+  }
+
+  .oc-portal-nav-link::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--spacing-1-5)) 0;
+  }
+
   .oc-portal-nav::-webkit-scrollbar {
     display: none;
   }
@@ -1048,7 +1064,7 @@
   }
 
   .oc-portal-side .oc-portal-nav {
-    padding: 0 calc(var(--oc-portal-gutter) - var(--spacing-3)) var(--spacing-2);
+    padding: var(--spacing-1-5) calc(var(--oc-portal-gutter) - var(--spacing-3)) var(--spacing-2);
     overflow-x: auto;
     scrollbar-width: none;
   }

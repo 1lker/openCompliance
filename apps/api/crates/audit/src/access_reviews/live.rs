@@ -134,6 +134,11 @@ pub(crate) struct Snapshot {
     pub(crate) rows: Vec<ReviewIdentity>,
 }
 
+/// Whether the systems were read and none of them lists anybody. Such a review could never be signed off.
+pub(super) fn nobody_listed(reads: &[Snapshot]) -> bool {
+    !reads.is_empty() && reads.iter().all(|read| read.rows.is_empty())
+}
+
 /// A source as the server can open it now.
 pub(crate) enum Source {
     NotConnected,
@@ -266,6 +271,49 @@ impl Connections {
         }
     }
 
+    /// Azure states no second factor, but its users are Entra ID's, with the same object ID. It stays
+    /// unknown for an account that the list of accounts does not hold from Entra ID, and for all of them
+    /// unless Entra ID is connected and that list is as current as a stored list has to be.
+    async fn with_entra_mfa(
+        &self,
+        state: &AppState,
+        workspace: &str,
+        mut rows: Vec<ReviewIdentity>,
+    ) -> Result<Vec<ReviewIdentity>, sqlx::Error> {
+        let mut db = state.pool.acquire().await?;
+        let entra = Provider::Entra;
+        let Source::Connected(reader) = self.source(&mut db, state, workspace, entra).await? else {
+            return Ok(rows);
+        };
+        // A list read before a reconnection may be another tenant's.
+        let connection = crate::system_accounts::schedule::connection(
+            &mut db, state, self, workspace, entra, &reader,
+        )
+        .await?;
+        let known: BTreeMap<String, bool> = sqlx::query_as::<_, (String, bool, DateTime<Utc>)>(
+            "SELECT account.account_key, account.mfa, source.read_at
+             FROM system_accounts account
+             JOIN system_account_sources source
+               ON (source.workspace_id, source.provider) = (account.workspace_id, account.provider)
+             WHERE (account.workspace_id, account.provider) = ($1, $2) AND account.mfa IS NOT NULL
+               AND account.last_listed_at = source.read_at AND account.superseded_at IS NULL
+               AND source.scope = $3",
+        )
+        .bind(workspace)
+        .bind(entra.as_str())
+        .bind(&connection.scope)
+        .fetch_all(&mut *db)
+        .await?
+        .into_iter()
+        .filter(|(_, _, read_at)| accounts::fresh(*read_at))
+        .map(|(id, mfa, _)| (id.to_ascii_lowercase(), mfa))
+        .collect();
+        for row in &mut rows {
+            row.mfa = row.subject.as_ref().and_then(|id| known.get(id).copied());
+        }
+        Ok(rows)
+    }
+
     /// The source's accounts now: `None` when the source could not be read, an error when the
     /// database could not ([`source_data_failed`] tells whether the source's stored data is why).
     async fn read(
@@ -312,14 +360,22 @@ impl Connections {
                         stored.rows
                     })
                 }
+                Provider::Azure => {
+                    match self.inventory.read(&state.pool, workspace, source).await? {
+                        Some(rows) => Some(self.with_entra_mfa(state, workspace, rows).await?),
+                        None => None,
+                    }
+                }
                 _ => self.inventory.read(&state.pool, workspace, source).await?,
             }
         };
         let Some(rows) = rows else {
             return Ok(None);
         };
+        // Service accounts alone may hold every role in a project or subscription.
+        let may_be_empty = matches!(source, Provider::GoogleCloud | Provider::Azure);
         let mut seen = BTreeSet::new();
-        if rows.is_empty()
+        if (rows.is_empty() && !may_be_empty)
             || rows.iter().any(|r| {
                 !seen.insert(&r.account)
                     || validation::single_line_text(&r.account, TEXT_MAX).as_ref()

@@ -51,6 +51,7 @@ impl AuthToken {
 }
 
 /// Read-only HTTP client for one OpenAI origin.
+#[derive(Clone)]
 pub struct Openai {
     client: Client,
     origin: Url,

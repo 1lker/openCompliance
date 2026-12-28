@@ -50,7 +50,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
   if (assessment === null) {
     return (
       <Region title={title}>
-        <Quiet>{t(connection.disconnected ? "connections.reconnectRun" : "connections.startRun", { label })}</Quiet>
+        <Quiet>{connection.disconnected ? t("connections.reconnectRun", { label }) : t("connections.noCompletedRun")}</Quiet>
       </Region>
     );
   }
@@ -89,10 +89,8 @@ export const auth0Screen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.auth0Setup"); },
-    get connectedDescription() { return translate("connections.auth0Access"); },
     get refusedAdvice() { return translate("connections.auth0Refused"); },
   },
-  get consequence() { return translate("connections.auth0Required"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

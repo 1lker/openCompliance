@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    store::{db_now, record_incident_event, tell_owner},
+    store::{db_now, owner_changed, record_incident_event},
     types::IncidentState,
     validation::bind_request,
 };
@@ -195,7 +195,7 @@ pub async fn reassign_owner(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
-        tell_owner(&mut tx, &member, id, Some(owner)).await?;
+        owner_changed(&mut tx, &member, id, owner, now, &input.request_id, &digest).await?;
         record_incident_event(
             &mut tx,
             &member.workspace_id,

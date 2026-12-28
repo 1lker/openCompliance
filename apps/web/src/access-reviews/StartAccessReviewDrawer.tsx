@@ -4,6 +4,7 @@ import { translate } from "../i18n/accessReviews";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -84,6 +85,8 @@ export default function StartAccessReviewDrawer({
   const [systemQuery, setSystemQuery] = useState("");
   const [providers, setProviders] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
+  /** Whether the systems in `failed` were read and list nobody. */
+  const [listsNobody, setListsNobody] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const remaining = providers.filter((id) => !failed.includes(id));
   const inventory = useQuery({
@@ -120,6 +123,7 @@ export default function StartAccessReviewDrawer({
   const mutation = useRef<AbortController | null>(null);
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
 
+  const importItem = useRef<HTMLButtonElement>(null);
   useEffect(() => () => mutation.current?.abort(), []);
 
   function refuse(failure?: ApiError) {
@@ -211,8 +215,9 @@ export default function StartAccessReviewDrawer({
           const unavailable = failure.payload.failedSources.filter((id): id is string => selected.includes(id));
           setProviders(selected);
           setFailed(unavailable);
+          setListsNobody(code === "access_review_no_accounts");
           void inventory.refetch();
-          setError(t("failedSystems", { systems: unavailable.map(systemLabel).join(", ") }));
+          setError(t(code === "access_review_no_accounts" ? "nobodyToReview" : "failedSystems", { systems: unavailable.map(systemLabel).join(", ") }));
         } else if (code === "collection_paused") {
           setError(t("paused"));
         } else if (code === "access_review_reviewer_not_eligible") {
@@ -245,11 +250,10 @@ export default function StartAccessReviewDrawer({
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={() => {
         if (retryInventory) void inventory.refetch();
-        else if (empty) selectSource("csv");
         else submit();
       }}
       isSubmitDisabled={source === "connected" && inventory.isPending}
-      submitLabel={retryInventory ? t("retry") : empty ? t("importAccounts") : failed.length ? t("retry") : t("start")}
+      submitLabel={retryInventory ? t("retry") : failed.length ? t("retry") : t("start")}
       secondaryActions={failed.length > 0 && remaining.length > 0 ? (
         <Button label={t("startWith", { count: remaining.length, formattedCount: formatCount(remaining.length) })}
           variant="secondary" isDisabled={busy} onClick={() => submit(remaining)} />
@@ -301,11 +305,8 @@ export default function StartAccessReviewDrawer({
       >
         <SegmentedControlItem value="connected" label={t("systems")} />
         <SegmentedControlItem value="workspace_members" label={t("members")} />
-        <SegmentedControlItem value="csv" label={t("import")} />
+        <SegmentedControlItem ref={importItem} value="csv" label={t("import")} />
       </SegmentedControl>
-      {source === "workspace_members" && (
-        <Text color="secondary">{t("memberHint")}</Text>
-      )}
       {source === "connected" && searchable && !retryInventory && (
         <FilterBar label={t("searchSystems")} count={providers.length ? t("selectedSystems", {
           count: providers.length, formattedCount: formatCount(providers.length),
@@ -328,8 +329,21 @@ export default function StartAccessReviewDrawer({
                 {retryInventory ? t("retryImport") : t("connectHint")}
               </Text>
             </TightStack>
-            {empty && !isRoleRestricted(access, "connectors") && (
-              <ActionLink href={workspaceHref("connectors")} label={t("setup")} isFlush />
+            {empty && (
+              <Actions align="start">
+                <Button type="button" variant="secondary" label={t("importAccounts")} isDisabled={busy}
+                  onClick={() => {
+                    // The button leaves with the box it stands in, so the choice it made takes the focus.
+                    importItem.current?.focus();
+                    selectSource("csv");
+                  }} />
+                {!isRoleRestricted(access, "connectors") && (
+                  <ActionLink href={workspaceHref("connectors")} label={t("setup")} />
+                )}
+              </Actions>
+            )}
+            {empty && problems.accounts && (
+              <FieldStatus type="error" variant="detached" message={t("systemsOrImport")} />
             )}
           </ContentStack>
         </Tile>
@@ -374,7 +388,7 @@ export default function StartAccessReviewDrawer({
                       <Text type="supporting">{t("expires")} <DateText value={expiresAt} withTime /></Text>
                     ))}
                     {expired && <Text type="supporting">{t("runAgain")}</Text>}
-                    {!expired && failed.includes(id) && <Text type="supporting">{t("accountsFailed")}</Text>}
+                    {!expired && failed.includes(id) && <Text type="supporting">{t(listsNobody ? "nobodyHoldsRole" : "accountsFailed")}</Text>}
                   </InlineRow>
                 )} />
             );

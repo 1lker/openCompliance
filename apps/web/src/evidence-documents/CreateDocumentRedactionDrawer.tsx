@@ -258,7 +258,7 @@ export function CreateDocumentRedactionDrawer({
       isDirty={isDirty}
       error={error ?? undefined}
     >
-      <FormSection title={t("evidence.copy")} description={t("evidence.theOriginalStaysUnchanged")}>
+      <FormSection title={t("evidence.copy")}>
       {availableVersions.length > 1 && activeVersion && (
         <Selector
           label={t("evidence.documentVersion")}

@@ -6,7 +6,7 @@ export default alternative({
   slug: "drata-alternative",
   vendor: "Drata",
   importer: true,
-  checked: "2026-12-14",
+  checked: "2026-12-25",
   title: "Open-source Drata alternative: free, self-hosted | Open Compliance",
   description:
     `Looking for a Drata alternative? Open Compliance is free, open-source and self-hosted compliance automation with ${facts.frameworks} frameworks, ${facts.connectors} connectors and no per-seat pricing.`,

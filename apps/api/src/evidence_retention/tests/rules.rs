@@ -849,7 +849,7 @@ async fn paused_installation_skips_scheduled_retention_job_without_deleting_anyt
         assert!(installation_identity::is_paused(&pool).await.unwrap());
 
         // Scheduled retention job must skip completely and delete 0 records!
-        let deleted = job::run_once(&pool, Some(&store)).await.unwrap();
+        let deleted = job::run_once(&pool, Some(&store), None).await.unwrap();
         assert_eq!(deleted, 0);
         assert!(store.read(&sha256_hex_bytes(doc_bytes)).await.is_ok());
 
@@ -1140,6 +1140,7 @@ async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns
             reason: None,
             request_id: None,
             request_digest: None,
+            due_soon: None,
         },
     )
     .await
@@ -1225,6 +1226,7 @@ async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns
             reason: None,
             request_id: None,
             request_digest: None,
+            due_soon: None,
         },
     )
     .await
@@ -1594,6 +1596,7 @@ async fn b75c_356_48_activity_filter_accepts_retention_scheduler_actor() {
             reason: None,
             request_id: None,
             request_digest: None,
+            due_soon: None,
         },
     )
     .await

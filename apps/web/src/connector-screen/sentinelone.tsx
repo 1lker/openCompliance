@@ -111,10 +111,8 @@ export const sentineloneScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.sentineloneSetup"); },
-    get connectedDescription() { return translate("connections.sentineloneAccess"); },
     get refusedAdvice() { return translate("connections.sentineloneRefused"); },
   },
-  get consequence() { return translate("connections.sentineloneRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

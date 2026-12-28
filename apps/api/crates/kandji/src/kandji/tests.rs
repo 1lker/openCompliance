@@ -22,7 +22,7 @@ use url::Url;
 
 use super::{
     Config, Failure, api_origin,
-    client::{ApiToken, DEVICE_INFORMATION_PATH, FILEVAULT_PATH},
+    client::{ApiToken, DEVICE_INFORMATION_PATH, FILEVAULT_PATH, FIREWALL_PATH},
     deadline, observe,
     rules::{
         FILEVAULT_PERMISSION, FileVaultStanding, JUDGES, Outcome, RULES, device_roster,
@@ -212,6 +212,40 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
     let win = roster.devices.iter().find(|d| d.id == WIN_LAPTOP).unwrap();
     assert_eq!(win.platform, Platform::Windows);
 
+    // The register shows the firewall Prism states; the screen lock and antivirus stay unstated, and
+    // so does the firewall of a Mac that has not checked in within the window.
+    let settings_of = |inputs: &super::rules::Inputs| {
+        super::rules::device_postures(inputs)
+            .into_iter()
+            .find(|posture| posture.device_id == MAC_ENCRYPTED)
+            .map(|mac| {
+                (
+                    mac.disk_encrypted,
+                    mac.screen_lock,
+                    mac.firewall,
+                    mac.antivirus,
+                )
+            })
+            .unwrap()
+    };
+    assert_eq!(
+        settings_of(&passed.receipt.inputs),
+        (Some(true), None, Some(false), None)
+    );
+    let mut stale = passed.receipt.inputs.clone();
+    stale.observed_at += chrono::Duration::days(365);
+    assert_eq!(settings_of(&stale), (None, None, None, None));
+    let mut collected_long_ago = passed.receipt.inputs.clone();
+    for record in &mut collected_long_ago.firewall {
+        record.last_collected_at = record
+            .last_collected_at
+            .map(|at| at - chrono::Duration::days(365));
+    }
+    assert_eq!(
+        settings_of(&collected_long_ago),
+        (Some(true), None, None, None)
+    );
+
     // Export portable bundle and verify offline replay.
     let check = filevault_result(
         "northwind",
@@ -255,14 +289,16 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
         );
     }
 
-    // Ensure only GET /api/v1/prism/device_information and /api/v1/prism/filevault were called,
-    // and never any /secrets/ endpoint.
+    // Ensure only GET /api/v1/prism/device_information, /api/v1/prism/filevault and
+    // /api/v1/prism/application_firewall were called, and never any /secrets/ endpoint.
     let reqs = fake.requests();
     assert!(!reqs.is_empty());
     for (method, path) in &reqs {
         assert_eq!(method, "GET", "must only issue GET requests");
         assert!(
-            path.starts_with(DEVICE_INFORMATION_PATH) || path.starts_with(FILEVAULT_PATH),
+            path.starts_with(DEVICE_INFORMATION_PATH)
+                || path.starts_with(FILEVAULT_PATH)
+                || path.starts_with(FIREWALL_PATH),
             "unexpected path requested: {path}"
         );
         assert!(!path.contains("/secrets/"), "must never call secrets paths");

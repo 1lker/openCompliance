@@ -73,6 +73,8 @@ export type RetentionOverviewResponse = {
   activeHoldCount: number;
   tombstoneCount: number;
   lastRun: RetentionRunSummary | null;
+  /** Due connector receipts and uploaded documents are kept, because an ended audit's figure cannot be stored. */
+  auditFigureNotStored: boolean;
 };
 
 export type RetentionRuleResponse = {
@@ -140,6 +142,8 @@ export type LegalHold = {
   id: string;
   evidenceClass: EvidenceRetentionClass;
   recordId: string | null;
+  /** What the held document is called now; null when it is no document, deleted or not theirs to open. */
+  documentTitle: string | null;
   title: string;
   reason: string;
   placedBy: PersonRecord;

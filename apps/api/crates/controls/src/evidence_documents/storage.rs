@@ -1,5 +1,5 @@
 use axum::{http::HeaderMap, response::Response};
-use open_compliance_core::document_access::readable_sql;
+use open_compliance_core::{document_access::readable_sql, file_pieces::FilePieces};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 use super::{
@@ -10,15 +10,32 @@ use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Guarded, Member},
     errors::{conflict, database_unavailable, not_found},
-    evidence_store::EvidenceStore,
+    evidence_store::{EvidenceStore, cleanup_unreferenced_blobs},
     route_guard,
     validation::positive_id,
 };
 
-/// Reads stored bytes from `EvidenceStore` without holding a database row lock across disk I/O.
-/// If the read fails, re-checks `tombstoned_at` on the owning row and maps a tombstoned row to
-/// `409 evidence_tombstoned`, while preserving `500` (`unavailable_code`) when the row is still
+/// The stored file for a digest, sent in pieces, without holding a database row lock across disk
+/// I/O. If it cannot be read, re-checks `tombstoned_at` on the owning row and maps a tombstoned row
+/// to `409 evidence_tombstoned`, while preserving `500` (`unavailable_code`) when the row is still
 /// live, missing, or the fallback lookup fails.
+pub async fn stored_pieces_or_tombstoned<'e, E>(
+    executor: E,
+    store: &EvidenceStore,
+    row: StoredBlobRow<'_>,
+    digest: &str,
+    unavailable_code: ErrorCode,
+) -> Result<FilePieces, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    match store.pieces(digest).await {
+        Ok(file) => Ok(file),
+        Err(_) => Err(unreadable(executor, row, unavailable_code).await),
+    }
+}
+
+/// [`stored_pieces_or_tombstoned`] for work that needs the whole file in memory.
 pub async fn read_stored_or_tombstoned<'e, E>(
     executor: E,
     store: &EvidenceStore,
@@ -29,9 +46,21 @@ pub async fn read_stored_or_tombstoned<'e, E>(
 where
     E: sqlx::PgExecutor<'e>,
 {
-    if let Ok(bytes) = store.read(digest).await {
-        return Ok(bytes);
+    match store.read(digest).await {
+        Ok(bytes) => Ok(bytes),
+        Err(_) => Err(unreadable(executor, row, unavailable_code).await),
     }
+}
+
+/// Why the stored file of `row` could not be read.
+async fn unreadable<'e, E>(
+    executor: E,
+    row: StoredBlobRow<'_>,
+    unavailable_code: ErrorCode,
+) -> AppError
+where
+    E: sqlx::PgExecutor<'e>,
+{
     let tombstoned: bool = match row {
         StoredBlobRow::DocumentVersion {
             workspace_id,
@@ -82,13 +111,13 @@ where
     .flatten()
     .unwrap_or(false);
     if tombstoned {
-        return Err(conflict(ErrorCode::EvidenceTombstoned));
+        return conflict(ErrorCode::EvidenceTombstoned);
     }
     tracing::error!(
         code = unavailable_code.as_str(),
         "Stored evidence bytes are missing or changed"
     );
-    Err(AppError::internal(unavailable_code))
+    AppError::internal(unavailable_code)
 }
 
 /// The stored bytes for a digest, checked against it on read.
@@ -99,8 +128,20 @@ pub async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>,
     })
 }
 
+/// The stored file for a digest, checked against it and sent in pieces.
+pub async fn stored_pieces(store: &EvidenceStore, digest: &str) -> Result<FilePieces, AppError> {
+    store.pieces(digest).await.map_err(|_| {
+        tracing::error!("Stored evidence document bytes are missing or changed");
+        AppError::internal(ErrorCode::DocumentUnavailable)
+    })
+}
+
 /// Response headers that keep a stored document from rendering or running in the browser.
-pub fn attachment(content_type: &str, file_name: &str, bytes: Vec<u8>) -> Response {
+pub fn attachment(
+    content_type: &str,
+    file_name: &str,
+    bytes: impl Into<axum::body::Body>,
+) -> Response {
     open_compliance_core::attachment::response(content_type, file_name, bytes)
 }
 
@@ -298,41 +339,11 @@ pub async fn lock_evidence_object_shared(
     Ok(())
 }
 
-/// Removes an object no version row, report file or capture names. Acquires an exclusive
-/// transaction-scoped advisory lock on `digest` so every in-flight writer holding the shared lock
-/// commits or rolls back before references are checked and no new writer writes `digest` while it
-/// is being removed. The caller must have rolled back or dropped its own transaction first. A
-/// failed check keeps the object.
+/// Removes an object no live record names. The caller must have rolled back or dropped its own
+/// transaction first: the removal waits for every transaction that holds the shared lock on `digest`.
+/// A failed check keeps the object.
 pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, digest: &str) {
-    let Ok(mut tx) = pool.begin().await else {
-        tracing::error!("Evidence document object references could not be checked");
-        return;
-    };
-    if sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))")
-        .bind(digest)
-        .execute(&mut *tx)
-        .await
-        .is_err()
-    {
-        tracing::error!("Evidence document object references could not be checked");
-        return;
-    }
-    let referenced = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT FROM live_evidence_objects WHERE digest = $1)",
-    )
-    .bind(digest)
-    .fetch_one(&mut *tx)
-    .await;
-    match referenced {
-        Ok(false) => {
-            if store.remove(digest).await.is_err() {
-                tracing::error!("An unreferenced evidence document object could not be removed");
-            }
-        }
-        Ok(true) => {}
-        Err(_) => tracing::error!("Evidence document object references could not be checked"),
-    }
-    let _ = tx.commit().await;
+    cleanup_unreferenced_blobs(pool, Some(store), &[digest.to_owned()]).await;
 }
 
 /// Test-only entry point for `discard_unreferenced`, used by DB concurrency and pool-deadlock tests.

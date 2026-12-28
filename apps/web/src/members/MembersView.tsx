@@ -2,7 +2,9 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -18,7 +20,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog, { type BulkInvitation } from "./AddMemberDialog";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "./BulkInviteResultsDialog";
-import { invitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "./invitationEmail";
+import { bulkInvitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "./invitationEmail";
 import ChangeEmailDialog from "./ChangeEmailDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
@@ -529,7 +531,7 @@ export default function MembersView({
         await sendInvitationEmail(result.accessCode.code);
         outcomes.push({ person, kind: "emailed" });
       } catch (error) {
-        outcomes.push({ person, kind: "link", code: result.accessCode, emailFailureKey: invitationEmailFailureKey(error) });
+        outcomes.push({ person, kind: "link", code: result.accessCode, emailFailureKey: bulkInvitationEmailFailureKey(error) });
       }
     }
     setBulkProgress(null);
@@ -575,6 +577,8 @@ export default function MembersView({
   const isPaged = vm.page > 1 || vm.hasMore;
   const hasSearch = vm.shownSearch.length > 0;
   const countText = t(hasSearch ? "members.matching" : "members.count", { count, value: formatInlineCount(count) });
+  // One group of every member already states the count in its heading; it stays for screen readers after a search.
+  const repeatsGroup = !hasSearch && directory.totals !== null && Object.values(directory.totals).filter((total) => total > 0).length === 1;
   const isEmptyWorkspace = Boolean(vm.current) && count === 0 && vm.page === 1 && !hasSearch && vm.search.length === 0;
   const notice = vm.status === "error" ? (
     <PageFailure
@@ -745,7 +749,7 @@ export default function MembersView({
         />
       ) : (
         <ContentStack as="section" aria-label={t("members.workspaceMembers")}>
-          <FilterBar label={t("members.filter")} count={countText}>
+          <FilterBar label={t("members.filter")} count={repeatsGroup ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}>
             <TextInput
               ref={searchInputRef}
               label={t("members.search")}
@@ -790,12 +794,11 @@ export default function MembersView({
               {pagination}
             </>
           ) : (
-            <EmptyState
-              isCompact
-              title={t("members.noMatches")}
+            <OcEmptyState variant="no-results"
               headingLevel={2}
-              actions={<Button label={t("members.clearSearch")} variant="secondary" onClick={clearSearch} />}
-            />
+              action={<Button label={t("members.clearSearch")} variant="secondary" onClick={clearSearch} />}>
+              {t("members.noMatches")}
+            </OcEmptyState>
           )}
         </ContentStack>
       )}

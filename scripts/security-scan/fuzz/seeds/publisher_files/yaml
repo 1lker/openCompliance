@@ -1,0 +1,22 @@
+C5_2026_Machine-Readable_en/version_and_license.yml
+version: '1.0.2'
+document_history:
+  - version: 1.0.0
+    date: 07.04.2026
+source: 'Example Publisher'
+license:
+  name: Example Licence 4.0
+  uri: https://example.test/licence
+C5_2026_Machine-Readable_en/OIS.yml
+- identifier: '01'
+  name: Example management criterion
+  basic:
+    - &ID_01B
+      identifier: 01B
+      criterion: 'The provider runs an
+example process.'
+  additional_sharpen:
+    - identifier: 01AS
+      sharpened_basic_criterion: *ID_01B
+      criterion: The process runs every week.
+  additional_complement: null

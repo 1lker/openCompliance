@@ -52,6 +52,8 @@ use crate::{
     test_settings::{Parameter, Settings, Value as SettingValue},
 };
 
+/// The one branch no fake repository has.
+pub const MISSING_BRANCH: &str = "no-such-branch";
 pub const TEST_WORKSPACE_ID: &str = "ws-northwind";
 pub const TEST_BB_WORKSPACE: &str = "northwind";
 pub const TEST_TOKEN: &str = "bb-synthetic-scoped-token-do-not-leak-9f8e7d";
@@ -1019,6 +1021,20 @@ async fn handle(
             }
             return finish_response(page, &headers);
         }
+    }
+
+    // Every branch exists, unless its name says otherwise.
+    if path.ends_with("/refs/branches")
+        && let Some(name) = params
+            .get("q")
+            .and_then(|q| q.strip_prefix("name=\"")?.strip_suffix('"'))
+    {
+        let values = if name == MISSING_BRANCH {
+            Vec::new()
+        } else {
+            vec![json!({"name": name})]
+        };
+        return axum::Json(json!({ "values": values })).into_response();
     }
 
     (

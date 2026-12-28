@@ -74,7 +74,7 @@ Missing a scope causes only the affected rule(s) to return `insufficient_evidenc
 
 ## 3. Environment Variables
 
-The DigitalOcean connector requires private mode (`PUBLIC_DEMO=false`), the server encryption secret used to seal tokens at rest under HKDF purpose `open-compliance/digitalocean-token/v1`, and a server-managed PAT file (validated at startup as a readable regular file within 4 KiB; raw tokens are never accepted in HTTP request bodies).
+The DigitalOcean connector requires private mode (`PUBLIC_DEMO=false`), the server encryption secret used to seal tokens at rest under HKDF purpose `open-compliance/digitalocean-token/v1`, and a server-managed PAT file (validated at startup as a readable regular file within 4 KiB), or a token saved in the **Connect DigitalOcean** form. The `connect` request itself never carries the token.
 
 - **With Docker Compose** (`deploy/compose/digitalocean.yaml` layered alongside `compose.encryption-secret.yaml`): set `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` on the **host** to the host-side PAT file path. Compose bind-mounts that file read-only into the container at `/run/secrets/digitalocean_api_token` and sets the container's `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` environment variable to `/run/secrets/digitalocean_api_token`.
 - **Outside Docker Compose** (running the API binary directly): `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` is the filesystem path read directly by the API process.
@@ -93,11 +93,11 @@ OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE=/secure/open-compliance/digitalocean-pat
 
 ## 4. Connect, Verify, Run, Schedule, and Disconnect Flow
 
-1. **Connect (`POST /api/connectors/digitalocean/connect`)**: Submit `{ "plan": "standard", "parameters": { ... } }` (raw tokens are never accepted in the request body). The server reads the PAT from `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`, verifies it via `GET /v2/account`, seals it with AES-256-GCM (`Purpose::DigitaloceanToken`) bound to `(workspace_id, target_id)`, saves `digitalocean_connections`, marks inventory connected, records `HealthState::Configured`, and logs `digitalocean_connected`.
+1. **Connect (`POST /api/connectors/digitalocean/connect`)**: Submit `{ "plan": "standard", "parameters": { ... } }` (never the token itself). The server reads the PAT saved in the form or in `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`, verifies it via `GET /v2/account`, seals it with AES-256-GCM (`Purpose::DigitaloceanToken`) bound to `(workspace_id, target_id)`, saves `digitalocean_connections`, marks inventory connected, records `HealthState::Configured`, and logs `digitalocean_connected`.
 2. **Verify (`POST /api/connectors/digitalocean/verify`)**: Unseals the stored PAT, verifies it against `GET /v2/account` (refusing if the returned account/team `target_id` no longer matches the sealed target), refreshes target display metadata, and records `HealthState::Verified`.
 3. **Run Now (`POST /api/connectors/digitalocean/runs`)**: Checks inventory connection state, acquires a fenced lease in `digitalocean_check_schedules`, runs all read-only DigitalOcean API v2 reads with no database transaction open, then opens a guarded transaction to record all 32 `CheckResult` records, connector health, offline-replayable `Receipt`, and `digitalocean_collected`.
 4. **Schedule (`POST /api/connectors/digitalocean/schedule`)**: Configures recurring collection (`intervalHours` between `1` and `168`, `enabled: true|false`) and logs `digitalocean_schedule_configured`.
-5. **Disconnect (`POST /api/connectors/digitalocean/disconnect` or `POST /api/connectors/inventory/digitalocean/disconnect`)**: Deletes the sealed PAT from `digitalocean_connections`, disables the schedule, marks `connector_inventory` disconnected (preserving all prior checks and receipts), records `HealthState::NotConfigured`, and logs `digitalocean_disconnected`. Also revoke the PAT in DigitalOcean **Account -> API -> Personal access tokens**.
+5. **Disconnect (`POST /api/connectors/digitalocean/disconnect` or `POST /api/connectors/inventory/digitalocean/disconnect`)**: Deletes the sealed PAT from `digitalocean_connections` and the one typed in the app from `connector_settings`, disables the schedule, marks `connector_inventory` disconnected (preserving all prior checks and receipts), records `HealthState::NotConfigured`, and logs `digitalocean_disconnected`. Also revoke the PAT in DigitalOcean **Account -> API -> Personal access tokens**.
 
 ---
 

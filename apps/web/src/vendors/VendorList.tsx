@@ -9,6 +9,7 @@ import { LevelMark } from "../ui/status/LevelMark";
 import { formatInlineCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
@@ -411,29 +412,22 @@ export function VendorList({
             actions={<ActionLink href={vendorListHref(route, { ...FIRST_PAGE, peekId: null })} label={tVendor("goToTheFirstPage")} />}
           />
         ) : page && hasFilters ? (
-          <EmptyState
+          <OcEmptyState variant="no-results"
             headingLevel={2}
-            title={tVendor(subprocessors ? "noSubprocessorsMatch" : "noVendorsMatch")}
-            description={tVendor("changeFilters")}
-            actions={(
+            action={(
               <Button
                 label={tVendor("clearFilters")}
                 variant="secondary"
                 onClick={() => updateListRoute({ search: "", status: [], tier: [], owner: [], ...FIRST_PAGE })}
               />
-            )}
-          />
+            )}>
+            {tVendor(subprocessors ? "noSubprocessorsMatch" : "noVendorsMatch")}
+          </OcEmptyState>
         ) : page && (
           <EmptyState
             headingLevel={2}
             title={route.view === "subprocessors" ? tVendor("noSubprocessorsInUse") : tVendor("noVendorsYet")}
-            description={route.view === "subprocessors"
-              ? tVendor("subprocessorsHint")
-              : canManage
-                ? tVendor("starterHint")
-                : isReviewer
-                  ? tVendor("auditHint")
-                  : tVendor("registerHint")}
+            description={route.view !== "subprocessors" && !canManage && isReviewer ? tVendor("auditHint") : undefined}
           />
         )}
       </ContentStack>

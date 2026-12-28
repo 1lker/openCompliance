@@ -9,8 +9,8 @@ import { createSignInThrottledError } from "../workspace-session/signInError";
 /** The most passkeys the server keeps for one member (`passkey_limit_reached` above it). */
 export const PASSKEY_LIMIT = 10;
 
-/** How long after signing in the server lets a member with a password or a passkey add a passkey. */
-export const PASSKEY_ADD_MINUTES = 10;
+/** How long after signing in the server lets a member with a password or a passkey add or remove a passkey. */
+export const PASSKEY_CHANGE_MINUTES = 10;
 
 export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
 

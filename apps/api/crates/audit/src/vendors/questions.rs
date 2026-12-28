@@ -191,7 +191,7 @@ pub struct ReviewQuestionsQuery {
 
 #[derive(FromRow)]
 struct VendorReviewScope {
-    data_shared: DataShared,
+    data_shared: Option<DataShared>,
     tier: Option<Tier>,
     #[sqlx(json(nullable))]
     tier_answers: Option<BTreeMap<String, String>>,
@@ -656,21 +656,19 @@ pub async fn for_vendor(
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let tier = scope
+    // A tier rests on the data shared, so a vendor with a tier has both.
+    let (tier, data_shared) = scope
         .tier
+        .zip(scope.data_shared)
         .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
     let review_must_examine_one_of = tiering::rule()?.review_must_examine_one_of(tier);
-    let (domains, questions) = set.for_vendor(
-        tier,
-        scope.data_shared,
-        scope.tier_answers.as_ref(),
-        &answers,
-    );
+    let (domains, questions) =
+        set.for_vendor(tier, data_shared, scope.tier_answers.as_ref(), &answers);
     Ok(Json(VendorReviewQuestionsResponse {
         access: member,
         vendor_id: vendor_id.to_string(),
         tier,
-        data_shared: scope.data_shared,
+        data_shared,
         review_must_examine_one_of,
         source_note: set.source_note.clone(),
         licence_note: set.licence_note.clone(),

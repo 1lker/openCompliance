@@ -1,13 +1,13 @@
+import type { OcIconName } from "../ui/icons";
+import type { TimelineTone } from "../ui/layout";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
 import { postRecordBatch } from "../controls/ownerBatchTransport";
-import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import { requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { readApiError } from "../shared/apiError";
 import { isRecord, isTimestamp } from "../shared/decoders";
-import { parseFilename } from "../shared/download";
 import { hasSavedChanges, saveOverRead } from "../shared/savedChanges";
 
 export type Asset = components["schemas"]["Asset"];
@@ -91,7 +91,28 @@ const eventLabels: Record<string, string> = {
   get retired() { return translate("retiredStatus"); },
   get left_out_of_tests() { return translate("assetTests.leftOut"); },
   get tested_again() { return translate("assetTests.back"); },
+  get risk_linked() { return translate("riskLinked"); },
+  get risk_unlinked() { return translate("riskUnlinked"); },
 };
+
+/** The sign of a history entry: what a listing said, or what a person changed. Anything else is a plain change. */
+const eventSigns: Record<string, { icon: OcIconName; tone?: TimelineTone }> = {
+  appeared: { icon: "oc:add" },
+  recorded: { icon: "oc:add" },
+  not_seen: { icon: "oc:evidenceGap", tone: "warning" },
+  removed: { icon: "oc:evidenceGap", tone: "warning" },
+  returned: { icon: "oc:withdrawn" },
+  owner_assigned: { icon: "oc:factOwner" },
+  scope_assigned: { icon: "oc:programScope" },
+  review_scheduled: { icon: "oc:factDate" },
+  retired: { icon: "oc:retired" },
+  left_out_of_tests: { icon: "oc:notApplicable" },
+  tested_again: { icon: "oc:tests" },
+};
+
+export function eventSign(event: string): { icon: OcIconName; tone?: TimelineTone } {
+  return eventSigns[event] ?? { icon: "oc:draft" };
+}
 
 /**
  * A cloud system is also marked as not seen when its account is no longer read, so its entry says only that. Any other
@@ -105,6 +126,22 @@ export function eventLabel(event: string, asset: Pick<Asset, "kind" | "provider"
 /** The connector that lists an asset, by its display name, or null for a system recorded by hand. */
 export function sourceLabel(asset: Pick<Asset, "provider">): string | null {
   return asset.provider ? providerLabel(asset.provider) : null;
+}
+
+/** What an asset is and where it comes from, in two words: `GitHub repository`, or `System` for one recorded by hand. */
+export function assetKindText(asset: Pick<Asset, "kind" | "provider">): string {
+  const source = sourceLabel(asset);
+  return source ? translate(`source_${asset.kind}`, { source }) : kindLabels[asset.kind];
+}
+
+/**
+ * What tells two assets of one name apart: the kind, and for a cloud system also its region and account. The
+ * inventory holds those in `details`; a link to an asset says them itself.
+ */
+export function assetLine(asset: Pick<Asset, "kind" | "provider"> & { region?: unknown; account?: unknown; accountName?: unknown }): string {
+  const { region, account, accountName } = isCloudSystem(asset) ? asset : {};
+  return [assetKindText(asset), region, accountName ?? account]
+    .filter((part) => typeof part === "string" && part.trim() !== "").join(" · ");
 }
 
 /** A connector's display name. */
@@ -236,22 +273,6 @@ export async function recordSystem(
     signal,
   });
   return decodeDetail(payload);
-}
-
-/** The filtered list as CSV, every page of it, with the file name the server chose. */
-export async function exportAssets(
-  access: WorkspaceAccess,
-  query: AssetListQuery,
-  signal: AbortSignal,
-): Promise<{ blob: Blob; filename: string }> {
-  if (access.role !== "operator") throw new ControlScopeError();
-  const suffix = assetListParams({ ...query, page: 1 }).toString();
-  const response = await fetch(`/api/assets/export${suffix ? `?${suffix}` : ""}`, { cache: "no-store", signal });
-  if (!response.ok) throw await readApiError(response);
-  return {
-    blob: await response.blob(),
-    filename: parseFilename(response.headers.get("Content-Disposition"), "assets.csv"),
-  };
 }
 
 export type AssetSkipReason = components["schemas"]["AssetBatchSkipReason"];

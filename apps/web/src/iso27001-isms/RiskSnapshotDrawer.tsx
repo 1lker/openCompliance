@@ -91,17 +91,11 @@ export default function RiskSnapshotDrawer({
         <>
           <PeekBlock title={t("snapshotMetadata")}>
             <Facts placement="stack">
-              <MetadataListItem label={t("capturedDate")}>
-                <DateText value={snapshot.capturedOn} />
-              </MetadataListItem>
               <MetadataListItem label={t("capturedAt")}>
                 <DateText value={snapshot.capturedAt} withTime />
               </MetadataListItem>
               <MetadataListItem label={t("capturedBy")}>
                 <Person person={snapshot.capturedBy} inline />
-              </MetadataListItem>
-              <MetadataListItem label={t("frozenRisks")}>
-                <Text hasTabularNumbers>{formatCount(snapshot.riskCount)}</Text>
               </MetadataListItem>
               <MetadataListItem label={t("contentFingerprint")}>
                 <Identifier value={snapshot.contentDigest} label={t("contentFingerprintLabel")} />
@@ -145,7 +139,7 @@ export default function RiskSnapshotDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title={t("frozenRiskCount", { length: formatCount(snapshot.risks.length) })}>
+          <PeekBlock title={t("frozenRiskCount")} count={snapshot.risks.length}>
             {snapshot.risks.length === 0 ? (
               <Text color="secondary">{t("noRisksWereRecordedWhenThisSnapshot")}</Text>
             ) : (

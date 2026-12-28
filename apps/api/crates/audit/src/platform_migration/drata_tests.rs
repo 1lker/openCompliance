@@ -158,6 +158,7 @@ fn drata_options(
         include_outside_period_evidence: include_outside,
         default_classification: Classification::Confidential,
         default_next_review_on: NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+        is_next_review_named: true,
     }
 }
 

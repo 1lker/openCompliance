@@ -872,7 +872,6 @@ function BreachAssessmentDrawerBody({
       {isProcessor && (
         <DateTimeField
           label={t("controllerInformed")}
-          description={t("controllerNotified")}
           value={draft.processorControllerInformedAt}
           onChange={(value) => {
             setDraft((current) => ({ ...current, processorControllerInformedAt: value }));
@@ -1109,7 +1108,6 @@ function BreachAssessmentDrawerBody({
         <>
           <DateTimeField
             label={t("authorityNotified")}
-            description={t("authoritySubmitted")}
             value={draft.authorityNotifiedAt}
             onChange={(value) => {
               setDraft((current) => ({ ...current, authorityNotifiedAt: value }));
@@ -1278,7 +1276,6 @@ function BreachAssessmentDrawerBody({
       {draft.dataSubjectsNotificationDecision === "notify" && (
         <DateTimeField
           label={t("dataSubjectsNotified")}
-          description={t("peopleInformed")}
           value={draft.dataSubjectsNotifiedAt}
           onChange={(value) => {
             setDraft((current) => ({ ...current, dataSubjectsNotifiedAt: value }));

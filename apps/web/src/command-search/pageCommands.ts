@@ -14,6 +14,7 @@ export function usePageCommands(
   view: View | undefined,
   search: string,
   navGroups: readonly ResolvedNavGroup[],
+  hiddenAreas: readonly string[] | undefined,
 ): readonly ShellCommand[] {
   const { t } = useTranslation("shell-home");
   const { t: common } = useTranslation();
@@ -22,7 +23,7 @@ export function usePageCommands(
     const currentSection = isSettingsView(view) ? settingsSectionForView(view, search).id : undefined;
     const current = t("shell.currentPage");
     return [
-      ...innerPages(access, navGroups, view, search).map(({ id, label, href, area, isCurrent }) => ({
+      ...innerPages(access, navGroups, view, search, hiddenAreas).map(({ id, label, href, area, isCurrent }) => ({
         id: `go:${id}`,
         label,
         group: t("shell.goTo"),
@@ -42,5 +43,5 @@ export function usePageCommands(
         run: () => followRailHref(section.href),
       })),
     ];
-  }, [access, view, search, navGroups, t, common]);
+  }, [access, view, search, navGroups, hiddenAreas, t, common]);
 }

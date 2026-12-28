@@ -27,7 +27,10 @@ impl OutboundMail for SmtpMailer {
                 Err(Failure::NoContactAddress) => Err(MailFailure::InvalidAddress),
                 Err(failure) => {
                     tracing::warn!(failure = failure.as_str(), "an email was not sent");
-                    Err(MailFailure::NotSent)
+                    Err(match failure {
+                        Failure::Refused => MailFailure::Refused,
+                        _ => MailFailure::NotSent,
+                    })
                 }
             }
         })

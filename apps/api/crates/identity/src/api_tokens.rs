@@ -63,6 +63,9 @@ pub struct ApiTokenRow {
     /// The custom rules a token with the push scope may report results for, by identifier; empty
     /// for a token without it.
     custom_rules: Vec<TokenCustomRule>,
+    /// The lists of own records a token with the push scope for records may send; empty for a token
+    /// without it.
+    custom_lists: Vec<TokenCustomList>,
     /// The controls a token with the upload scope may upload evidence files to; empty for a token
     /// without it.
     controls: Vec<TokenControl>,
@@ -108,6 +111,15 @@ pub struct TokenCustomRule {
     title: String,
 }
 
+/// A list of own records a token may send.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ApiTokenCustomList)]
+pub struct TokenCustomList {
+    id: String,
+    name: String,
+}
+
 /// SQL: the title of the control `control` (a `program_controls` row) in its current revision.
 fn current_control_title(control: &str) -> String {
     format!(
@@ -136,6 +148,8 @@ pub(crate) struct StoredRow {
     allows_extended_records: bool,
     #[sqlx(json)]
     custom_rules: Vec<TokenCustomRule>,
+    #[sqlx(json)]
+    custom_lists: Vec<TokenCustomList>,
     #[sqlx(json)]
     controls: Vec<TokenControl>,
     #[sqlx(json)]
@@ -170,6 +184,7 @@ impl From<StoredRow> for ApiTokenRow {
             allows_record_changes: row.allows_record_changes,
             allows_extended_records: row.allows_extended_records,
             custom_rules: row.custom_rules,
+            custom_lists: row.custom_lists,
             controls: row.controls,
             evidence_requests: row.evidence_requests,
             hint: api_tokens::hint(&row.public_id),
@@ -235,6 +250,10 @@ pub struct CreateApiToken {
     /// at least one. Without it, none.
     #[serde(default)]
     custom_rules: Vec<String>,
+    /// With the scope that sends own records, the IDs of the lists the token may send: at least
+    /// one. Without it, none.
+    #[serde(default)]
+    custom_lists: Vec<String>,
     /// With the upload scope, the IDs of the controls the token may upload evidence files to.
     /// With it the token names at least one control or evidence request; without it, none.
     #[serde(default)]
@@ -277,6 +296,13 @@ pub(crate) fn row_statement(filter: &str) -> String {
                             ON (rule.workspace_id, rule.id) = (granted.workspace_id, granted.rule_id)
                           WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, COALESCE(t.service_account_id,t.id))),
                          '[]'::jsonb) AS custom_rules,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('id', list.id::text, 'name', list.name)
+                                           ORDER BY lower(list.name), list.id)
+                          FROM api_token_custom_lists granted
+                          JOIN custom_lists list
+                            ON (list.workspace_id, list.id) = (granted.workspace_id, granted.list_id)
+                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, COALESCE(t.service_account_id,t.id))),
+                         '[]'::jsonb) AS custom_lists,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('id', control.id::text,
                                                               'title', {control_title})
                                            ORDER BY control.id)
@@ -451,6 +477,8 @@ struct ValidCreate {
     /// Once each, in order.
     custom_rules: Vec<String>,
     /// Once each, in order.
+    custom_lists: Vec<i64>,
+    /// Once each, in order.
     controls: Vec<i64>,
     /// Once each, in order.
     evidence_requests: Vec<i64>,
@@ -498,6 +526,10 @@ impl CreateApiToken {
         {
             return Err(errors::invalid_code(ErrorCode::InvalidCustomRules));
         }
+        // Likewise a token that sends own records names its lists.
+        let custom_lists = record_ids(&self.custom_lists)
+            .filter(|lists| scopes.contains(&Scope::PushRecords) != lists.is_empty())
+            .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidCustomLists))?;
         let invalid_targets = || errors::invalid_code(ErrorCode::InvalidEvidenceTargets);
         let controls = record_ids(&self.controls).ok_or_else(invalid_targets)?;
         let evidence_requests = record_ids(&self.evidence_requests).ok_or_else(invalid_targets)?;
@@ -513,6 +545,7 @@ impl CreateApiToken {
             name,
             scopes,
             custom_rules,
+            custom_lists,
             controls,
             evidence_requests,
             expires_on: self.expires_on,
@@ -529,11 +562,11 @@ fn scope_names(scopes: &[Scope]) -> Vec<&'static str> {
     request_body = CreateApiToken,
     responses(
         (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; only an unused, unrevoked personal token can receive a new value on replay", body = CreatedApiToken),
-        (status = 400, description = "Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, and controls or evidence requests exactly when it has the upload scope", body = ApiError),
+        (status = 400, description = "Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, lists exactly when it has the scope that sends own records, and controls or evidence requests exactly when it has the upload scope", body = ApiError),
         (status = 403, description = "Request origin is not allowed, or the caller may not make a token with one of the scopes: a SCIM token needs the Administrator permissions", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
         (status = 409, description = "The request ID was used for a different request", body = ApiError),
-        (status = 422, description = "The expiry is later than the deployment allows, or a custom rule does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to", body = ApiError),
+        (status = 422, description = "The expiry is later than the deployment allows, or a custom rule or list does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to", body = ApiError),
         (status = 500, description = "The token could not be created", body = ApiError)
     )
 )]
@@ -569,6 +602,17 @@ pub async fn create(
     .map_err(errors::database_unavailable)?;
     if usize::try_from(known_rules).ok() != Some(input.custom_rules.len()) {
         return Err(errors::unprocessable(ErrorCode::UnknownCustomRule));
+    }
+    let known_lists = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM custom_lists WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&input.custom_lists)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if usize::try_from(known_lists).ok() != Some(input.custom_lists.len()) {
+        return Err(errors::unprocessable(ErrorCode::UnknownCustomList));
     }
     // A token never carries more than its creator can do in the browser: check capability
     // before reading target rows so a member who cannot act learns nothing about IDs.
@@ -656,7 +700,10 @@ pub async fn create(
                               ORDER BY granted.control_id) = $8::bigint[]
                     AND ARRAY(SELECT granted.evidence_request_id FROM api_token_evidence_requests granted
                               WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
-                              ORDER BY granted.evidence_request_id) = $9::bigint[],
+                              ORDER BY granted.evidence_request_id) = $9::bigint[]
+                    AND ARRAY(SELECT granted.list_id FROM api_token_custom_lists granted
+                              WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
+                              ORDER BY granted.list_id) = $11::bigint[],
                 t.service_account_id IS NULL AND t.last_used_at IS NULL AND t.revoked_at IS NULL
          FROM api_tokens t
          WHERE t.workspace_id = $1 AND t.created_by_member_id = $2 AND t.request_id = $3
@@ -672,6 +719,7 @@ pub async fn create(
     .bind(&input.controls)
     .bind(&input.evidence_requests)
     .bind(input.service_account)
+    .bind(&input.custom_lists)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -727,6 +775,16 @@ pub async fn create(
             .bind(&actor.workspace_id)
             .bind(id)
             .bind(&input.custom_rules)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+            sqlx::query(
+                "INSERT INTO api_token_custom_lists (workspace_id, token_id, list_id)
+                 SELECT $1, $2, list FROM unnest($3::bigint[]) list",
+            )
+            .bind(&actor.workspace_id)
+            .bind(id)
+            .bind(&input.custom_lists)
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;

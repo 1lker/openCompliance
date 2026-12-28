@@ -132,8 +132,9 @@ export interface ProcessingActivityDetail {
   activity: ProcessingActivity;
   latestScreening: DpiaScreening | null;
   latestDpia: DpiaRecord | null;
-  /** The newest screening and DPIA version while they wait for the approver they name. */
+  /** The newest screening while it waits for the approver it names. */
   waitingScreening: DpiaScreening | null;
+  /** The newest DPIA version sent for approval that nobody decided, see `isDpiaOutdated`. */
   waitingDpia: DpiaRecord | null;
 }
 
@@ -318,6 +319,7 @@ export const processingActivityErrorKeys: Record<string, string> = {
   revision_changed: "processing.errors.revision_changed",
   request_id_reused: "processing.errors.request_id_reused",
   dpia_not_required: "processing.errors.dpia_not_required",
+  dpia_already_exists: "processing.errors.dpia_already_exists",
   dpia_override_requires_reason_and_approver:
     "processing.errors.dpia_override_requires_reason_and_approver",
   independent_approver_required: "processing.errors.independent_approver_required",
@@ -383,7 +385,11 @@ export function matchingCurrentDpia(
   return records.find((record) => record.screeningId === screening.id && !record.awaitingApproval) ?? null;
 }
 
-/** The DPIA version a new one is written on: the one that waits for its approver, or else the one in effect. */
+/** The activity was screened again after this DPIA was sent, so its approver can no longer approve it. */
+export const isDpiaOutdated = (waiting: DpiaRecord, latestScreening: DpiaScreening | null) =>
+  latestScreening?.outcome !== "required" || waiting.screeningId !== latestScreening.id;
+
+/** The DPIA version a new one is written on: the one that was sent for approval, or else the one in effect. */
 export function editableDpia(
   { waitingDpia, latestScreening, latestDpia }: Pick<ProcessingActivityDetail, "waitingDpia" | "latestScreening" | "latestDpia">,
 ): DpiaRecord | null {

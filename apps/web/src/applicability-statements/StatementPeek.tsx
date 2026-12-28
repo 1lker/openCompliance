@@ -1,4 +1,3 @@
-import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -137,11 +136,8 @@ export default function StatementPeek({
             <MetadataListItem label={t("recorded")}>
               <DateText value={statement.createdAt} withTime />
             </MetadataListItem>
-            <MetadataListItem label={t("controls")}>
-              <Text hasTabularNumbers>{t("controlCount", { count: statement.entryCount, total: formatCount(statement.entryCount) })}</Text>
-            </MetadataListItem>
           </Facts>
-          <PeekBlock title={t("controls")}>
+          <PeekBlock title={t("controls")} count={statement.entryCount}>
             {detail.failure && (
               <PageFailure
                 kind={entries ? "refresh" : "load"}
@@ -172,7 +168,7 @@ export default function StatementPeek({
                 {detail.hasMore && (
                   <ActionLink isFlush
                     href={resolveRecordHref(statement.id)}
-                    label={t("allControls", { total: formatCount(statement.entryCount) })}
+                    label={t("allControls")}
                     onClick={(event) => handleOpenRecord(event, statement.id)}
                   />
                 )}

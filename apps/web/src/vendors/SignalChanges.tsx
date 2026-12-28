@@ -46,7 +46,6 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
     document.getElementById(headingId)?.focus();
   });
   const gaps = [
-    domains.some(hasUnread) && t("signalChanges.someUnread"),
     ...domains.filter((domain) => domain.securityTxtNotCompared)
       .map(({ domain }) => t("signalChanges.securityTxtNotCompared", { domain })),
     ...[...new Set(domains.flatMap((domain) => domain.pagesUnread))]
@@ -86,9 +85,9 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
   );
 }
 
-/** Whether the last read left a signal unknown. The server dates breach notices only when it kept older ones. */
-function hasUnread({ signals }: VendorSignalDomain): boolean {
-  return !!signals && (signals.website == null || signals.breaches == null || signals.breachesReadAt != null
+/** Whether a signal is unknown: the domain was never read, or its last read left one open. The server dates breach notices only when it kept older ones. */
+export function hasUnread({ signals }: VendorSignalDomain): boolean {
+  return !signals || (signals.website == null || signals.breaches == null || signals.breachesReadAt != null
     || !!signals.breachesUnreadable
     || signals.tls.state === "unknown" || signals.securityTxt.state === "unknown"
     || signals.email.checks.some((check) => check.outcome === "insufficient_evidence"));

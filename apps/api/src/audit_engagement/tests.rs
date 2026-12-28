@@ -118,6 +118,7 @@ async fn capture(pool: &PgPool, workspace: &str, number: u64, merged_at: Option<
         },
         NonZeroU64::new(number).unwrap(),
         Capture {
+            server: None,
             repository_id: NonZeroU64::new(800),
             snapshot: serde_json::from_value(json!({
                 "authorId":1, "mergedAt":merged_at,
@@ -680,7 +681,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
                 .contains(&selected_receipt)
         );
     }
-    assert_eq!(handoff["reports"], json!([reports[0]]));
+    // The package names the finding; everything else reads as the report the tester recorded.
+    let mut named_report = reports[0].clone();
+    named_report["findingTitle"] = json!("Synthetic external assessment");
+    assert_eq!(handoff["reports"], json!([named_report]));
     assert!(
         handoff["reports"][0]["recordedBy"].get("active").is_none(),
         "{}",

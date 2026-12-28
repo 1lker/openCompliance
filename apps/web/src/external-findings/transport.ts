@@ -113,6 +113,7 @@ function hasFindingDetailsFields(value: Record<string, unknown>): boolean {
     && (value.recurrences === undefined || (Array.isArray(value.recurrences)
       && value.recurrences.every((link) => isRecord(link) && isNonEmptyString(link.id)
         && isNonEmptyString(link.title) && typeof link.earlier === "boolean" && isTimestamp(link.recordedAt))))
+    && typeof value.waitsForRetest === "boolean"
     && Array.isArray(value.reports)
     && value.reports.every(isReport)
     && (value.nextBeforeRevision == null || isPositiveSafeInteger(value.nextBeforeRevision));

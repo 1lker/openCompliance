@@ -1,3 +1,4 @@
+import { UserRound, UsersRound } from "lucide-react";
 import "./person-avatar.css";
 
 /** How many tints `person-avatar.css` draws. */
@@ -19,6 +20,11 @@ export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/);
   const letters = words.length > 1 ? [words[0]!, words[words.length - 1]!].map((word) => [...word][0]) : [...(words[0] ?? "")].slice(0, INITIALS);
   return letters.join("").toUpperCase();
+}
+
+/** The same circle for an account that is no known person's: a group of people, or somebody whose name nobody gave. */
+export function PlainAvatar({ isGroup = false }: { isGroup?: boolean }) {
+  return <span className="oc-avatar" aria-hidden="true">{isGroup ? <UsersRound /> : <UserRound />}</span>;
 }
 
 /**

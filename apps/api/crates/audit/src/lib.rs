@@ -6,6 +6,7 @@ pub mod access_reviews;
 pub mod audit_engagement;
 pub mod cookies;
 pub mod data_subject_requests;
+pub mod evidence_archive;
 pub mod evidence_retention;
 pub mod gdpr_profile;
 pub mod governance;
@@ -22,18 +23,18 @@ pub mod workspace_export_jobs;
 
 use open_compliance_connectors::{checks, connector_contract, test_settings, test_title_search};
 use open_compliance_controls::{
-    check_basis, check_review, check_review_store, control_register, evidence_documents,
-    external_findings, framework_packs, new_hires, offboarding,
+    check_basis, check_review, check_review_store, control_register, custom_rules, custom_tests,
+    evidence_documents, external_findings, framework_packs, new_hires, offboarding,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, account_mail, attachment, canonical_json,
     capabilities, config, connection_wait, csv_export, email_page, errors, evidence_store,
-    file_turns, limits, notices, notification_events, outbound_mail, page_cursor, people,
-    route_guard, server_secret, valid_id, validation, workspace_logo, workspace_periods,
+    file_turns, limits, malware_scan, notices, notification_events, outbound_mail, page_cursor,
+    people, route_guard, server_secret, valid_id, validation, workspace_logo, workspace_periods,
 };
 use open_compliance_github::{github_repositories, github_routes, github_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};
-use open_compliance_identity::{assignment_members, members};
+use open_compliance_identity::{assignment_members, members, workspace_brand};
 use open_compliance_remediation::remediation_tasks;
 
 pub use routes::{routes, trust_center_site_routes, workspace_export_routes};

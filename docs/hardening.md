@@ -7,7 +7,7 @@ A short list to go through before you invite people, and again once or twice a y
 - `scripts/setup.sh` and the cloud installs make a random database password and encryption secret. No default password exists.
 - The first administrator needs a one-time link that only somebody who can read the server's log sees. It stops working once it is used.
 - A local install listens on `127.0.0.1` only. PostgreSQL has no port on the host and no way out to the internet.
-- The containers run without root, with a read-only file system and no extra Linux capabilities.
+- The containers run without root, with a read-only file system and no extra Linux capabilities. Two containers that you turn on yourself differ. The [nightly backup](workspace-recovery.md#back-up-every-night) runs as root with three capabilities (`DAC_OVERRIDE`, `CHOWN`, `FOWNER`), to read the documents and give the backups to the owner of their folder; it has no way out to the internet and no access to Docker. [Automatic HTTPS](self-hosting.md#automatic-certificate) prepares its certificate volume with a short step as root (`CHOWN` only) that has no network.
 - A password never signs in alone: it also needs an authenticator code or a recovery code.
 
 ## Before you invite people
@@ -30,7 +30,7 @@ A short list to go through before you invite people, and again once or twice a y
 ## Secrets and backups
 
 - **Keep the [encryption secret](server-encryption.md) apart from the backups.** A restore needs both; somebody who finds a backup should not find the secret beside it.
-- **Encrypt backups and keep a copy off the server.** `scripts/workspace-recovery.sh` writes files only their owner can read, but does not encrypt them, and they hold evidence and personal data. Use an encrypted disk or bucket, or a tool such as `age` or `restic`.
+- **Encrypt backups and keep a copy off the server.** `scripts/workspace-recovery.sh` writes files only their owner can read, but does not encrypt them, and they hold evidence and personal data. Use an encrypted disk or bucket, or a tool such as `age` or `restic`. The same goes for the [nightly backup](workspace-recovery.md#back-up-every-night).
 - **Practise a restore** into a [separate, empty server](workspace-recovery.md#restore-a-backup) before you need one, and after a large update.
 - **Give connectors read-only credentials**, limited to what their [setup guide](connector-setup.md) names. Give [API tokens](api.md) a short expiry and remove unused ones.
 

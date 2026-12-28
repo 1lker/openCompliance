@@ -140,6 +140,7 @@ pub(super) async fn still_open(
             None => Ok(FINDING_READERS.admits(member)),
         },
         "trust-center" => Ok(MANAGE_PROGRAM.admits(member)),
+        "setup-check" => Ok(ADMINISTER.admits(member)),
         "access-reviews" => match link.get("review") {
             Some(review) => access_review_open(connection, member, review).await,
             None => Ok(MANAGE_PROGRAM.admits(member)),

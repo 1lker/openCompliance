@@ -27,7 +27,10 @@ use super::{
     },
 };
 use crate::{
-    connector_contract::{CoverageReason, Outcome, RuleIdentity, health::HealthState, portable},
+    connector_contract::{
+        CoverageReason, Outcome, RuleIdentity, health::HealthState, portable,
+        untested::passes_once_stopped,
+    },
     server_secret::EncryptionSecret,
 };
 
@@ -593,6 +596,39 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
         otherwise_complete.cspm_findings_error = found.cspm_findings_error;
         assert_eq!(otherwise_complete.health().state, state);
     }
+
+    // A firewall deleted while the pages are read lowers the total and moves another one, never
+    // read, onto the first page.
+    let firewall = json!({
+        "id": "fw-p1", "name": "fw-page-1", "status": "succeeded",
+        "droplet_ids": [], "tags": [], "inbound_rules": []
+    });
+    fake.set(
+        "/v2/firewalls?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "firewalls": [firewall],
+            "links": { "pages": { "next": fake.link("/v2/firewalls?per_page=200&page=2") } },
+            "meta": { "total": 2 }
+        }))],
+    );
+    fake.set(
+        "/v2/firewalls?per_page=200&page=2",
+        vec![Page::ok(json!({ "firewalls": [], "meta": { "total": 1 } }))],
+    );
+    let shrunk = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(shrunk.firewalls_error, Some(SourceError::PaginationGap));
+    assert_eq!(
+        eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &shrunk).outcome(),
+        Outcome::InsufficientEvidence
+    );
 }
 
 // ============================================================================
@@ -723,6 +759,23 @@ async fn redirect_refusal_path_segment_validation_and_offline_replay_tamper_dete
             Err(SourceError::InvalidResponse)
         );
     }
+
+    // A pass says it passed over the Droplets that are off, for every test that skips them.
+    let mut in_use = passing_inputs(Utc::now());
+    let mut droplet = in_use.droplets[0].clone();
+    droplet.id = 202;
+    droplet.features.clear();
+    droplet.tags.clear();
+    droplet.latest_backup_at = None;
+    in_use.droplets.push(droplet);
+    let mut off = in_use.clone();
+    off.droplets[1].status = "off".to_owned();
+    let results = |inputs: &Inputs| {
+        let all = RULES.iter().map(|rule| eval(*rule, inputs));
+        all.collect::<Vec<_>>()
+    };
+    let stopped = passes_once_stopped(&results(&in_use), &results(&off));
+    assert_eq!(stopped.len(), 3, "{stopped:?}");
 
     // 319-42: offline replay tamper detection
     let sha256_digest = |bytes: &[u8]| -> String {

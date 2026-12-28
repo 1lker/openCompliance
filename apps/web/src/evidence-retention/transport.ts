@@ -53,6 +53,7 @@ const VALID_BLOCKER_KINDS: ReadonlySet<string> = new Set<BlockerKind>([
   "open_remediation",
   "trust_center_publication",
   "soc2_signed_copy",
+  "audit_figure",
   "legal_hold",
   "active_member",
 ]);
@@ -96,6 +97,10 @@ export function retentionErrorKey(error: unknown, fallback: string): string {
         return "retention.error.denied";
       case "retention_run_in_progress":
         return "retention.error.busy";
+      case "audit_figure_not_stored":
+        return "retention.error.figure";
+      case "audit_ended_during_run":
+        return "retention.error.auditEnded";
       case "legal_hold_already_released":
         return "retention.error.released";
       case "evidence_tombstoned":
@@ -295,6 +300,7 @@ function decodeLegalHold(value: unknown): LegalHold {
     || !isNonEmptyString(value.id)
     || !isEvidenceRetentionClass(value.evidenceClass)
     || !isNullableString(value.recordId)
+    || !isNullableString(value.documentTitle)
     || typeof value.title !== "string"
     || typeof value.reason !== "string"
     || !isTimestamp(value.placedAt)
@@ -307,6 +313,7 @@ function decodeLegalHold(value: unknown): LegalHold {
     id: value.id,
     evidenceClass: value.evidenceClass,
     recordId: value.recordId,
+    documentTitle: value.documentTitle,
     title: value.title,
     reason: value.reason,
     placedBy: decodePersonRef(value.placedBy),
@@ -374,6 +381,7 @@ export async function readRetentionOverview(
     || !Array.isArray(payload.rules)
     || !isNonNegativeSafeInteger(payload.activeHoldCount)
     || !isNonNegativeSafeInteger(payload.tombstoneCount)
+    || typeof payload.auditFigureNotStored !== "boolean"
   ) {
     throw new Error("Invalid retention overview payload");
   }
@@ -387,6 +395,7 @@ export async function readRetentionOverview(
     activeHoldCount: payload.activeHoldCount,
     tombstoneCount: payload.tombstoneCount,
     lastRun: payload.lastRun === null ? null : decodeRunSummary(payload.lastRun),
+    auditFigureNotStored: payload.auditFigureNotStored,
   };
 }
 

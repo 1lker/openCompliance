@@ -14,8 +14,15 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::{Host, Url};
 
+mod check;
 mod records;
 mod table;
+
+/// The release this command belongs to. A build from the source names none.
+const VERSION: &str = match option_env!("OPEN_COMPLIANCE_VERSION") {
+    Some(version) => version,
+    None => "0.0.0",
+};
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -123,11 +130,18 @@ async fn save(mut response: Response, path: &Path) -> Result<Value> {
 }
 
 fn input(file: &str, max: u64) -> Result<Value> {
-    let input: Box<dyn Read> = if file == "-" {
+    read_json(open_input(file).map_err(|_| "input")?, max)
+}
+
+fn open_input(file: &str) -> io::Result<Box<dyn Read>> {
+    Ok(if file == "-" {
         Box::new(io::stdin())
     } else {
-        Box::new(File::open(file).map_err(|_| "input")?)
-    };
+        Box::new(File::open(file)?)
+    })
+}
+
+fn read_json(input: impl Read, max: u64) -> Result<Value> {
     let mut bytes = Vec::new();
     input
         .take(max + 1)
@@ -141,11 +155,14 @@ fn input(file: &str, max: u64) -> Result<Value> {
 
 async fn run(args: &[&str], token: &str) -> Result<Value> {
     let api = origin(&env::var("OPEN_COMPLIANCE_URL").map_err(|_| "url")?)?;
-    let client = Client::builder()
+    let mut client = Client::builder()
         .redirect(redirect::Policy::none())
-        .timeout(Duration::from_secs(300))
-        .build()
-        .map_err(|_| "network")?;
+        .timeout(Duration::from_secs(300));
+    if api.starts_with("http:") {
+        // `origin` takes plain HTTP for this machine only, which needs no proxy.
+        client = client.no_proxy();
+    }
+    let client = client.build().map_err(|_| "network")?;
     let mut output = None;
     let (request, scope) = match args {
         ["list", kind, options @ ..] => {
@@ -248,6 +265,16 @@ fn retry_after(response: &Response) -> Option<u64> {
         .and_then(|s| s.parse().ok())
 }
 
+/// The longest field path repeated from an answer.
+const FIELD_MAX: usize = 100;
+
+fn is_field_path(value: &str) -> bool {
+    (1..=FIELD_MAX).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'[' | b']'))
+}
+
 async fn check_response(response: Response, token: &str, scope: &str) -> Result<Response> {
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -265,6 +292,16 @@ async fn check_response(response: Response, token: &str, scope: &str) -> Result<
         if let Some(message) = body["message"].as_str() {
             error["message"] = json!(message.replace(char::is_control, ""));
         }
+        // The API names a field and never its value; anything else is not repeated.
+        if let Some(field) = body["field"].as_str().filter(|field| is_field_path(field)) {
+            error["field"] = json!(field);
+            if let Some(problem) = body["problem"]
+                .as_str()
+                .filter(|problem| ["missing", "unknown", "invalid"].contains(problem))
+            {
+                error["problem"] = json!(problem);
+            }
+        }
         if status == 403 && code == "scope_not_granted" {
             error["requiredScope"] = json!(scope);
         }
@@ -272,6 +309,17 @@ async fn check_response(response: Response, token: &str, scope: &str) -> Result<
         return Err("");
     }
     Ok(response)
+}
+
+/// Prints `text` to standard output. A reader such as `head` that has enough closes the pipe: nothing failed then.
+fn print_out(text: &str) -> ExitCode {
+    match writeln!(io::stdout(), "{text}") {
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+        _ => ExitCode::SUCCESS,
+    }
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -297,9 +345,29 @@ async fn main() -> ExitCode {
         [.., "--json" | "--table"] => args.pop().unwrap(),
         _ => "",
     };
+    if args == ["--version"] {
+        return print_out(&format!("oc {VERSION}"));
+    }
     if matches!(args.as_slice(), [] | ["--help" | "-h" | "help"]) {
-        println!("{}", messages["usage"].as_str().unwrap_or_default());
-        return ExitCode::SUCCESS;
+        return print_out(messages["usage"].as_str().unwrap_or_default());
+    }
+    // Works on a file alone, so it needs neither a server nor a token.
+    if let ["check", rest @ ..] = args.as_slice() {
+        return match check::run(
+            rest,
+            output == "--json",
+            locale.starts_with("tr"),
+            &messages,
+        ) {
+            Ok((text, status)) => match print_out(&text) {
+                ExitCode::SUCCESS => status,
+                failed => failed,
+            },
+            Err(refused) => {
+                eprintln!("{}", refused.text(&messages));
+                ExitCode::from(check::EXIT_NOT_CHECKED)
+            }
+        };
     }
     let token = env::var("OPEN_COMPLIANCE_API_TOKEN").unwrap_or_default();
     if token.trim().is_empty() {
@@ -318,8 +386,7 @@ async fn main() -> ExitCode {
                 ["list", kind, ..] => table::list(kind, &value, &messages),
                 _ => table::detail(&value, &messages),
             };
-            println!("{}", text.replace(&token, "[REDACTED]"));
-            ExitCode::SUCCESS
+            print_out(&text.replace(&token, "[REDACTED]"))
         }
         Err(key) => {
             if key == "usage" {

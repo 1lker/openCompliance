@@ -6,7 +6,7 @@ import { PersonAvatar } from "./PersonAvatar";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import {
   AtSign, Building2, Bug, CalendarCheck, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, FileUp,
-  Gavel, GitPullRequest, GraduationCap, IdCard, ListChecks, MessageCircleQuestion, Plug, Scale, ShieldAlert, ShieldCheck, Siren, Target, Wrench,
+  Gavel, GitPullRequest, GraduationCap, IdCard, Laptop, ListChecks, MessageCircleQuestion, Plug, Scale, ShieldAlert, ShieldCheck, Siren, Target, Wrench,
   type LucideIcon,
   UserCheck, UserMinus, UserPlus,
 } from "lucide-react";
@@ -30,6 +30,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   evidence_request: FileUp, setup_evidence: FileUp,
   remediation_task: Wrench, corrective_action: Wrench,
   exception_decision: Gavel, expired_exception: Gavel,
+  policy_exception_decision: FileText, policy_exception_ending: FileText,
   policy_acknowledgement: FileText, policy_approval: FileText, setup_policy: FileText,
   policy_acknowledgements_overdue: FileText, policy_acknowledgement_renewal: FileText,
   finding: Bug, engagement: ClipboardList, review_follow_up: ClipboardList,
@@ -40,7 +41,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   management_review: CalendarCheck, internal_audit: ClipboardCheck, setup_step: ListChecks,
   processing_activity: IdCard, data_subject_request: IdCard, vulnerability: ShieldAlert,
   change_record: GitPullRequest, security_incident: Siren, incident_report: Siren, incident_follow_up: Siren,
-  training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
+  training: GraduationCap, device_statement: Laptop, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
   new_hire_step: UserPlus, leaver_membership: UserMinus,
   audit_request: MessageCircleQuestion,
   evidence_review: FileUp, change_approval: GitPullRequest, vulnerability_decision: ShieldAlert,
@@ -58,12 +59,12 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   policy_acknowledgement: "teal", policy_approval: "teal", setup_policy: "teal",
   policy_acknowledgements_overdue: "teal", policy_acknowledgement_renewal: "teal",
   engagement: "blue", review_follow_up: "blue", audit_request: "blue", management_review: "blue", internal_audit: "blue",
-  processing_activity: "pink", data_subject_request: "pink", offboarding_overdue: "pink", training: "pink",
+  processing_activity: "pink", data_subject_request: "pink", offboarding_overdue: "pink", training: "pink", device_statement: "pink",
   access_review: "pink", new_hire_step: "pink", leaver_membership: "pink",
   remediation_task: "teal", corrective_action: "teal",
   vulnerability: "violet", risk_owner: "violet", risk_acceptance_decision: "violet",
   risk_acceptance_review: "violet", risk_review: "violet", risk_owner_acceptance: "violet",
-  risk_treatment_item: "violet", vulnerability_decision: "violet", evidence_review: "blue", policy_review: "teal", policy_publication: "teal", policy_changes: "teal", document_signature: "teal",
+  risk_treatment_item: "violet", vulnerability_decision: "violet", evidence_review: "blue", policy_review: "teal", policy_publication: "teal", policy_changes: "teal", policy_exception_decision: "teal", policy_exception_ending: "teal", document_signature: "teal",
   privacy_approval: "pink", dpia_review: "pink", transfer_assessment_review: "pink", management_review_action: "blue",
 };
 

@@ -33,10 +33,15 @@
   },
   "timeline": {
     "showFull": "Mostrar revisão completa",
+    "showFullNumbered": "Mostrar revisão completa {{number}}",
     "changedFields": "Campos alterados",
     "was": "Antes",
     "now": "Agora",
     "changedTo": "alterado para"
+  },
+  "download": {
+    "serverBusy": "O servidor está ocupado. Tente baixar novamente em um minuto.",
+    "inProgress": "Outro download está sendo preparado. Tente novamente quando ele estiver pronto."
   },
   "dialog": {
     "back": "Voltar",
@@ -75,6 +80,9 @@
     "noChecksHint": "Os resultados de verificação registrados aparecerão aqui."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Em aberto"
+    },
     "record": {
       "in_review": "Em análise",
       "in_force": "Em vigor",
@@ -120,6 +128,13 @@
     "trust_center_document": {
       "published": "Publicado",
       "withdrawn": "Retirado"
+    },
+    "trust_center_policy": {
+      "not_public": "Não publicada",
+      "public": "Publicada",
+      "waiting_for_revision": "Atualização pendente",
+      "not_in_force": "Não está mais em vigor",
+      "page_hidden": "Publicada, página oculta"
     },
     "trust_center_domain": {
       "unverified": "Não verificado",
@@ -463,7 +478,7 @@
       "late": "Em atraso",
       "open": "Em aberto",
       "overdue": "Em atraso",
-      "nothing_to_check": "Nada para verificar"
+      "nothing_to_check": "Nada acompanhado"
     },
     "new_hire": {
       "in_progress": "Em andamento",
@@ -486,7 +501,7 @@
       "late": "Removido com atraso",
       "open": "Em aberto",
       "overdue": "Em atraso",
-      "nothing_to_check": "Nada para verificar"
+      "nothing_to_check": "Nada acompanhado"
     },
     "training": {
       "complete": "Concluído",
@@ -526,7 +541,7 @@
     "sheetPicker": "Planilha",
     "sheetOf": "Planilha {{name}}, 1 de {{total}}",
     "noText": "Sem texto",
-    "textOnlyWord": "Somente texto. Cabeçalhos, rodapés, notas de rodapé, comentários, layout e imagens estão no arquivo baixado.",
+    "textOnlyWord": "Só texto. Cabeçalhos, rodapés, notas, comentários, layout e imagens: baixe o arquivo.",
     "textOnlySlides": "Somente texto. Anotações do apresentador, layout e imagens estão no arquivo baixado.",
     "startOnly": "Só o início deste arquivo é mostrado. Baixe-o para ler o restante.",
     "tooLarge": "Este arquivo é grande demais para a pré-visualização. Baixe-o para abri-lo.",
@@ -545,6 +560,11 @@
       "docx": "Documento do Word",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "A verificação de malware encontrou algo neste arquivo, por isso ele não foi salvo.",
+    "notScannable": "A verificação de malware não consegue ler este arquivo inteiro, por exemplo porque ele tem senha. Ele não foi salvo.",
+    "unavailable": "A verificação de malware não está respondendo, por isso o arquivo não foi salvo. Tente novamente mais tarde."
   },
   "pdfCharacters": {
     "title": "Faltam alguns caracteres neste PDF",

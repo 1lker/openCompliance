@@ -1040,8 +1040,7 @@ fn open_without_firewall(
 }
 
 fn is_public_droplet(droplet: &super::Droplet) -> bool {
-    droplet.status.eq_ignore_ascii_case("active")
-        && (droplet.has_public_ipv4 || droplet.has_public_ipv6)
+    droplet.is_active() && (droplet.has_public_ipv4 || droplet.has_public_ipv6)
 }
 
 fn is_exempt_droplet(droplet: &super::Droplet, params: &Parameters) -> bool {

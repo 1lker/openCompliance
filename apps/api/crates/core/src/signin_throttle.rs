@@ -643,6 +643,32 @@ impl SignInThrottle {
         Ok(())
     }
 
+    /// Refuses `source` once it has had its share, as [`Self::admit_public_form`] does, but counts
+    /// nothing: for work that waits before it is counted.
+    pub fn check_public_form(
+        &self,
+        source: IpAddr,
+        workspace: &str,
+        form: &'static str,
+        share: FormShare,
+    ) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let key = (counted_source(source), workspace.to_owned(), form);
+        let state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        for (counted, window, limit) in [
+            (&state.form_hours, FORM_HOUR, share.per_hour),
+            (&state.form_days, FORM_DAY, share.per_day),
+        ] {
+            if let Some(bucket) = counted.buckets.get(&key)
+                && bucket.failures >= limit
+                && let Some(seconds) = bucket.remaining_seconds(window, now)
+            {
+                return Err(crate::access::ended::rate_limited_error(seconds));
+            }
+        }
+        Ok(())
+    }
+
     pub fn admit_signup_policy(&self, source: IpAddr) -> Result<(), crate::AppError> {
         let now = (self.clock)();
         let window = SIGNUP_POLICY_WINDOW;
@@ -860,7 +886,7 @@ impl SignInThrottle {
     pub fn check_source(&self, source: IpAddr) -> Option<u64> {
         let now = (self.clock)();
         let window = Duration::from_secs(self.settings.source_window_seconds);
-        let source = canonical_ip(source);
+        let source = counted_source(source);
         let mut state = self
             .state
             .lock()
@@ -875,6 +901,16 @@ impl SignInThrottle {
     /// Returns `Some(retry_after_seconds)` when `target` has reached the per-member failed-attempt
     /// limit within its active window.
     pub fn check_member(&self, target: &MemberTarget) -> Option<u64> {
+        self.check_within(target, self.settings.member_max_attempts)
+    }
+
+    /// Like [`Self::check_member`], for a count kept over all addresses together: it has as much
+    /// room as one address has.
+    pub fn check_everywhere(&self, target: &MemberTarget) -> Option<u64> {
+        self.check_within(target, self.settings.source_max_attempts)
+    }
+
+    fn check_within(&self, target: &MemberTarget, limit: u32) -> Option<u64> {
         let now = (self.clock)();
         let window = Duration::from_secs(self.settings.member_window_seconds);
         let mut state = self
@@ -885,7 +921,35 @@ impl SignInThrottle {
         let bucket = *state.members.buckets.get(target)?;
         bucket
             .remaining_seconds(window, now)
-            .filter(|_| bucket.failures >= self.settings.member_max_attempts)
+            .filter(|_| bucket.failures >= limit)
+    }
+
+    /// Records one failure under a count kept over all addresses together, beside the one
+    /// [`Self::record_failure`] records for the address. Answers once, when the limit is reached.
+    pub fn record_failure_everywhere(
+        &self,
+        source: IpAddr,
+        target: &MemberTarget,
+    ) -> Option<ThrottledSummary> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(self.settings.member_window_seconds);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let bucket = state.members.bump(target.clone(), window, now);
+        if bucket.failures < self.settings.source_max_attempts || bucket.activity_recorded {
+            return None;
+        }
+        bucket.activity_recorded = true;
+        Some(ThrottledSummary {
+            scope: ThrottleScope::Member,
+            attempts: bucket.failures,
+            window_seconds: self.settings.member_window_seconds,
+            source: counted_source(source),
+            target: Some(target.clone()),
+            source_fallback: None,
+        })
     }
 
     /// Records one failed sign-in attempt against `source` and, when identified, `target`.
@@ -899,7 +963,7 @@ impl SignInThrottle {
         let now = (self.clock)();
         let source_window = Duration::from_secs(self.settings.source_window_seconds);
         let member_window = Duration::from_secs(self.settings.member_window_seconds);
-        let source = canonical_ip(source);
+        let source = counted_source(source);
         let mut state = self
             .state
             .lock()
@@ -1336,7 +1400,15 @@ mod tests {
                 .admit_public_form(address.parse().unwrap(), workspace, form, share)
                 .is_ok()
         };
+        // Asking whether a visitor has a share left takes nothing from it.
+        let left = |address: &str| {
+            unknown
+                .check_public_form(address.parse().unwrap(), "one", "privacy", share)
+                .is_ok()
+        };
+        assert!(left("2606:4700:0:1::5") && left("2606:4700:0:1::5"));
         assert!(sent("2606:4700:0:1::5", "one", "privacy"));
+        assert!(!left("2606:4700:0:1:ffff::9"));
         assert!(!sent("2606:4700:0:1:ffff::9", "one", "privacy"));
         assert!(sent("2606:4700:0:2::5", "one", "privacy"));
         assert!(sent("2606:4700:0:1::5", "two", "privacy"));

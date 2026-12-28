@@ -88,6 +88,7 @@ pub const SERVICES: &[(&str, ResourceType)] = &[
     ("ElastiCache", ResourceType::Database),
     ("OpenSearch", ResourceType::Database),
     ("Redshift", ResourceType::Database),
+    ("CloudFront", ResourceType::WebApp),
     ("Azure Virtual Machines", ResourceType::Server),
     ("Azure SQL Database", ResourceType::Database),
     ("Azure Storage", ResourceType::Storage),
@@ -137,11 +138,14 @@ impl ResourceType {
     }
 }
 
-/// The products of `aws` whose resources a member can leave out of the tests: those whose every
-/// test judges one listed resource at a time. A server or a function is judged through what other
-/// services say about it, which its own tests join, so it stays in. The Object Lock and CloudTrail
-/// log tests still judge the buckets that a setting or a trail names for them.
-pub const LEAVES_TESTS: [&str; 7] = [
+/// The products of `aws` whose resources a member can leave out of the tests. A test that meets a
+/// server, a function or a cluster in what another service says about it drops it there too. The
+/// Object Lock and CloudTrail log tests still judge the buckets that a setting or a trail names for
+/// them, and the triage of security findings still counts the threats found on any resource.
+pub const LEAVES_TESTS: [&str; 11] = [
+    "EC2",
+    "EKS",
+    "Lambda",
     "RDS",
     "RDS cluster",
     "S3",
@@ -149,6 +153,7 @@ pub const LEAVES_TESTS: [&str; 7] = [
     "ElastiCache",
     "OpenSearch",
     "Redshift",
+    "CloudFront",
 ];
 
 /// The listing a sync reconciles: one provider's assets of one kind inside one source, such as a
@@ -580,6 +585,27 @@ pub fn devices(roster: &device_roster::Roster) -> Option<Vec<Observed>> {
             })
             .collect(),
     )
+}
+
+/// Marks the latest listing of `provider`'s devices as not whole, because the manager lists them no
+/// longer or could not be read: nothing passes on them until a whole read. Changes nothing for a
+/// manager that never listed any.
+pub async fn stop_counting_devices(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    lock_assets(&mut *connection, workspace).await?;
+    sqlx::query(
+        "UPDATE asset_syncs SET complete = false
+         WHERE workspace_id = $1 AND provider = $2 AND source = '' AND kind = $3",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(Kind::Device.as_str())
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 /// Reconciles the devices of `provider`'s latest roster.

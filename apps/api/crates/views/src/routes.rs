@@ -1,6 +1,7 @@
 //! Route registrations for this feature module.
 
 use axum::extract::DefaultBodyLimit;
+use open_compliance_connectors::connector_inventory::accounts::Registry;
 use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
@@ -16,7 +17,7 @@ use crate::{
     isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
     person_record, policy_reminders, record_comments, release_update, setup_checklist,
     test_catalog_routes, test_owners, test_selection_routes, test_settings, test_settings_routes,
-    test_tickets, trends, workspace_activity,
+    test_tickets, trends, workspace_activity, workspace_areas,
 };
 
 pub fn platform_routes() -> ApiRoutes {
@@ -29,16 +30,21 @@ pub fn platform_routes() -> ApiRoutes {
     )
 }
 
-pub fn routes() -> ApiRoutes {
+pub fn routes(registry: Registry) -> ApiRoutes {
     ApiRoutes::new()
         .merge(check_routes::routes())
+        .route(
+            "/workspace/areas/usage",
+            route_guard::get(Members(ADMINISTER), workspace_areas::read),
+        )
         .route(
             "/release-update",
             route_guard::get(Members(ADMINISTER), release_update::read),
         )
         .route(
             "/program/people/{id}",
-            route_guard::get(Members(MANAGE_PROGRAM), person_record::read),
+            route_guard::get(Members(MANAGE_PROGRAM), person_record::read)
+                .layer(axum::Extension(registry)),
         )
         .route(
             "/feedback",
@@ -174,6 +180,22 @@ pub fn routes() -> ApiRoutes {
             "/assets/{id}/tests",
             route_guard::put(Members(APPROVE_AND_MANAGE_PROGRAM), asset_routes::tests::decide)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/assets/{id}/risks",
+            route_guard::get(Members(MANAGE_PROGRAM), asset_routes::risks::of_asset)
+                .post(Members(MANAGE_PROGRAM), asset_routes::risks::link_risks)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/risks/{id}/assets",
+            route_guard::get(Members(MANAGE_PROGRAM), asset_routes::risks::of_risk)
+                .post(Members(MANAGE_PROGRAM), asset_routes::risks::link_assets)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/risks/{id}/assets/{asset_id}",
+            route_guard::delete(Members(MANAGE_PROGRAM), asset_routes::risks::unlink),
         )
         .route(
             "/workspace/setup-checklist",
@@ -490,6 +512,18 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/notifications/test",
             route_guard::post_collecting(DirectMembers(ADMINISTER), notifications::routes::send_test)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/notifications/slack-messages",
+            route_guard::get(Members(ADMINISTER), notifications::slack_direct::read)
+                .put(DirectMembers(ADMINISTER), notifications::slack_direct::save)
+                .delete(DirectMembers(ADMINISTER), notifications::slack_direct::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/notifications/slack-messages/test",
+            route_guard::post_collecting(DirectMembers(ADMINISTER), notifications::slack_direct::test)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

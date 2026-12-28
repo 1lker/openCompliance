@@ -10,7 +10,7 @@ use axum::{
     extract::{Path, State},
     http::HeaderMap,
 };
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::ToSchema;
@@ -25,6 +25,8 @@ use crate::{
     access::{self, Member},
     control_register::policies::{
         acknowledgements::revision_digest,
+        exceptions::audited::{self, AuditedPolicyException, AuditedWindow},
+        pictures::{self, PolicyPicture},
         second_text::{SecondText, second_text_sql},
         timeline::{PolicyApprovalRecord, published_version_detail},
     },
@@ -119,11 +121,23 @@ pub struct SelectedPolicy {
     /// approved; absent when neither was, and wherever `secondText` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outdated_language: Option<String>,
+    /// How many approved exceptions to the policy were in force during the engagement's window.
+    pub exception_count: usize,
+    /// Those exceptions; absent wherever `content` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exceptions: Option<Vec<AuditedPolicyException>>,
 }
 
 impl NamesPeople for SelectedPolicy {
     fn people(&mut self) -> Vec<&mut PersonRef> {
-        self.approval.people()
+        let mut people = self.approval.people();
+        people.extend(
+            self.exceptions
+                .iter_mut()
+                .flatten()
+                .flat_map(NamesPeople::people),
+        );
+        people
     }
 }
 
@@ -144,11 +158,18 @@ pub struct SelectedPolicyDetail {
     pub revision_digest: String,
     pub approval: PolicyApprovalRecord,
     pub frozen: bool,
+    /// The approved exceptions to the policy in force during the engagement's window.
+    pub exceptions: Vec<AuditedPolicyException>,
+    /// The pictures the text names, when one policy is read. A list and the audit package leave them out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<PolicyPicture>,
 }
 
 impl NamesPeople for SelectedPolicyDetail {
     fn people(&mut self) -> Vec<&mut PersonRef> {
-        self.approval.people()
+        let mut people = self.approval.people();
+        people.extend(self.exceptions.iter_mut().flat_map(NamesPeople::people));
+        people
     }
 }
 
@@ -212,7 +233,7 @@ pub(super) fn days(window: EvidenceWindow) -> Option<(NaiveDate, NaiveDate)> {
 }
 
 /// Revisions of the policies in force in the window: `(policy, revision, first day in force)`.
-async fn in_force(
+pub(super) async fn in_force(
     connection: &mut PgConnection,
     workspace_id: &str,
     policy_ids: &[i64],
@@ -529,9 +550,12 @@ pub(super) fn count(selected: &[SelectedPolicy]) -> usize {
     frozen_count + dynamic_policies.len()
 }
 
+/// `(policy, revision)` pairs with their approval, superseded dates as they stood at `as_of`, or
+/// today without one.
 async fn load_pinned_rows(
     connection: &mut PgConnection,
-    engagement: &AuditEngagement,
+    workspace_id: &str,
+    as_of: Option<DateTime<Utc>>,
     pairs: &[(i64, i32)],
     with_content: bool,
 ) -> Result<Vec<(i64, i32, SelectedPolicy)>, AppError> {
@@ -567,10 +591,10 @@ async fn load_pinned_rows(
         second_text = second_text_sql!("r"),
     );
     let rows = sqlx::query_as::<_, PinnedPolicyRow>(sqlx::AssertSqlSafe(&query[..]))
-        .bind(&engagement.workspace_id)
+        .bind(workspace_id)
         .bind(&policies)
         .bind(&revisions)
-        .bind(engagement.completed_at)
+        .bind(as_of)
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
@@ -578,7 +602,7 @@ async fn load_pinned_rows(
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let digest = revision_digest(
-            &engagement.workspace_id,
+            workspace_id,
             row.policy_id,
             row.revision,
             &row.title,
@@ -600,10 +624,45 @@ async fn load_pinned_rows(
                 content: with_content.then_some(row.content),
                 second_text: row.second_text.filter(|_| with_content),
                 outdated_language: row.outdated_language.filter(|_| with_content),
+                exception_count: 0,
+                exceptions: None,
             },
         ));
     }
     Ok(out)
+}
+
+/// The approved text of every revision of `policy_ids` in force on some day of `window`, for a
+/// download outside an engagement.
+pub(crate) async fn in_force_texts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_ids: &[i64],
+    window: EvidenceWindow,
+) -> Result<Vec<SelectedPolicy>, AppError> {
+    let pairs: Vec<(i64, i32)> = in_force(connection, workspace_id, policy_ids, window)
+        .await?
+        .into_iter()
+        .map(|(policy_id, revision, _)| (policy_id, revision))
+        .collect();
+    let rows = load_pinned_rows(&mut *connection, workspace_id, None, &pairs, true).await?;
+    let (from, until) = days(window).ok_or_else(errors::invalid)?;
+    let window = AuditedWindow {
+        from,
+        until,
+        closed_at: None,
+        withheld: false,
+    };
+    let exceptions = audited::in_window(connection, workspace_id, policy_ids, window).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(policy_id, _, mut policy)| {
+            let of_policy = exceptions.get(&policy_id).cloned().unwrap_or_default();
+            policy.exception_count = of_policy.len();
+            policy.exceptions = Some(of_policy);
+            policy
+        })
+        .collect())
 }
 
 /// Pinned revisions in `(policy_id, revision)` order, merging explicitly frozen
@@ -651,6 +710,8 @@ pub(super) async fn selected(
                 content: row.content,
                 second_text: row.second_text,
                 outdated_language: row.outdated_language,
+                exception_count: 0,
+                exceptions: None,
             },
         );
     }
@@ -660,13 +721,47 @@ pub(super) async fn selected(
         .into_iter()
         .filter(|key| !merged.contains_key(key))
         .collect();
-    for (policy_id, revision, entry) in
-        load_pinned_rows(connection, engagement, &pin_pairs, with_content).await?
+    for (policy_id, revision, entry) in load_pinned_rows(
+        connection,
+        &engagement.workspace_id,
+        engagement.completed_at,
+        &pin_pairs,
+        with_content,
+    )
+    .await?
     {
         merged.entry((policy_id, revision)).or_insert(entry);
     }
 
+    let mut policy_ids: Vec<i64> = merged.keys().map(|(policy_id, _)| *policy_id).collect();
+    policy_ids.dedup();
+    let exceptions = exceptions(connection, engagement, &policy_ids).await?;
+    for ((policy_id, _), entry) in &mut merged {
+        let of_policy = exceptions.get(policy_id);
+        entry.exception_count = of_policy.map_or(0, Vec::len);
+        entry.exceptions = with_content.then(|| of_policy.cloned().unwrap_or_default());
+    }
+
     Ok(merged.into_values().collect())
+}
+
+/// The approved exceptions to the policies in force during the engagement's window, by policy. An engagement
+/// that shares only redacted copies of any record type shows them without the exempt name and the reasons.
+async fn exceptions(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    policy_ids: &[i64],
+) -> Result<BTreeMap<i64, Vec<AuditedPolicyException>>, AppError> {
+    let Some((from, until)) = days(engagement.window()) else {
+        return Ok(BTreeMap::new());
+    };
+    let window = AuditedWindow {
+        from,
+        until,
+        closed_at: engagement.completed_at,
+        withheld: !engagement.restricted_export_classes.is_empty(),
+    };
+    audited::in_window(connection, &engagement.workspace_id, policy_ids, window).await
 }
 
 /// Loads one `(policy_id, revision)` if it is selected in `engagement` (either frozen in
@@ -706,6 +801,11 @@ pub(super) async fn find_selected(
             revision_digest: row.revision_digest,
             approval: row.approval,
             frozen: true,
+            exceptions: exceptions(connection, engagement, &[policy_id])
+                .await?
+                .remove(&policy_id)
+                .unwrap_or_default(),
+            pictures: Vec::new(),
         }));
     }
 
@@ -752,7 +852,18 @@ pub(super) async fn find_selected(
         return Ok(None);
     }
 
-    let mut rows = load_pinned_rows(connection, engagement, &[(policy_id, revision)], true).await?;
+    let mut rows = load_pinned_rows(
+        &mut *connection,
+        &engagement.workspace_id,
+        engagement.completed_at,
+        &[(policy_id, revision)],
+        true,
+    )
+    .await?;
+    let exceptions = exceptions(connection, engagement, &[policy_id])
+        .await?
+        .remove(&policy_id)
+        .unwrap_or_default();
     Ok(rows.pop().map(|(_, _, entry)| SelectedPolicyDetail {
         policy_id: entry.policy_id,
         revision: entry.revision,
@@ -764,6 +875,8 @@ pub(super) async fn find_selected(
         revision_digest: entry.revision_digest,
         approval: entry.approval,
         frozen: false,
+        exceptions,
+        pictures: Vec::new(),
     }))
 }
 
@@ -836,6 +949,14 @@ pub async fn get_engagement_policy(
         Some((policy_id, revision)),
     )
     .await?;
+    let second = detail
+        .second_text
+        .as_ref()
+        .map(|text| text.content.as_str());
+    let texts = [detail.content.as_str()].into_iter().chain(second);
+    detail.pictures = pictures::load(&mut tx, &member.workspace_id, texts)
+        .await?
+        .sent();
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut detail]);
     Ok(Json(AuditEngagementPolicyResponse {

@@ -242,8 +242,18 @@ impl WorkspaceConfig {
     ) -> Result<Option<ApiKey>, sqlx::Error> {
         match &self.server.serves {
             Serves::Workspace { api_key_file, .. } => {
-                let raw = tokio::fs::read_to_string(api_key_file).await.ok();
-                Ok(raw.and_then(|value| ApiKey::parse(&value)))
+                saved_settings::credential_or(
+                    executor,
+                    Provider::Jumpcloud,
+                    API_KEY_FILE,
+                    api_key_file,
+                    ApiKey::parse,
+                    async {
+                        let raw = tokio::fs::read_to_string(api_key_file).await.ok()?;
+                        ApiKey::parse(&raw)
+                    },
+                )
+                .await
             }
             Serves::EachWorkspace(secrets) => {
                 secrets

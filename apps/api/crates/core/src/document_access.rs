@@ -37,17 +37,31 @@ pub async fn is_readable(
     .await
 }
 
-/// Checks a document the member names for others to read: only one they may open themselves
-/// through `/documents`. Every other answers exactly like a missing one.
+/// Whether the member may name the document for others to read: only one they may open themselves
+/// through `/documents`; true for one that does not exist.
+pub async fn is_nameable(
+    connection: &mut PgConnection,
+    member: &Member,
+    document: i64,
+) -> Result<bool, sqlx::Error> {
+    Ok(member.reads_uploaded_documents() && is_readable(connection, member, document).await?)
+}
+
+/// Checks a document the member names ([`is_nameable`]). Every other answers exactly like a
+/// missing one.
 pub async fn require_nameable(
     connection: &mut PgConnection,
     member: &Member,
     document: i64,
 ) -> Result<(), AppError> {
-    if !member.reads_uploaded_documents() {
-        return Err(not_found());
+    if is_nameable(connection, member, document)
+        .await
+        .map_err(database_unavailable)?
+    {
+        Ok(())
+    } else {
+        Err(not_found())
     }
-    require_readable(connection, member, document).await
 }
 
 /// Reports a document the member may not read exactly like a missing one.

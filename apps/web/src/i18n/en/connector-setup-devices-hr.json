@@ -18,6 +18,14 @@
     "scope": "Under Access rights, select Read only for Employees (personio:persons:read). In Readable employee attributes, select the fields for person ID, work email, person and employment status, employment start and end dates, termination date and supervisor ID.",
     "connect": "Copy the Client ID and API secret. Choose Connect Personio, paste them into Client ID and Client secret, then choose Save and connect."
   },
+  "hibob": {
+    "admin": "You need a HiBob administrator account.",
+    "serviceUser": "Go to Settings > Integrations > Service users and create a service user. Name it Open Compliance. Copy its ID and token. HiBob shows the token only once.",
+    "group": "Go to Settings > Account > Permission groups and create a group for service users. Add the new service user to it.",
+    "leavers": "Under Access data for, select people by condition and remove the condition Lifecycle status equals Employed. Otherwise HiBob hides people who left.",
+    "fields": "Under People's data, allow only View, and only for Email, Start date, Lifecycle status and Termination date. Do not allow pay, health or other fields.",
+    "connect": "Choose Connect HiBob, enter the ID and token in Service user ID and Service user token, then choose Save and connect."
+  },
   "rippling": {
     "owner": "Your company needs the Rippling API SKU and Rippling IT for the device check. Sign in with an account that has Create and manage API Tokens and can view all workers, departments and devices. Ideally, use a dedicated service admin account. Rippling revokes the token when its owner leaves.",
     "token": "Go to Developer > API credentials > New API token. Fill in Name, Unique identifier and API version. Select only these read scopes:",
@@ -39,7 +47,7 @@
     "admin": "Sign in to Kandji (Iru) as a dedicated service admin: deleting an admin deletes their tokens.",
     "api": "API access must be on for your tenant. If the first read answers 404, ask Kandji (Iru) support to turn it on.",
     "token": "Open Settings > Access. Choose Add API Token for your first token or Add Token for another. Name it Open Compliance, enter a description and choose Create. Choose Copy Token now. You can only see it once.",
-    "permissions": "Choose Next, then Configure under Manage API Permissions. Under Prism, grant only read access to Device information and FileVault. Never grant recovery key, bypass code or write permissions. Choose Save, then copy your organization’s API URL.",
+    "permissions": "Choose Next, then Configure under Manage API Permissions. Under Prism, grant only read access to Device information, FileVault and, to show each Mac’s firewall, Application firewall. Never grant recovery key, bypass code or write permissions. Choose Save, then copy your organization’s API URL.",
     "connect": "Choose Connect Kandji (Iru), paste the API URL and the token and choose Save and connect."
   },
   "fleet": {

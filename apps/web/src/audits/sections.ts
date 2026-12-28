@@ -2,6 +2,7 @@ import { translate } from "../i18n/auditEngagements";
 import type { WorkspaceAccess } from "../api";
 import { governanceHref, parseGovernanceRoute } from "../internal-audits/route";
 import { workspaceHref } from "../routes/paths";
+import { isAreaHidden } from "../settings/hiddenAreas";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -38,7 +39,15 @@ export function firstAllowedAuditsHref(access: WorkspaceAccess | undefined): str
   return undefined;
 }
 
-export function visibleAuditsSections(access: WorkspaceAccess | undefined): readonly AuditsNavItem[] {
+/**
+ * The Audits sections the member may open, without the ones the workspace switched off. The open one stays, like the
+ * open page in the menu: its page says that it is not in the menu.
+ */
+export function visibleAuditsSections(
+  access: WorkspaceAccess | undefined,
+  hiddenAreas?: readonly string[],
+  openId?: AuditsSectionId,
+): readonly AuditsNavItem[] {
   if (!access) return [];
   const items: AuditsNavItem[] = [];
   if (!isRoleRestricted(access, "engagements")) {
@@ -99,7 +108,9 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
       search: "?view=trends",
     });
   }
-  return items;
+  // Internal audits and management reviews are switched off together.
+  return items.filter(({ id }) => id === openId
+    || !isAreaHidden(access, hiddenAreas, id === "management-reviews" ? "internal-audits" : id));
 }
 
 export function resolveActiveSectionId(
@@ -147,9 +158,15 @@ export function sectionLabel(id: AuditsSectionId): string {
 }
 
 /** The title of the Audits page while its sections are tabs under it; one section or a record keeps its own. */
-export function auditsAreaTitle(view: AuditsView, access: WorkspaceAccess | undefined, search: string): string | undefined {
-  if (resolveActiveSectionId(view, search, access) === "corrective-actions") return undefined;
-  return !isAuditsDetailSearch(view, search) && visibleAuditsSections(access).length > 1 ? translate("audits") : undefined;
+export function auditsAreaTitle(
+  view: AuditsView,
+  access: WorkspaceAccess | undefined,
+  search: string,
+  hiddenAreas: readonly string[] | undefined,
+): string | undefined {
+  const openId = resolveActiveSectionId(view, search, access);
+  if (openId === "corrective-actions") return undefined;
+  return !isAuditsDetailSearch(view, search) && visibleAuditsSections(access, hiddenAreas, openId).length > 1 ? translate("audits") : undefined;
 }
 
 export function isAuditsDetailSearch(view: AuditsView, search: string): boolean {

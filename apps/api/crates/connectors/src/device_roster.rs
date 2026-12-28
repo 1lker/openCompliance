@@ -33,6 +33,71 @@ pub fn is_future_contact(last_contact: DateTime<Utc>, observed_at: DateTime<Utc>
     last_contact.signed_duration_since(observed_at) > MAX_CLOCK_SKEW
 }
 
+/// Whether a device reported within the operator's window of `days`, so what it reported still
+/// stands. Never for an unset window, a device that never reported, or a contact in the future.
+pub fn reported_within(
+    last_contact: Option<DateTime<Utc>>,
+    observed_at: DateTime<Utc>,
+    days: Option<u32>,
+) -> bool {
+    let (Some(contact), Some(days)) = (last_contact, days) else {
+        return false;
+    };
+    !is_future_contact(contact, observed_at)
+        && observed_at - contact <= Duration::days(i64::from(days))
+}
+
+/// Whether a device last reported before the operator's window of `days` began, so that what it
+/// reported is known but too old to count. Not for an unset window or an unknown date.
+pub fn reported_before(
+    last_contact: Option<DateTime<Utc>>,
+    observed_at: DateTime<Utc>,
+    days: Option<u32>,
+) -> bool {
+    let (Some(contact), Some(days)) = (last_contact, days) else {
+        return false;
+    };
+    observed_at - contact > Duration::days(i64::from(days))
+}
+
+/// What firmware states in place of a serial number nobody set, in lowercase.
+const PLACEHOLDER_SERIALS: [&str; 15] = [
+    "none",
+    "n/a",
+    "na",
+    "not available",
+    "not specified",
+    "not applicable",
+    "invalid",
+    "unknown",
+    "default string",
+    "system serial number",
+    "chassis serial number",
+    "to be filled by o.e.m.",
+    "123456789",
+    "0123456789",
+    "1234567890",
+];
+
+/// The hardware serial number that identifies one machine, or `None` for a blank and for what
+/// firmware states on many machines: a known placeholder, or one character repeated, such as `0`.
+pub fn real_serial(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let mut characters = text.chars();
+    let first = characters.next()?;
+    let repeated = characters.all(|character| character == first);
+    let lower = text.to_ascii_lowercase();
+    (!repeated && !PLACEHOLDER_SERIALS.contains(&lower.as_str())).then_some(text)
+}
+
+/// Joins two statements about one setting of one device: one that says it is off wins.
+pub fn stricter(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a && b),
+        (a, b) => a.or(b),
+    }
+}
+
 /// The operating system platform of a managed device, mapped into one common vocabulary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -137,7 +202,8 @@ pub struct Roster {
     /// False whenever the device listing stopped early, failed a page, redacted required fields,
     /// or lacked permission. An incomplete roster never decides any test.
     pub complete: bool,
-    /// Managed active devices, sorted deterministically by `id`. Empty when `!complete`.
+    /// Managed active devices, sorted deterministically by `id`. Empty when `!complete` in every roster
+    /// a test reads; the stored row keeps those of the last complete read.
     pub devices: Vec<Device>,
 }
 
@@ -338,16 +404,8 @@ pub async fn lock_connected_since(
     crate::connector_inventory::connected_since(connection, workspace, provider, fence).await
 }
 
-/// Enforces the persistence invariant before writing: an incomplete roster holds no devices, and
-/// a complete roster keeps its devices sorted deterministically by `id`.
+/// A complete roster as it is stored: its devices sorted deterministically by `id`.
 fn stored_roster(roster: &Roster) -> Roster {
-    if !roster.complete {
-        return Roster {
-            as_of: roster.as_of,
-            complete: false,
-            devices: Vec::new(),
-        };
-    }
     let mut devices = roster.devices.clone();
     devices.sort_by(|a, b| a.id.cmp(&b.id));
     Roster {
@@ -358,9 +416,9 @@ fn stored_roster(roster: &Roster) -> Roster {
 }
 
 /// Records `roster` as the latest one `provider` read for `workspace`, in the caller's
-/// transaction. It replaces an earlier one, also when it was read in part, since the managed
-/// devices are then not known; an incomplete roster is stored with no devices; it never replaces
-/// a roster read later. The roster is stored with no device posture.
+/// transaction. A complete one replaces an earlier one; one read in part only marks the earlier one
+/// incomplete ([`record_incomplete`]). Neither replaces a roster read later. The roster is stored with
+/// no device posture.
 pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
@@ -371,8 +429,9 @@ pub async fn record(
 }
 
 /// [`record`], with what the device connector reported about each device's security settings and
-/// assigned user. Only the postures of the roster's devices are kept, and none for an incomplete
-/// roster. A user's email is stored only as [`owner_digest`], so the stored roster names nobody;
+/// assigned user. Only the postures of the roster's devices are kept, and a roster read in part
+/// leaves the stored devices and postures as they were, so a failed read does not make the people
+/// they belong to look like people without a managed computer. A user's email is stored only as [`owner_digest`], so the stored roster names nobody;
 /// the People register finds a person's devices by the digest of their email.
 pub async fn record_with_postures(
     connection: &mut PgConnection,
@@ -381,6 +440,9 @@ pub async fn record_with_postures(
     roster: &Roster,
     postures: &[DevicePosture],
 ) -> Result<(), sqlx::Error> {
+    if !roster.complete {
+        return record_incomplete(connection, workspace, provider, roster.as_of).await;
+    }
     let stored = stored_roster(roster);
     let stored_postures = stored_postures(&stored, postures);
     sqlx::query(
@@ -403,10 +465,22 @@ pub async fn record_with_postures(
     Ok(())
 }
 
+/// A security setting beside disk encryption that some device managers state about a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DeviceSetting)]
+pub enum Setting {
+    ScreenLock,
+    Firewall,
+    Antivirus,
+}
+
 /// What a device connector reported about one device of its roster: its assigned user and whether
 /// its disk is encrypted, as the connector's own disk encryption check decides it for the device.
 /// `disk_encrypted` is `None` when that check does not decide the device (not seen within the
-/// operator's window, out of scope, or not reported), and `None` never counts as met.
+/// operator's window, out of scope, or not reported), and `None` never counts as met. The same holds
+/// for `screen_lock`, `firewall` and `antivirus`: `None` unless the connector states them for a
+/// device that reported within the window ([`reported_within`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DevicePosture {
     /// The device connector's own ID for the device, as in [`Device::id`].
@@ -414,6 +488,23 @@ pub struct DevicePosture {
     /// The email of the user the device manager assigns the device to.
     pub user_email: Option<String>,
     pub disk_encrypted: Option<bool>,
+    /// Whether the device locks itself after inactivity and asks for a password as its manager
+    /// requires. One that locks later than required is not met.
+    pub screen_lock: Option<bool>,
+    pub firewall: Option<bool>,
+    /// Whether an antivirus is in place as required. One that is installed but out of date is not met.
+    pub antivirus: Option<bool>,
+    /// The settings this device manager is able to state for the device's platform, whether or not
+    /// it did. The device is judged on these and its disk encryption.
+    pub reportable: Vec<Setting>,
+    /// The settings left `None` because the device reported them before the operator's window.
+    pub outdated: Vec<Setting>,
+    /// The settings left `None` only because the connector's tests miss a setting an operator has to
+    /// fill in, such as how recent a report must be.
+    pub needs_setup: Vec<Setting>,
+    /// The settings left `None` because the settings of the connector's tests leave this device out,
+    /// such as an excluded computer group.
+    pub left_out: Vec<Setting>,
     pub os_version: Option<String>,
     /// When the device last checked in with the device manager.
     pub last_seen_at: Option<DateTime<Utc>>,
@@ -427,6 +518,26 @@ pub struct StoredPosture {
     pub device_id: String,
     pub owner_digest: Option<String>,
     pub disk_encrypted: Option<bool>,
+    /// Absent from postures stored before the device connectors read these three, so not reported.
+    #[serde(default)]
+    pub screen_lock: Option<bool>,
+    #[serde(default)]
+    pub firewall: Option<bool>,
+    #[serde(default)]
+    pub antivirus: Option<bool>,
+    /// [`DevicePosture::reportable`]. Empty for a posture stored before the connectors read the
+    /// three settings, which is judged on its disk encryption until the next read.
+    #[serde(default)]
+    pub reportable: Vec<Setting>,
+    /// [`DevicePosture::outdated`].
+    #[serde(default)]
+    pub outdated: Vec<Setting>,
+    /// [`DevicePosture::needs_setup`].
+    #[serde(default)]
+    pub needs_setup: Vec<Setting>,
+    /// [`DevicePosture::left_out`].
+    #[serde(default)]
+    pub left_out: Vec<Setting>,
     pub os_version: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
 }
@@ -441,9 +552,6 @@ pub fn owner_digest(email: &str) -> Option<String> {
 }
 
 fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPosture> {
-    if !roster.complete {
-        return Vec::new();
-    }
     let ids: BTreeSet<&str> = roster
         .devices
         .iter()
@@ -458,6 +566,13 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
                     device_id: posture.device_id.clone(),
                     owner_digest: posture.user_email.as_deref().and_then(owner_digest),
                     disk_encrypted: posture.disk_encrypted,
+                    screen_lock: posture.screen_lock,
+                    firewall: posture.firewall,
+                    antivirus: posture.antivirus,
+                    reportable: posture.reportable.clone(),
+                    outdated: posture.outdated.clone(),
+                    needs_setup: posture.needs_setup.clone(),
+                    left_out: posture.left_out.clone(),
                     os_version: posture
                         .os_version
                         .as_deref()
@@ -473,8 +588,36 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
 }
 
 /// Removes `provider`'s device roster row for `workspace` in the caller's transaction so a
-/// connector that disconnected or dropped back to identity-only stops contributing to EDR checks.
+/// connector that disconnected or changed its account stops contributing to EDR checks. Its devices
+/// stay among the assets as last read, but no test passes on them before the next whole read.
 pub async fn remove(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    delete(&mut *connection, workspace, provider).await?;
+    crate::asset_inventory::stop_counting_devices(connection, workspace, provider).await
+}
+
+/// Records that a whole read at `as_of` found no devices, for a manager that contributes only while
+/// it manages some: its roster row goes, and its devices are no longer seen.
+pub async fn record_none(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    as_of: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    delete(&mut *connection, workspace, provider).await?;
+    let none = Roster {
+        as_of,
+        complete: true,
+        devices: Vec::new(),
+    };
+    crate::asset_inventory::reconcile_devices(connection, workspace, provider, &none).await?;
+    Ok(())
+}
+
+async fn delete(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -1017,13 +1160,6 @@ mod tests {
                 .contains("example.com")
         );
         assert_eq!(owner_digest("  "), None);
-
-        let incomplete = Roster {
-            as_of,
-            complete: false,
-            devices: vec![device("a", Platform::Macos)],
-        };
-        assert!(stored_postures(&incomplete, &postures).is_empty());
     }
 
     fn device(id: &str, platform: Platform) -> Device {

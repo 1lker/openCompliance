@@ -400,11 +400,10 @@ export default function KandjiConnection({ access }: {
           provider="kandji"
           labelledBy={headingId}
           access={access}
-          consequence={t("providers.kandji.filevaultDiskEncryptionChecksAndTheSharedKandji")}
           permissions={connection.permissions.length > 0 && (
             <AccessRegion
               permissions={connection.permissions}
-              description={t("providers.kandji.createTheAPITokenUnderADedicatedService")}
+              description={t("providers.kandji.theReadOnlyGETPermissionsTheBearerAPI")}
             />
           )}
         />
@@ -493,7 +492,6 @@ export default function KandjiConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.kandji.scheduledRunsReadTheKandjiIruTenantAt")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -527,7 +525,6 @@ export default function KandjiConnection({ access }: {
         parameters={connection.parameters}
         filevault={completedRun?.filevault ?? null}
         hasRun={run !== null}
-        disconnected={disconnected}
       />
 
       <AccessRegion

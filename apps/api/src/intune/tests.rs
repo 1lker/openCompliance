@@ -1460,9 +1460,9 @@ async fn intune_disconnect_serializes_and_fences_in_flight_runs() {
     let dir = tempfile::tempdir().unwrap();
     let secret_path = dir.path().join("intune-race-secret");
     std::fs::write(&secret_path, "intune-race-secret\n").unwrap();
-    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+    crate::mdm_races::assert_mdm_disconnect_serializes_and_fences_runs(
         pool,
-        crate::test_support::MdmRaceTarget::Intune(client, secret_path),
+        crate::mdm_races::MdmRaceTarget::Intune(client, secret_path),
         |pool, workspace| async move {
             seed_settings(&pool, &workspace, "priya").await;
         },

@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use axum::http::Extensions;
+use chrono::{DateTime, Utc};
 use open_compliance_connectors::{
     connector_contract::{Provider, schedule::POLL_INTERVAL},
     connector_inventory::accounts::{self, READERS},
@@ -13,7 +14,7 @@ use open_compliance_connectors::{
 use open_compliance_core::{canonical_json::sha256_hex, installation_identity};
 use sqlx::PgConnection;
 
-use super::{PERSON_ACCOUNT, reach::RoleReach};
+use super::{PERSON_ACCOUNT, history, reach::RoleReach};
 use crate::{
     AppError, AppState,
     access::DEMO_WORKSPACE,
@@ -26,6 +27,9 @@ const READ_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// How long after a failed read a system is tried again.
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+
+/// How often the history of a system that is not connected is looked through for what is too old.
+const TIDY_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// How long one server has a system to itself. Longer than an access review source may take.
 const LEASE: Duration = Duration::from_secs(10 * 60);
@@ -77,24 +81,24 @@ pub async fn read_due(
 
 /// What a reader was opened for.
 #[derive(PartialEq)]
-pub(super) struct Connection {
+pub(crate) struct Connection {
     /// The digest of what it reads, such as the organization, since it was last disconnected or
     /// its settings last came to name an account that may be another one.
-    pub(super) scope: String,
+    pub(crate) scope: String,
     /// The digest of the scope and of everything else an administrator can change, such as the secret.
     digest: String,
     /// The AWS accounts it reads: its own and those an administrator added.
     aws_accounts: Vec<String>,
 }
 
-pub(super) async fn connection(
+pub(crate) async fn connection(
     db: &mut PgConnection,
     state: &AppState,
     connections: &Connections,
     workspace: &str,
     provider: Provider,
     reader: &accounts::Reader,
-) -> Result<Connection, AppError> {
+) -> Result<Connection, sqlx::Error> {
     let account = connections.account(state, provider);
     let mut aws_accounts: Vec<String> = if provider == Provider::Aws {
         sqlx::query_scalar(
@@ -103,8 +107,7 @@ pub(super) async fn connection(
         )
         .bind(workspace)
         .fetch_all(&mut *db)
-        .await
-        .map_err(database_unavailable)?
+        .await?
     } else {
         Vec::new()
     };
@@ -115,11 +118,13 @@ pub(super) async fn connection(
     .bind(workspace)
     .bind(provider.as_str())
     .fetch_optional(db)
-    .await
-    .map_err(database_unavailable)?;
+    .await?;
     let scope = serde_json::json!([reader.scope(), account, generation.unwrap_or_default()]);
     let whole = serde_json::json!([scope, reader.connection(), aws_accounts]);
-    aws_accounts.push(account);
+    // The example names no account.
+    if !account.is_empty() {
+        aws_accounts.push(account);
+    }
     Ok(Connection {
         scope: sha256_hex(scope.to_string().as_bytes()),
         digest: sha256_hex(whole.to_string().as_bytes()),
@@ -147,7 +152,29 @@ async fn read_one(
     {
         Source::Connected(reader) => reader,
         Source::NotConnected => {
-            remove_dropped(&mut tx, workspace, provider, false).await?;
+            // Most looks find nothing to remove, and leave the history alone.
+            let has_work = sqlx::query(
+                "UPDATE system_account_sources source
+                 SET next_read_at = statement_timestamp() + make_interval(secs => $3)
+                 WHERE (workspace_id, provider) = ($1, $2)
+                   AND (next_read_at <= statement_timestamp() OR EXISTS (
+                       SELECT 1 FROM system_accounts account
+                       WHERE (account.workspace_id, account.provider)
+                             = (source.workspace_id, source.provider)
+                         AND (account.superseded_at IS NOT NULL
+                              OR account.erased_person_id IS NOT NULL)))",
+            )
+            .bind(workspace)
+            .bind(provider.as_str())
+            .bind(TIDY_EVERY.as_secs_f64())
+            .execute(&mut *tx)
+            .await
+            .map_err(database_unavailable)?
+            .rows_affected()
+                > 0;
+            if has_work {
+                remove_dropped(&mut tx, workspace, provider, None).await?;
+            }
             return tx.commit().await.map_err(database_unavailable);
         }
         Source::Unreadable => {
@@ -155,7 +182,9 @@ async fn read_one(
             return tx.commit().await.map_err(database_unavailable);
         }
     };
-    let connection = connection(&mut tx, state, connections, workspace, provider, &reader).await?;
+    let connection = connection(&mut tx, state, connections, workspace, provider, &reader)
+        .await
+        .map_err(database_unavailable)?;
     let collected_at = reader
         .recorded()
         .then_some(reader.source.collected_at)
@@ -203,7 +232,8 @@ async fn read_one(
                 provider,
                 &snapshot.reader,
             )
-            .await?;
+            .await
+            .map_err(database_unavailable)?;
             if read_through != connection {
                 return Ok(());
             }
@@ -244,7 +274,10 @@ async fn fail(
 /// Brings the kept list in line with a complete one. An account missing from it lost its access
 /// between the two reads, but only when both read the same scope: otherwise the new list says nothing
 /// about the accounts of the earlier one, and they are superseded. A list that names no account of
-/// the earlier one could come from anywhere, so it closes nothing either.
+/// the earlier one could come from anywhere, so it closes nothing either, except from Google Cloud and
+/// Azure, whose scope names the projects or subscriptions that were read. While somebody may hold a role
+/// that the list does not show, a missing account stays as it is: no longer listed, but not closed. A
+/// missing group of Azure goes: its members are listed one by one now, or it holds no role any more.
 async fn keep(
     db: &mut PgConnection,
     workspace: &str,
@@ -269,6 +302,8 @@ async fn keep(
     let Some((same_scope, false)) = current else {
         return Ok(());
     };
+    let can_close =
+        snapshot.reader.reads_above() && !snapshot.rows.iter().any(|row| row.members_unnamed);
     let linked = snapshot.linked(&mut *db, workspace).await?;
     let reach: Vec<&str> = snapshot
         .rows
@@ -319,10 +354,11 @@ async fn keep(
            AND (NOT $4
                 OR ($2 = 'aws' AND position('/' IN account_key) > 0
                     AND split_part(account_key, '/', 1) <> ALL ($5))
-                OR NOT EXISTS (
+                OR ($2 = 'azure' AND starts_with(account, 'group:'))
+                OR ($2 NOT IN ('google_cloud', 'azure') AND NOT EXISTS (
                     SELECT 1 FROM system_accounts still
                     WHERE (still.workspace_id, still.provider) = ($1, $2)
-                      AND still.last_listed_at = $3 AND still.first_listed_at < $3))",
+                      AND still.last_listed_at = $3 AND still.first_listed_at < $3)))",
     )
     .bind(workspace)
     .bind(provider.as_str())
@@ -335,15 +371,25 @@ async fn keep(
     sqlx::query(
         "UPDATE system_accounts SET closed_at = $3
          WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND superseded_at IS NULL
-           AND last_listed_at < $3",
+           AND last_listed_at < $3 AND $4",
     )
     .bind(workspace)
     .bind(provider.as_str())
     .bind(snapshot.fetched_at)
+    .bind(can_close)
     .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
-    remove_dropped(&mut *db, workspace, provider, true).await?;
+    history::record(
+        &mut *db,
+        workspace,
+        provider,
+        &connection.scope,
+        &connection.aws_accounts,
+        snapshot.fetched_at,
+    )
+    .await?;
+    remove_dropped(&mut *db, workspace, provider, Some(snapshot.fetched_at)).await?;
     sqlx::query(
         "UPDATE system_account_sources
          SET scope = $3, read_at = $4, failed = false,
@@ -362,14 +408,14 @@ async fn keep(
 }
 
 /// Removes the superseded accounts, and those an erasure marked while their system still listed them
-/// once it no longer does or is no longer connected. Somebody who works here again, or to whom the
+/// once it no longer does, as of `read_at`, or is no longer connected (`None`). Somebody who works here again, or to whom the
 /// account was given since, keeps a marked one. An open legal hold keeps either until a look after
 /// its release.
 async fn remove_dropped(
     db: &mut PgConnection,
     workspace: &str,
     provider: Provider,
-    is_connected: bool,
+    read_at: Option<DateTime<Utc>>,
 ) -> Result<(), AppError> {
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE system_accounts account SET erased_person_id = NULL
@@ -389,7 +435,7 @@ async fn remove_dropped(
          WHERE (account.workspace_id, account.provider) = ($1, $2)
            AND (account.superseded_at IS NOT NULL
                 OR (account.erased_person_id IS NOT NULL
-                    AND (account.closed_at IS NOT NULL OR NOT $3)))
+                    AND COALESCE(account.last_listed_at < $3, true)))
            AND NOT EXISTS (
                SELECT 1 FROM evidence_legal_holds hold
                WHERE hold.workspace_id = account.workspace_id
@@ -402,9 +448,9 @@ async fn remove_dropped(
     )))
     .bind(workspace)
     .bind(provider.as_str())
-    .bind(is_connected)
-    .execute(db)
+    .bind(read_at)
+    .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
-    Ok(())
+    history::tidy(db, workspace, provider).await
 }

@@ -40,7 +40,9 @@ impl EntraGroupDirectory {
 
 fn map_entra_error(error: EntraSourceError) -> AzureSourceError {
     match error {
-        EntraSourceError::Refused => AzureSourceError::PermissionDenied,
+        EntraSourceError::Refused | EntraSourceError::NoPrivilegedIdentityManagement => {
+            AzureSourceError::PermissionDenied
+        }
         EntraSourceError::Unauthorized | EntraSourceError::NoToken => {
             AzureSourceError::CredentialExpired
         }

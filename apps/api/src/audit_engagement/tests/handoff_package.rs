@@ -18,7 +18,7 @@ use crate::{
         manifest::{fingerprint, sha256_hex},
         package::document_path,
         signed_app,
-        signing::{KEY_CREATED, KEY_ROTATED, test_key},
+        signing::{KEY_CREATED, KEY_ROTATED, first_key, test_key},
         test_support::{archive, files, manifest, secret},
         verify::{command as verify_command, verify},
     },
@@ -732,16 +732,20 @@ async fn two_first_exports_at_once_sign_with_one_key() {
     let mut holder = f.pool.begin().await.unwrap();
     hold_first_key(&f, &mut holder).await;
     let pid = backend(&mut holder).await;
-    let exports = ["operator", "auditor"].map(|member| spawn_export(&f, member));
+    // The export finds no key and waits to insert one. The other export takes its transaction
+    // directly, because this process would make its request wait for the first file. It finds no key
+    // either, and must sign with the one the first export makes.
+    let export = spawn_export(&f, "auditor");
+    wait_for_blocked(&f.pool, &[pid], 1).await;
+    let other = tokio::spawn(first_key(f.pool.clone(), secret(), f.workspace.clone()));
     wait_for_blocked(&f.pool, &[pid], 2).await;
     holder.rollback().await.unwrap();
-    let mut fingerprints = Vec::new();
-    for export in exports {
-        let (status, bytes) = export.await.unwrap();
-        assert_eq!(status, StatusCode::OK);
-        fingerprints.push(manifest(&bytes).signing_key.fingerprint);
-    }
-    assert_eq!(fingerprints[0], fingerprints[1]);
+    let (status, bytes) = export.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        manifest(&bytes).signing_key.fingerprint,
+        fingerprint(&other.await.unwrap())
+    );
     let (keys, linked): (i64, i64) = sqlx::query_as(
         "SELECT count(*), count(created_by_export_id) FROM handoff_signing_keys WHERE workspace_id = $1",
     )
@@ -1260,7 +1264,7 @@ fn assert_packaged_records(zip: &[u8], handoff: &Value, carried_document: &str) 
 
 fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
     let sections = preview["sections"].as_object().unwrap();
-    assert_eq!(sections.len(), 28, "{preview}");
+    assert_eq!(sections.len(), 29, "{preview}");
     let records = |kind: &str| {
         let listed = handoff["records"].as_array().unwrap().iter();
         listed.filter(|record| record["kind"] == kind).count()
@@ -1298,6 +1302,12 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         .iter()
         .filter(|report| report.get("withdrawn").and_then(Value::as_bool) == Some(true))
         .count();
+    // The title of a withdrawn report's finding stays out of the package.
+    assert!(
+        reports.iter().all(|report| {
+            report.get("findingTitle").is_some() != (report["withdrawn"] == true)
+        })
+    );
 
     let doc_versions = handoff["documentVersions"].as_array().unwrap();
     let active_docs = doc_versions
@@ -1372,6 +1382,10 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         "incidents": records("incident"),
         "changes": records("change"),
         "vulnerabilities": records("vulnerability"),
+        "requirementsNotApplicable": handoff
+            .get("requirementsNotApplicable")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len),
     });
     assert_eq!(preview["sections"], expected_sections, "{preview}");
     assert_eq!(preview["sections"]["auditTeam"], expected_audit_team);
@@ -2289,7 +2303,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     )
     .bind(&workspace)
     .bind(json!({ "hrSource": "people_joins", "failingResources": [
-        { "id": "okta-user/00u1", "name": "secret.active@example.com" }
+        { "id": "iam-user/secret.active@example.com", "name": "secret.active@example.com" }
     ] }))
     .execute(&pool)
     .await
@@ -2300,10 +2314,32 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
               proposed_by_member_id, request_id, accepted_resources)
          VALUES ($1, 'chk-redacted', $2, 'operator', 'Synthetic reason',
                  statement_timestamp() + interval '30 days', 'operator', 'redacted-exception',
-                 ARRAY['okta-user/00u1'])",
+                 ARRAY['iam-user/secret.active@example.com'])",
     )
     .bind(&workspace)
     .bind(chk_redacted_sel["evidenceRevisionDigest"].as_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // A resource named after a person was left out of the redacted check.
+    sqlx::query(
+        "WITH listed AS (
+             INSERT INTO assets (workspace_id, kind, provider, source, provider_id, name, state,
+                                 details, first_seen_at, last_seen_at, changed_at)
+             VALUES ($1, 'system', 'aws', 'example', 'trial', 'secret-left-out-db', 'active', '{}',
+                     now(), now(), now())
+             RETURNING id
+         ), decided AS (
+             INSERT INTO asset_events (workspace_id, asset_id, at, event, after, member_id)
+             SELECT $1, id, now(), 'left_out_of_tests', '{\"reason\": \"A trial.\"}', 'operator'
+             FROM listed
+             RETURNING asset_id, id
+         )
+         INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id)
+         SELECT $1, 'chk-redacted', asset_id, id FROM decided",
+    )
+    .bind(&workspace)
     .execute(&pool)
     .await
     .unwrap();
@@ -2438,6 +2474,24 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         engagement: eng_id,
     };
 
+    // The auditor's screen names the resource left out of the redacted check by its ID alone.
+    let (status, redacted_check) = call(
+        &f.app,
+        &format!(
+            "{ENGAGEMENTS}/{}/checks/chk-redacted/revisions/{}",
+            f.engagement,
+            chk_redacted_sel["evidenceRevisionDigest"].as_str().unwrap()
+        ),
+        &f.auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{redacted_check}");
+    let left_out = &redacted_check["basis"]["leftOut"][0];
+    assert!(left_out["assetId"].is_string(), "{redacted_check}");
+    assert_eq!(left_out["name"], left_out["assetId"]);
+    assert!(left_out.get("reason").is_none(), "{left_out}");
+
     // 11. Preview as operator and reviewer BEFORE any export; confirm read-only (zero writes).
     let (status, op_preview) = f.preview(&f.operator).await;
     assert_eq!(status, StatusCode::OK, "{op_preview}");
@@ -2491,10 +2545,12 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         let handoff: Value = serde_json::from_slice(&handoff_bytes).unwrap();
         assert_preview_matches_handoff(preview, &handoff, expected_team);
         assert_packaged_records(zip, &handoff, &doc_normal);
-        // Beside the redacted copy the exception names the accepted person by ID alone.
+        // Beside the redacted copy the exception numbers the accepted person: the ID has the name.
         let packaged = String::from_utf8_lossy(&handoff_bytes);
-        assert!(packaged.contains("okta-user/00u1"));
+        assert!(packaged.contains("Resource 1"));
         assert!(!packaged.contains("secret.active@example.com"));
+        assert!(!packaged.contains("secret-left-out-db"));
+        assert!(!packaged.contains("A trial."));
         // The package names who decided, without whether they still belong to the workspace.
         let decided = handoff["checks"]
             .as_array()
@@ -2503,6 +2559,11 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
             .filter_map(|check| check.get("basis"))
             .collect::<Vec<_>>();
         assert_eq!(decided.len(), 1);
+        assert_eq!(
+            decided[0]["leftOut"][0]["name"], decided[0]["leftOut"][0]["assetId"],
+            "{}",
+            decided[0]
+        );
         let confirmation = &decided[0]["peopleList"]["confirmation"];
         assert_eq!(confirmation["reason"], "Checked with payroll.");
         assert_eq!(confirmation["confirmedBy"]["id"], "operator");

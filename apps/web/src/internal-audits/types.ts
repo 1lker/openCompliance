@@ -428,6 +428,8 @@ export type NonconformityDetail = {
     title: string;
   } | null;
   effectivenessReviews: EffectivenessReview[];
+  /** Who last reported the action done, and its owner until then; neither can review it, also after a handover. */
+  reportedDone: { by: PersonRecord; owner: PersonRecord } | null;
   revisionCount: number;
 };
 

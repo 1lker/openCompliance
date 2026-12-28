@@ -80,6 +80,23 @@
     border-radius: var(--oc-field-radius);
   }
 
+  /* In a message box the file field is a button beside Send, so it has a button's shape, height and ink. */
+  .astryx-chat-composer .astryx-file-input[data-mode="input"] {
+    min-height: var(--spacing-8);
+    padding-inline: var(--spacing-3);
+    border-radius: var(--radius-full);
+  }
+
+  @media (width < 40rem), (pointer: coarse) {
+    .astryx-chat-composer .astryx-file-input[data-mode="input"] {
+      min-height: var(--spacing-11);
+    }
+  }
+
+  .astryx-chat-composer .astryx-file-input > span {
+    color: var(--color-text-primary);
+  }
+
   /* The drop area is a field too: the same fill and solid edge, with the room a dropped file needs. */
   .astryx-file-input[data-mode="dropzone"] {
     border-style: solid;

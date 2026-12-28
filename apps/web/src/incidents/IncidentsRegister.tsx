@@ -21,6 +21,7 @@ import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
 import { myWorkKeys } from "../my-work/queries";
+import { useRegisterCsv } from "../register-export/useRegisterCsv";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
@@ -78,7 +79,7 @@ import IncidentFollowUps from "./IncidentFollowUps";
 import IncidentPeek from "./IncidentPeek";
 import { incidentListTabs, isListMode, listTabRoute } from "./listTabs";
 import { incidentKeys, useIncidentCacheSync, useIncidentDetail, useIncidentsPage } from "./queries";
-import { reassignIncidentOwners } from "./transport";
+import { buildIncidentListParams, reassignIncidentOwners } from "./transport";
 import {
   buildIncidentDetailSearch,
   buildIncidentsRegisterSearch,
@@ -119,7 +120,7 @@ type ActiveDrawer =
 const incidentOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "closed">> = {
   noun: { get one() { return translate("incidentNoun"); }, get many() { return translate("incidentsNoun"); } },
   requestPrefix: "incident-owner",
-  describe: (count) => translate("chooseIncidentOwner", { count, total: formatCount(count) }),
+  describe: () => translate("closedOrOwnedStayUnchanged"),
   reassign: reassignIncidentOwners,
 };
 
@@ -198,6 +199,8 @@ function IncidentsList({
   const list = useIncidentsPage(access, listQuery, onAccessChange);
   const page = list.data;
   const incidents = page?.incidents ?? [];
+  const csv = useRegisterCsv("incidents", page && page.total > 0 ? buildIncidentListParams(listQuery) : null, onAccessChange,
+    page?.total, route.mode === "exercises" ? "exercises" : "incidents");
   const groups = usePageGroups(access, "incidents", {
     rows: incidents, keyOf: route.grouped ? (row) => row.severity : undefined, peekId: route.peekId,
   });
@@ -767,11 +770,11 @@ function IncidentsList({
           onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
         />
       ) : undefined}
-      secondaryActions={canManage ? (
+      secondaryActions={canManage || csv.length > 0 ? (
         <PageHeaderMenu
           label={t("moreIncidentActions")}
           items={[
-            {
+            ...(canManage ? [{
               id: isExercises ? "record-incident" : "record-exercise",
               label: isExercises ? t("recordIncident") : t("recordExercise"),
               onClick: () => setDrawer({ kind: "create", defaultExercise: !isExercises }),
@@ -780,7 +783,8 @@ function IncidentsList({
               id: "settings",
               label: t("incidentSettings"),
               onClick: () => setDrawer({ kind: "settings" }),
-            },
+            }] : []),
+            ...csv,
           ]}
         />
       ) : undefined}
@@ -875,22 +879,16 @@ function IncidentsList({
             }
           />
         ) : page && filtered ? (
-          <EmptyState
-            isCompact
+          <OcEmptyState variant="no-results"
             headingLevel={2}
-            title={isExercises ? t("noExercisesMatch") : t("noIncidentsMatch")}
-            description={t("changeOrClearTheFiltersToSee")}
-            actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}
-          />
+            action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+            {isExercises ? t("noExercisesMatch") : t("noIncidentsMatch")}
+          </OcEmptyState>
         ) : page && (
           <OcEmptyState variant="first-use" headingLevel={2}
-            hint={isExercises
-              ? (canManage
-                ? t("recordATabletopDrillOrRecoveryExercise")
-                : t("exercisesSharedThroughYourAuditEngagementsAppear"))
-              : (canManage
-                ? t("startARecordToLogResponseTimelines")
-                : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
+            hint={canManage ? undefined : isExercises
+              ? t("exercisesSharedThroughYourAuditEngagementsAppear")
+              : t("incidentsSharedThroughYourAuditEngagementsAppear")}
             action={canManage ? (
               <Button
                 data-create-action="true" data-command-id="create-incident"

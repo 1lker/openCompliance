@@ -31,15 +31,57 @@ async fn ask(fx: &Fixture, slug: &str, email: &str, documents: &[&str]) -> (Stat
         Method::POST,
         &format!("/api/public/trust-center/{slug}/access-requests"),
         None,
+        // The team reads both names without the characters that are not shown.
         Some(json!({
-            "name": "Ana Lopez",
+            "name": "Ana\u{200b} Lopez\u{202e}",
             "email": email,
-            "organisation": "Example Buyer Ltd",
+            "organisation": "\u{202e}Example Buyer Ltd",
             "purpose": "Vendor security review",
             "documentIds": documents,
         })),
     )
     .await
+}
+
+/// Opens the link of the newest confirmation email to `email`. Its token is only in the email, so the
+/// row gets a known one.
+async fn confirm(fx: &Fixture, slug: &str, email: &str) -> StatusCode {
+    let token = access::random_token().unwrap();
+    sqlx::query(
+        "UPDATE trust_center_unconfirmed_requests SET token_digests = ARRAY[$3::bytea]
+         WHERE workspace_id = $1 AND id = (SELECT max(id) FROM trust_center_unconfirmed_requests
+             WHERE workspace_id = $1 AND requester_email = $2)",
+    )
+    .bind(&fx.workspace)
+    .bind(email)
+    .bind(access::digest_token(&token).unwrap().as_slice())
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let path = format!("/api/public/trust-center/{slug}/access-requests/unconfirmed");
+    let body = Some(json!({ "token": token }));
+    let (status, shown) = call_json(&fx.app, Method::POST, &path, None, body).await;
+    if slug == fx.workspace {
+        assert_eq!(shown["email"], email, "{shown}");
+        // The owner of the address sees all the team will read under it.
+        let read = json!([shown["name"], shown["organisation"], shown["purpose"]]);
+        assert!(
+            read == json!(["Ana Lopez", "Example Buyer Ltd", "Vendor security review"])
+                || read == json!(["Ece Demir", "Example Ltd", null]),
+            "{shown}"
+        );
+        assert_eq!(shown["documents"].as_array().unwrap().len(), 1);
+    } else {
+        assert_eq!(status, StatusCode::NOT_FOUND, "{shown}");
+    }
+    let path = format!("/api/public/trust-center/{slug}/access-requests/confirm");
+    let mut answers = Vec::new();
+    for _ in 0..2 {
+        let body = Some(json!({ "token": token }));
+        answers.push(call_json(&fx.app, Method::POST, &path, None, body).await.0);
+    }
+    assert_eq!(answers[1], StatusCode::NOT_FOUND, "a link works once");
+    answers[0]
 }
 
 async fn requests(fx: &Fixture) -> Value {
@@ -404,7 +446,7 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
 }
 
 /// Erasing the requester of the accepted request `accepted` reaches their other requests, whatever
-/// the case of the address: open access ends, a waiting request is declined, and only the
+/// the case of the address and in either spelling of its domain: open access ends, a waiting request is declined, and only the
 /// acceptance, its version and its time stay. A legal hold on every people record stops it.
 async fn the_requester_is_erased_from_every_request(
     fx: &Fixture,
@@ -441,6 +483,21 @@ async fn the_requester_is_erased_from_every_request(
     )
     .bind(&fx.workspace)
     .bind(&open)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    // Older requests keep a domain in its own letters, newer ones in ASCII. The database and Rust
+    // disagree on the lower case of the first letter.
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET requester_email = CASE id WHEN $2 THEN '\u{130}lker@xn--mller-kva.example'
+             ELSE '\u{130}LKER@m\u{fc}ller.example' END
+         WHERE workspace_id = $1 AND id = ANY($3)",
+    )
+    .bind(&fx.workspace)
+    .bind(&open)
+    .bind([accepted, &open, &waiting])
     .execute(&fx.pool)
     .await
     .unwrap();
@@ -762,6 +819,29 @@ async fn expiry_decline_limits_and_other_workspaces() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(list["requests"], json!([]));
 
+    // Declining many at once reaches only this workspace's waiting requests.
+    ask(&fx, &slug, "bulk@one.example", &[&private_id]).await;
+    let bulk = pending_id(&fx, "bulk@one.example").await;
+    for (cookie, workspace, member, declined) in [
+        (&other, &other_workspace, "omar", 0),
+        (&fx.operator, &fx.workspace, "priya", 1),
+        (&fx.operator, &fx.workspace, "priya", 0),
+    ] {
+        let (status, body) = call_json(
+            &fx.app,
+            Method::POST,
+            "/api/trust-center/access-requests/decline-waiting",
+            Some(cookie),
+            Some(json!({ "workspaceId": workspace, "memberId": member,
+                         "requestIds": [bulk, declined_id, missing] })),
+        )
+        .await;
+        assert_eq!(
+            (status, &body["declined"]),
+            (StatusCode::OK, &json!(declined))
+        );
+    }
+
     // One address has its share of the hour, repeats included, and leaves the rest to others.
     let submissions = async |count: i32| {
         sqlx::query("UPDATE trust_center_intake_limits SET submissions=$2 WHERE workspace_id=$1 AND kind='access_request'")
@@ -916,19 +996,37 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
             "{field}"
         );
     }
+    // A blocked sender gets the same answers, and nothing is kept.
+    for (blocked, file, expected) in [
+        ("{example.org}", "<script>", StatusCode::BAD_REQUEST),
+        ("{example.org}", "Question\nBlocked?", StatusCode::ACCEPTED),
+        ("{}", "<script>", StatusCode::BAD_REQUEST),
+    ] {
+        sqlx::query(
+            "UPDATE trust_center_settings SET blocked_senders = $2::text[] WHERE workspace_id = $1",
+        )
+        .bind(slug)
+        .bind(blocked)
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+        let mut sent = form.clone();
+        sent["file"] = json!(STANDARD.encode(file));
+        let (status, _) = call_json(&fx.app, Method::POST, &upload, None, Some(sent)).await;
+        assert_eq!(status, expected, "{blocked} {file}");
+    }
     for _ in 0..2 {
         assert_eq!(
             call_json(&fx.app, Method::POST, &upload, None, Some(form.clone())).await,
             (StatusCode::ACCEPTED, Value::Null)
         );
     }
+    // Other content under the same ID is a questionnaire of its own.
     let mut changed = form.clone();
     changed["email"] = json!("elsewhere@example.org");
     assert_eq!(
-        call_json(&fx.app, Method::POST, &upload, None, Some(changed))
-            .await
-            .0,
-        StatusCode::BAD_REQUEST
+        call_json(&fx.app, Method::POST, &upload, None, Some(changed)).await,
+        (StatusCode::ACCEPTED, Value::Null)
     );
     let (_, list) = call_json(
         &fx.app,
@@ -939,10 +1037,10 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     )
     .await;
     let records = list["questionnaires"].as_array().unwrap();
-    assert_eq!(records.len(), 1);
-    let record = &records[0];
+    assert_eq!(records.len(), 2);
+    let sent = |record: &&Value| record["requesterEmail"] == "ana@example.org";
+    let record = records.iter().find(sent).unwrap();
     assert_eq!(record["requester"], "Ana");
-    assert_eq!(record["requesterEmail"], "ana@example.org");
     assert_eq!(record["questionCount"], 2);
     let id = record["id"].as_str().unwrap();
     let path = format!("/api/security-questionnaires/{id}");
@@ -991,11 +1089,11 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     }
     assert_eq!(refused[0], refused[1]);
 
-    // One genuine submission plus 199 filler records closes intake until the manager declines one.
+    // Two genuine submissions plus 198 filler records closes intake until the manager declines one.
     sqlx::query("INSERT INTO security_questionnaires
         (workspace_id,request_id,title,requester,requester_email,file_digest,created_by_member_id)
         SELECT $1, 'extra-' || n, 'Q', 'Sender', 'x@example.org', repeat('a',64), 'system:trust-center'
-        FROM generate_series(1,199) n")
+        FROM generate_series(1,198) n")
         .bind(slug).execute(&fx.pool).await.unwrap();
     let mut next = form.clone();
     next["requestId"] = json!("second");
@@ -1037,13 +1135,12 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
         StatusCode::ACCEPTED
     );
 
-    let second: i64 = sqlx::query_scalar(
-        "SELECT id FROM security_questionnaires WHERE workspace_id=$1 AND request_id='second'",
-    )
-    .bind(slug)
-    .fetch_one(&fx.pool)
-    .await
-    .unwrap();
+    let second: i64 =
+        sqlx::query_scalar("SELECT max(id) FROM security_questionnaires WHERE workspace_id=$1")
+            .bind(slug)
+            .fetch_one(&fx.pool)
+            .await
+            .unwrap();
     let path = format!("/api/security-questionnaires/{second}");
     let actor = json!({"workspaceId":slug,"memberId":"manager"});
     let mut answer = actor.clone();
@@ -1618,6 +1715,183 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     }
 }
 
+/// Until its address is confirmed a request is not on the team's list, tells nobody and approves
+/// nothing. One address has at most three waiting, another workspace's link is a missing one, and a
+/// blocked sender is answered like anyone.
+async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, shared: &str) {
+    let kept = async |email: &'static str| {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM trust_center_unconfirmed_requests
+             WHERE workspace_id = $1 AND requester_email = $2",
+        )
+        .bind(&fx.workspace)
+        .bind(email)
+        .fetch_one(&fx.pool)
+        .await
+        .unwrap()
+    };
+    let listed = async |email: &str| {
+        let list = requests(fx).await;
+        let list = list["requests"].as_array().unwrap();
+        list.iter().any(|item| item["requesterEmail"] == email)
+    };
+    assert!(!listed("cy@buyer.example").await && !listed("di@elsewhere.example").await);
+    assert!(outbox.recipients().is_empty());
+
+    let stranger = "stranger@elsewhere.example";
+    let mut answer = Value::Null;
+    for typed in [
+        stranger,
+        stranger,
+        stranger,
+        stranger,
+        "stranger+9@elsewhere.example",
+    ] {
+        let (status, body) = ask(fx, &fx.workspace, typed, &[shared]).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        answer = body;
+    }
+    assert_eq!(kept(stranger).await, 3);
+    assert_eq!(kept("stranger+9@elsewhere.example").await, 0);
+    let other = access::random_token().unwrap();
+    sign_in_as(&fx.pool, &fx.app, &other, "omar", Role::Operator, &[]).await;
+    open_by_default(&fx.pool, &other).await;
+    assert_eq!(confirm(fx, &other, stranger).await, StatusCode::NOT_FOUND);
+    assert!(!listed(stranger).await);
+
+    let block = async |senders: &str| {
+        sqlx::query(
+            "UPDATE trust_center_settings SET blocked_senders = $2::text[] WHERE workspace_id = $1",
+        )
+        .bind(&fx.workspace)
+        .bind(senders)
+        .execute(&fx.pool)
+        .await
+        .unwrap()
+    };
+    block("{blocked.example}").await;
+    for email in ["eve@Blocked.example", "eve@mail.blocked.example"] {
+        let blocked = ask(fx, &fx.workspace, email, &[shared]).await;
+        assert_eq!(blocked, (StatusCode::ACCEPTED, answer.clone()));
+        assert_eq!(kept(email).await, 0);
+    }
+    assert_eq!(
+        ask(fx, &fx.workspace, "ed@notblocked.example", &[shared])
+            .await
+            .0,
+        StatusCode::ACCEPTED
+    );
+    assert_eq!(kept("ed@notblocked.example").await, 1);
+    // Blocked between the request and its confirmation.
+    block("{stranger@elsewhere.example}").await;
+    let confirmed = confirm(fx, &fx.workspace, stranger).await;
+    assert_eq!(confirmed, StatusCode::NO_CONTENT);
+    assert!(!listed(stranger).await);
+    block("{}").await;
+
+    // Still to be sent, it is nobody's; once the email is given up, the team gets it unconfirmed.
+    // Its domain is approved on arrival, but only for an address someone confirmed.
+    let unsent = "ed@buyer.example";
+    ask(fx, &fx.workspace, unsent, &[shared]).await;
+    let state = AppState {
+        pool: fx.pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let hand_over = async || {
+        crate::trust_center::access_requests::hand_over(&state, &fx.workspace, true)
+            .await
+            .unwrap()
+    };
+    let give_up = async |email: &'static str| {
+        sqlx::query(
+            "UPDATE trust_center_unconfirmed_requests SET attempts = 7
+             WHERE workspace_id = $1 AND requester_email = $2",
+        )
+        .bind(&fx.workspace)
+        .bind(email)
+        .execute(&fx.pool)
+        .await
+        .unwrap()
+    };
+    hand_over().await;
+    assert!(!listed(unsent).await);
+    give_up(unsent).await;
+    // As many unconfirmed ones as may wait neither lose it nor refuse a visitor who confirms.
+    sqlx::query(
+        "INSERT INTO trust_center_access_requests
+             (workspace_id, id, requester_name, requester_email, organisation)
+         SELECT $1, md5('full' || n), 'Filler', n || '@full.example', 'Filler'
+         FROM generate_series(1, 200) n",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    hand_over().await;
+    assert_eq!(kept(unsent).await, 1);
+    assert_eq!(requests(fx).await["keptCount"], 1);
+    // They are kept up to a limit, the newest ones.
+    sqlx::query(
+        "INSERT INTO trust_center_unconfirmed_requests
+             (workspace_id, requester_email, request, attempts)
+         SELECT $1, n || '@flood.example', '{}', 7 FROM generate_series(1, 1000) n",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    hand_over().await;
+    assert_eq!(kept(unsent).await, 0);
+    assert_eq!(requests(fx).await["keptCount"], 1000);
+    sqlx::query(
+        "DELETE FROM trust_center_unconfirmed_requests
+         WHERE workspace_id = $1 AND requester_email LIKE '%@flood.example'",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    ask(fx, &fx.workspace, unsent, &[shared]).await;
+    give_up(unsent).await;
+    ask(fx, &fx.workspace, "flo@elsewhere.example", &[shared]).await;
+    let confirmed = confirm(fx, &fx.workspace, "flo@elsewhere.example").await;
+    assert_eq!(confirmed, StatusCode::NO_CONTENT);
+    assert!(listed("flo@elsewhere.example").await);
+    // Someone else typing a confirmed address changes nothing in its request.
+    let confirmed_one = async || {
+        let list = requests(fx).await;
+        let mut items = list["requests"].as_array().unwrap().iter();
+        let found = items.find(|item| item["requesterEmail"] == "flo@elsewhere.example");
+        found.unwrap().clone()
+    };
+    let before = confirmed_one().await;
+    ask(fx, &fx.workspace, "flo@elsewhere.example", &[shared]).await;
+    give_up("flo@elsewhere.example").await;
+    sqlx::query(
+        "DELETE FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND requester_email LIKE '%@full.example'",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    hand_over().await;
+    let list = requests(fx).await;
+    let handed = list["requests"].as_array().unwrap().iter();
+    let handed: Vec<&Value> = handed
+        .filter(|item| item["requesterEmail"] == unsent)
+        .collect();
+    assert_eq!(handed.len(), 1);
+    assert_eq!(handed[0]["status"], "pending");
+    assert_eq!(handed[0]["emailConfirmedAt"], Value::Null);
+    assert_eq!(kept(unsent).await, 0);
+    assert_eq!(confirmed_one().await, before);
+    assert_eq!(list["keptCount"], 1);
+}
+
 /// The requester alone gets the working link, in their language; a mail server that is down undoes
 /// nothing, and no link stays in Activity.
 async fn a_member_approval_mails_the_link_to_the_requester_only(
@@ -1637,6 +1911,7 @@ async fn a_member_approval_mails_the_link_to_the_requester_only(
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    confirm(fx, &fx.workspace, "ece@elsewhere.example").await;
     outbox.sent.lock().unwrap().clear();
     let id = pending_id(fx, "ece@elsewhere.example").await;
     outbox
@@ -1746,13 +2021,20 @@ async fn a_paused_copy_approves_nothing_by_domain() {
             for email in ["cy@buyer.example", "di@elsewhere.example"] {
                 let (status, body) = ask(&fx, &fx.workspace, email, &[&shared]).await;
                 assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+                assert_eq!(body["confirmByEmail"], true);
             }
+            an_unconfirmed_request_reaches_nobody(&fx, &outbox, &shared).await;
+            for email in ["cy@buyer.example", "di@elsewhere.example"] {
+                assert_eq!(confirm(&fx, &fx.workspace, email).await, StatusCode::NO_CONTENT);
+            }
+            pending_id(&fx, "di@elsewhere.example").await;
             assert_eq!(outbox.recipients(), ["cy@buyer.example"]);
             a_member_approval_mails_the_link_to_the_requester_only(&fx, &outbox, &shared).await;
             let mailed = outbox.recipients().len() + 1;
             // Turning off one of an address's links keeps its next request waiting, also while a
             // newer link stays open.
             ask(&fx, &fx.workspace, "cy@buyer.example", &[&shared]).await;
+            confirm(&fx, &fx.workspace, "cy@buyer.example").await;
             let list = requests(&fx).await;
             let older = list["requests"]
                 .as_array()
@@ -1766,6 +2048,7 @@ async fn a_paused_copy_approves_nothing_by_domain() {
             let (status, body) = decide(&fx, &older, "revoke", json!({})).await;
             assert_eq!(status, StatusCode::OK, "{body}");
             ask(&fx, &fx.workspace, "cy@buyer.example", &[&shared]).await;
+            confirm(&fx, &fx.workspace, "cy@buyer.example").await;
             pending_id(&fx, "cy@buyer.example").await;
             assert_eq!(outbox.recipients().len(), mailed);
         },

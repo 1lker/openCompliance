@@ -1,4 +1,4 @@
-use axum::{http::HeaderValue, response::Response};
+use axum::{body::Body, http::HeaderValue, response::Response};
 use serde_json::json;
 use sqlx::PgConnection;
 
@@ -25,11 +25,11 @@ use crate::{
 pub fn redacted_attachment(
     content_type: &str,
     file_name: &str,
-    bytes: Vec<u8>,
+    file: impl Into<Body>,
     original_digest: &str,
     redacted_digest: &str,
 ) -> Response {
-    let mut response = evidence_documents::attachment(content_type, file_name, bytes);
+    let mut response = evidence_documents::attachment(content_type, file_name, file);
     let headers = response.headers_mut();
     headers.insert(HEADER_CONTENT_REDACTED, HeaderValue::from_static("true"));
     if let Ok(value) = HeaderValue::from_str(original_digest) {

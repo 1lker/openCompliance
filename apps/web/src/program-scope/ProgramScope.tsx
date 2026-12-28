@@ -569,15 +569,13 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
               isCompact
               headingLevel={2}
               title={t("scope.emptyPage")}
-              description={t("scope.emptyPageHint")}
             />
           ) : hasSearch ? (
-            <EmptyState
-              isCompact
+            <OcEmptyState variant="no-results"
               headingLevel={2}
-              title={t("scope.noMatches")}
-              actions={<Button label={t("scope.clearSearch")} variant="secondary" onClick={() => box.onChange("")} />}
-            />
+              action={<Button label={t("scope.clearSearch")} variant="secondary" onClick={() => box.onChange("")} />}>
+              {t("scope.noMatches")}
+            </OcEmptyState>
           ) : (
             <OcEmptyState variant="first-use" headingLevel={2}>
               {t(filter === "active" ? "scope.empty" : "scope.emptyRetired")}

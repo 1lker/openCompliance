@@ -26,9 +26,11 @@ use std::{
     time::Duration,
 };
 
+mod people;
 pub(crate) mod settings;
 mod slack;
 mod tracker;
+use people::{Author, mapped_member, refused_members};
 #[cfg(test)]
 pub(crate) use tracker::tests;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -48,6 +50,8 @@ struct Slack {
     team: String,
     secret: String,
     users: HashMap<String, String>,
+    #[serde(skip)]
+    authors: Vec<Author>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +62,8 @@ struct Tracker {
     links: Vec<Link>,
     open: Option<String>,
     done: Option<String>,
+    #[serde(skip)]
+    authors: Vec<Author>,
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -213,24 +219,6 @@ async fn begin(state: &AppState, workspace: &str) -> Result<Tx<'static>> {
     Ok(tx)
 }
 
-async fn member(db: &mut PgConnection, workspace: &str, id: &str) -> Result<Member> {
-    sqlx::query("SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR SHARE")
-        .bind(workspace)
-        .bind(id)
-        .fetch_one(&mut *db)
-        .await?;
-    let actor = sqlx::query_as::<_, Member>(
-        "SELECT * FROM effective_workspace_members WHERE workspace_id=$1 AND member_id=$2",
-    )
-    .bind(workspace)
-    .bind(id)
-    .fetch_one(&mut *db)
-    .await?;
-    if access::ended::has_ended(db, workspace, id).await? {
-        return Err("expired".into());
-    }
-    Ok(actor)
-}
 async fn activity(
     db: &mut PgConnection,
     w: &str,

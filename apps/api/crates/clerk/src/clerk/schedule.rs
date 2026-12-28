@@ -1,21 +1,19 @@
-//! Background scheduler and fenced run execution for the Clerk connector.
+//! Fenced run execution for the Clerk connector.
 //! HTTP calls always run outside database transactions; leases are released on every exit path.
 
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 use sqlx::PgPool;
 
 use super::{
     Config, Trigger, observe,
     rules::CHECK_PARAMETERS,
-    store::{Claim, RunError, claim_due, lock_claim, release, write_run},
+    store::{RunError, write_run},
 };
 use crate::{
-    connector_contract::{
-        Provider,
-        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
-    },
+    connector_contract::{Provider, schedule::LEASE_SECONDS},
     connector_inventory, test_settings,
+    token_account::{self, Claim, TokenAccount},
 };
 
 /// When a run that is about to take the lease must stop reading: its budget is the lease.
@@ -55,28 +53,32 @@ pub async fn run(
             &mut tx,
             config.workspace(),
             Provider::Clerk,
-            claim.inventory_fence,
+            claim.connected_at,
         )
         .await?
         {
             return Err(RunError::Disconnected);
         }
-        if !lock_claim(&mut tx, claim).await? {
+        if !token_account::lock_claim::<Config>(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
+        if !config.still_set_up(&mut tx).await? {
+            return Err(RunError::Disconnected);
+        }
         let id = write_run(&mut tx, config, trigger, member, collected).await?;
-        release(&mut tx, claim).await?;
+        token_account::release::<Config>(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
     }
     .await;
     if recorded.is_err() {
-        release_unrecorded(pool, Provider::Clerk, &claim.workspace, claim.fence).await;
+        token_account::release_unrecorded::<Config>(pool, claim).await;
     }
     recorded
 }
 
-/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on.
+/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on. Returns
+/// whether the database took what the run had to say.
 pub async fn run_logged(
     pool: &PgPool,
     config: &Config,
@@ -84,30 +86,19 @@ pub async fn run_logged(
     deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
-) {
+) -> bool {
     match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
+        Ok(_) | Err(RunError::Disconnected) => true,
         Err(RunError::Superseded) => {
             tracing::warn!(
+                workspace = %claim.workspace,
                 "Clerk run outlived its lease and a later run took it; it recorded nothing"
             );
+            true
         }
-        Err(RunError::Store) => tracing::error!("Clerk run could not be recorded"),
-    }
-}
-
-/// Runs the check whenever the operator's schedule is due.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let deadline = deadline();
-        match claim_due(&pool, config.workspace()).await {
-            Ok(Some(claim)) => {
-                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("Clerk schedule could not be read"),
+        Err(RunError::Store) => {
+            tracing::error!(workspace = %claim.workspace, "Clerk run could not be recorded");
+            false
         }
     }
 }

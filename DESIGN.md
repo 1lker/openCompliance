@@ -23,7 +23,7 @@ The pictures come from a prototype with example data, at 1440 and 360 px. They s
 1. **A page says the result first.** One sentence, built from the page's own data, tells what happened: "Lena Brandt reviewed 21 accounts in Google Workspace, GitHub, and AWS. Three lost access, two had access changed, and 16 stayed as they were." Its first half is in primary ink, the rest calmer. It never gives a verdict such as "compliant" or "ready for audit".
 2. **What waits for work stands first.** The first section holds what is broken or needs a decision. What is in order follows, quieter.
 3. **One strong button on a screen.** The filled button is for the screen's main task. Every other button is quiet. A primary that cannot be pressed yet is neutral.
-4. **Each fact is said once.** Under a group named "Check failed" a row does not say "Check failed" again; it adds something: "2 of 18 checks failed".
+4. **Each fact is said once.** Under a group named "Check failed" a row does not say "Check failed" again; it adds something: "2 of 18 checks failed". A count in the tab, the heading or the panel above does not come back in the line below it. Two numbers that can differ are not a repeat.
 5. **What is missing or unknown is said.** An empty place says in one line what is missing ("No evidence linked"), so a gap never disappears from a page. An unknown value is written out ("No reason recorded"), never left blank and never shown as zero.
 
 ## Preserve visible information and actions
@@ -38,6 +38,8 @@ With the models the owner approved exactly these removals, each in the pull requ
 - **Deciding about accounts:** the `To decide` chip gives way to the three buttons, and keeping a flagged or high-access account asks for a reason.
 - **Connector pages (23 Dec):** the tests table gives way to groups by result, so a row no longer repeats its result; the banners "is disconnected" and "could not be read in full" become the opening sentence. **List of connectors:** the healthy group is named `Working`; the `Connected` chip stays.
 
+- **Helper sentences (25 Dec):** on every screen, the ones that break the rules in ["Words on a screen"](#words-on-a-screen), and the (i) icons that only hold such a sentence. The pull request lists what went.
+
 The prototype left some things out that the real screens keep: selection boxes, the row menu, the side preview, comment counts, the copy-link button, an account's groups, and when each system was read.
 
 Anything else that leaves a screen needs its own question with before and after pictures at 1440 and 360 px. That holds for the pages that follow the models too.
@@ -46,9 +48,40 @@ Anything else that leaves a screen needs its own question with before and after 
 
 - **Header:** title, state, actions. Tabs under it only where the record has more than one page of content.
 - **The panel:** one soft surface with the opening sentence, one proportion bar with its legend and, where the record has a course, its steps with date and person. Pressing a step goes to its section. A record without a course has a shorter panel, so the work stays in the first window.
-- **The facts** (owner, dates, systems, requirements) stand to the right, label over value, with no box, and stay in view. On a phone the most important two stand under the title and the rest after the content.
+- **The facts** (owner, dates, systems, requirements) stand to the right, label beside value on one edge, with no box, and stay in view.
+- **Where they have no room beside the content** (a phone, a tablet), they stand under the title as pills, in this order: the state on a phone, who owns the record, when it is due. The others open in place behind "3 more"; one alone is shown. Then the main action, first in its row. The owner's pill needs no word for it; any other person's says the role. A fact that is late or missing is among the pills, in words. A fact that is a sentence stands in the opened part with its label.
 - **The sections** follow the decision: `Needs work`, then `In place`; or `What changed`, then `Kept with high access`. A row has a mark, a title with one quiet line under it, and at its end the result with its date and at most one button.
 - On the pages that follow, the first section is: a risk's missing treatments, a vendor's overdue review and missing documents, a policy's people who have not acknowledged it, an incident's timeline. Each is designed with its own data before it is built.
+
+## Histories and texts
+
+A page never stacks bare lines of text. What happened goes on a timeline; what the record says goes beside its question.
+
+- **History** is a `Timeline` of `TimelineEntry`, newest first. Each event has a round mark with the sign of what
+  happened, its name in semibold with the state after it, and who and when at the end of that line (under the name on a
+  phone). Its text, or only the fields that changed, stands below. 28 px between two events, 12 inside one.
+- The mark is grey. Green, amber and red are for an event that settled something, asks for care or went against the
+  record: approved, reopened, rejected.
+- **A log** of many short events (the Activity log, a record's Activity tab) is a `Timeline` with `kind="log"`: what the
+  event was about stands beside its name, so an event takes one line on a computer. The sign comes from `eventSign`.
+- **A conversation** is made of `MessageEntry`: the writer's initials at the left, the name and time on one line, the text
+  under the name at reading size. Replies stand inside the message they answer, on the text's edge.
+- At most two facts beside the time. A file, a next date or a third fact is a line under the text.
+- **Texts of a record** (scope, criteria, cause, decision) are `RecordTexts`: the question on the left, the answer beside
+  it at reading size, at most 42rem wide. On a phone the question stands over its answer. A single text needs no label;
+  its section title says what it is.
+
+## Words on a screen
+
+The owner's words on 25 Dec 2026: far too much description text everywhere. A screen explains itself through its layout and the names of its headings, fields and buttons.
+
+1. **A helper sentence stands only where a reader would otherwise decide wrongly**: a step that cannot be undone, something missing or not read, who will see it, a required format or limit. What a decision will do, said before it is taken, stays too, only shorter.
+2. **It never repeats** the heading, field, button or status beside it, never says what the page is, and never explains a control in view. That holds for the text behind an (i) too: an (i) that only says this goes.
+3. **At most 12 words, one sentence, one per section.** A field's help has at most 8 words; an example in the field is better. A confirmation is a question that names the act, and one line with the consequence.
+4. **In its place, in this order:** a better name for the heading, field or button; a labelled fact; an (i) beside the label for what is rarely needed.
+5. **Limits stay in view, in a few words:** "3 of 17 regions not read", "Cannot be undone".
+
+"1 answered request" with "Waiting for the audit team to accept the answer." under it becomes "1 answer waits for the audit team". Before a sentence goes, a fact found nowhere else moves into the name or a short line. Failure texts, emails and text people wrote are not helper sentences. `pnpm --dir apps/web lint` refuses a new one over 12 words.
 
 ## The list
 
@@ -76,6 +109,7 @@ Pixels, as size / line height. They reach screens through tokens and shared comp
 | Page title, semibold | 28 / 36 | 24 / 32 |
 | Opening sentence, semibold | 24 / 32, in a short panel 22 / 30 | 21 / 28 |
 | Section title, semibold | 17 / 24 | 17 / 24 |
+| Title of a part inside a section, semibold | 15 / 22 | 15 / 22 |
 | Row title, medium | 15 / 22 | 15 / 22 |
 | Second line and facts | 14 and 13 | 14 and 13 |
 | Space between sections | 48 | 40 |
@@ -83,14 +117,15 @@ Pixels, as size / line height. They reach screens through tokens and shared comp
 | Corner of a row's fill | 12 | 12 |
 | Proportion bar over a page | 12 high | 12 high |
 | Tab | 32 high, pill | 32 high, 44 to touch |
-| Content | 770, and 208 for the facts beside it; lists and work screens 1120 | one column |
+| Content | 784 at most, and 304 for the facts beside it; lists and work screens 1120 | one column |
 
 Text and rows start on the page title's edge; a row's fill reaches 12 past it. Pages not yet moved to a model keep the sizes in [Colour, type, size and motion](docs/design/reference/foundations.md).
 
 ## Colour
 
 - Colour is for a state, the main button and whatever is on. An on state (current tab, applied filter, chosen option, selected row) shows the accent, never grey. The one exception is where you are: the current page in the sidebar and in Settings is a neutral fill.
-- Failed is red, attention orange, passed and connected green, insufficient evidence blue, not started a grey dashed ring. The same result has the same colour on every screen.
+- Failed is red, attention orange, passed and connected green, insufficient evidence blue, not started a grey dashed ring, does not apply a grey slashed ring. The same result has the same colour on every screen.
+- Late reads the same everywhere: while it is open, `Overdue` in red with its due date; once it is over, a quiet chip with a clock and the word, such as `Closed late` ([forms](docs/design/reference/status.md)).
 - Colour is never the only sign: a mark has its own shape and its word.
 - Every colour is a step of a scale in `appearance.tsx`. No hex value in a screen, and no gradient or glow.
 
@@ -110,6 +145,7 @@ These stand until the product owner changes them. The dates are the days of the 
 - **Tabs have one style**: pills, the current one in the accent's tint (18 Dec).
 - **The way back stands in the top row**, before the workspace's name, never above the title (18 Dec).
 - **One thing scrolls** on a page (16 Dec).
+- **Histories are a timeline with a sign per event, and a record's texts stand beside their questions**, on every page (25 Dec).
 - **Evidence > Requests** has no words beside its select-all box (18 Dec).
 - **A window that is no side panel stands in the middle**, both ways, over a dim: dialogs, Settings and the search window. Side panels stay at the side (24 Dec). On a touch screen the search window stands at the top, clear of the keyboard.
 - **A key is flat**: a hairline and no fill, the same everywhere (24 Dec).

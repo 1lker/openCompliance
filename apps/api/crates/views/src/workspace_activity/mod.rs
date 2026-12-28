@@ -62,9 +62,19 @@ pub(crate) struct ActivityNameChange {
     pub(crate) current_name: String,
 }
 
-/// The framework an event is about, named as it was then, or the person, by the name they have now.
+/// The optional areas a change switched off (`hidden`) and on (`shown`), by the names `hiddenAreas` uses.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityAreasChange {
+    pub(crate) hidden: Vec<String>,
+    pub(crate) shown: Vec<String>,
+}
+
+/// The framework an event is about, named as it was then, or the person or asset, by the name they have now;
+/// or a setting, with no name of its own and its values before and after as the other two names.
 /// The three names can be people's names, which AI assistants never receive. A person has none for a
-/// reader who may not open People, or once they were erased.
+/// reader who may not open People, or once they were erased; an asset has none for a reader who may not
+/// open Assets, or once it was deleted.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProgramRecord {
@@ -107,6 +117,12 @@ fn directory_name_sql(id: &str) -> String {
     )
 }
 
+/// SQL: the name the asset an event is about has now; NULL for an event about anything else and for an asset
+/// that was deleted.
+const ASSET_NAME_SQL: &str = "CASE WHEN a.kind LIKE 'asset\\_%' THEN (
+    SELECT asset.name FROM assets asset
+    WHERE asset.workspace_id = a.workspace_id AND asset.id = (a.program_record->>'id')::bigint) END";
+
 /// SQL: `person_change` and `program_record` as [`PersonChange`] and [`ProgramRecord`]. A manager
 /// without a name is given as `#` and their ID, so that they do not read as nobody.
 fn people_sql() -> String {
@@ -119,6 +135,8 @@ fn people_sql() -> String {
          CASE WHEN a.kind LIKE 'people\\_%' AND a.program_record IS NOT NULL THEN jsonb_build_object(
                   'id', a.program_record->>'id', 'displayName', {person},
                   'previousName', {previous}, 'currentName', {current})
+              WHEN a.kind LIKE 'asset\\_%' AND a.program_record IS NOT NULL THEN
+                  a.program_record || jsonb_build_object('displayName', {ASSET_NAME_SQL})
               ELSE a.program_record END AS program_record",
         corrected = directory_name_sql("a.person_change->>'personId'"),
         person = directory_name_sql("a.program_record->>'id'"),
@@ -184,6 +202,11 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) name_change: Option<ActivityNameChange>,
+    /// The optional areas a `workspace_areas_changed` event switched off and on. Absent when it was not kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) areas_change: Option<ActivityAreasChange>,
     /// The title now of the task `syncRecord` names.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -770,6 +793,7 @@ impl ActivityEvent {
             presets: None,
             custom_role_name: None,
             name_change: None,
+            areas_change: None,
             task_title: None,
             control_review_outcome: None,
             linked_evidence: None,
@@ -884,7 +908,8 @@ impl ActivityEvent {
         })
     }
 
-    /// Leaves out what only the People register shows about a person (names, emails, departments), and the names only
+    /// Leaves out what only the People register shows about a person (names, emails, departments), an asset's name, which
+    /// for an account is a person's email, and the names only
     /// Privacy and Governance show: a processing activity's name and a governance record's title.
     fn withhold_people(&mut self) {
         if let Some(change) = &mut self.person_change {
@@ -892,7 +917,7 @@ impl ActivityEvent {
             change.previous = None;
             change.new = None;
         }
-        if self.kind.starts_with("people_")
+        if (self.kind.starts_with("people_") || self.kind.starts_with("asset_"))
             && let Some(record) = &mut self.program_record
         {
             record.display_name = None;
@@ -1136,7 +1161,7 @@ fn select_prefix() -> String {
                 a.policy_id::text AS policy_id, a.policy_revision, receipt.typed_name, receipt.acknowledged_revision_digest,
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.previous_presets, a.presets, a.custom_role_change->>'name' AS custom_role_name,
-                {name_change}, resolved.task_title, resolved.control_review_outcome,
+                {name_change}, a.workspace_areas_change AS areas_change, resolved.task_title, resolved.control_review_outcome,
                 resolved.linked_evidence,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
@@ -1750,6 +1775,7 @@ pub async fn export(
     let mut encoder = export::ActivityExportEncoder::new(
         &member.workspace_id,
         query.format,
+        query.separator,
         &filters,
         MAX_OBJECT_BYTES,
     )?;

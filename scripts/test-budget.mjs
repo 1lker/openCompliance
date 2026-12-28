@@ -10,8 +10,11 @@
 // in apps/web/tests/**/*.spec.ts. `test.skip(condition, reason)` inside a test skips it and is not
 // a test; `test.describe`, `test.step`, `test.use`, `test.beforeEach` and the like are not tests.
 // Rust tests: `#[test]` and `#[tokio::test...]` attributes in .rs files under apps/ and crates/.
+//
+// It also fails, label or not, when a crate whose Cargo.toml says `test = false` holds a test:
+// Cargo builds no test binary for it, so that test would never run.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -47,6 +50,16 @@ const counts = {
   rust: count(["apps", "crates"], ".rs", RUST),
 };
 
+/** The `[lib]` table of a Cargo.toml that turns the crate's test binary off. */
+const TESTS_OFF = /^\[lib\]\n(?:(?!\[).*\n)*?test\s*=\s*false\b/m;
+const untested = [...files(join(root, "apps"), "Cargo.toml")]
+  .filter((manifest) => TESTS_OFF.test(readFileSync(manifest, "utf8")))
+  .map((manifest) => relative(root, dirname(manifest)))
+  .filter((crate) => count([join(crate, "src")], ".rs", RUST) > 0);
+for (const crate of untested) {
+  console.error(`${crate} holds a test that never runs: delete "test = false" from its Cargo.toml.`);
+}
+
 const budget = JSON.parse(readFileSync(join(root, "tests-budget.json"), "utf8"));
 const allow = process.argv.includes("--allow");
 let over = false;
@@ -72,4 +85,4 @@ for (const [name, actual] of Object.entries(counts)) {
 }
 
 if (over && allow) console.log("The `tests-budget` label is set: the budget is not enforced on this pull request.");
-process.exit(over && !allow ? 1 : 0);
+process.exit(untested.length > 0 || (over && !allow) ? 1 : 0);

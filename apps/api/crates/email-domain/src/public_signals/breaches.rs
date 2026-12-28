@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use super::{Lookup, is_plain, is_public, security_txt::STORABLE_YEARS};
+use super::{Lookup, is_public, plain, security_txt::STORABLE_YEARS};
 
 const CATALOGUE: &str = "https://haveibeenpwned.com/api/v3/breaches";
 
@@ -125,12 +125,7 @@ fn notice(entry: Value) -> Option<BreachNotice> {
 
 /// Text the record may show: trimmed, with only plain characters, at most [`MAX_TEXT`] long.
 fn text(raw: &str) -> Option<String> {
-    let kept: String = raw
-        .trim()
-        .chars()
-        .filter(|c| is_plain(*c))
-        .take(MAX_TEXT)
-        .collect();
+    let kept = plain(raw.trim(), MAX_TEXT);
     (!kept.is_empty()).then_some(kept)
 }
 

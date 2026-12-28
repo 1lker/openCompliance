@@ -67,7 +67,8 @@ export function RequestAccessDialog({
   initialSelection: readonly string[];
   ndaRequired: boolean;
   onClose: () => void;
-  onSent: () => void;
+  /** `confirmByEmail`: the team sees the request only once the visitor confirms it from an email. */
+  onSent: (confirmByEmail: boolean, email: string) => void;
 }) {
   const { t } = useTranslation("trust-center");
   const [name, setName] = useState("");
@@ -91,7 +92,7 @@ export function RequestAccessDialog({
     setBusy(true);
     setError("");
     try {
-      await requestTrustCenterAccess(slug, {
+      const confirmByEmail = await requestTrustCenterAccess(slug, {
         name: name.trim(),
         email: email.trim(),
         organisation: organisation.trim(),
@@ -100,7 +101,7 @@ export function RequestAccessDialog({
         language: isLanguage(i18n.language) ? i18n.language : fallbackLanguage,
         documentIds: documents.filter((doc) => selected.has(doc.id)).map((doc) => doc.id),
       });
-      onSent();
+      onSent(confirmByEmail, email.trim());
     } catch (cause) {
       setError(failureMessage(cause));
     } finally {

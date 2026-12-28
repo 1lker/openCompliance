@@ -30,5 +30,6 @@ export const controlEventLabels = new Map([
   [dueDateChanged, () => translate("evidenceRequestDueDateChanged")],
   ["framework_requirement_mapped", () => translate("frameworkRequirementMappedToAControl")],
   ["framework_requirement_unmapped", () => translate("frameworkRequirementUnmappedFromAControl")],
+  ["control_suggestion_dismissed", () => translate("suggestedControlDismissed")],
   ["control_scope_unlinked", () => translate("scopeAssignmentRemovedFromControl")],
 ]);

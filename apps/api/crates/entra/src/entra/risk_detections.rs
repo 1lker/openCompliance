@@ -591,7 +591,7 @@ fn classify_risk_detection(detection: &RiskDetection, read_at: DateTime<Utc>) ->
 
 fn add_gap(coverage: Coverage, observed: bool, error: SourceError) -> Coverage {
     match error {
-        SourceError::Refused => coverage
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => coverage
             .and(observed, CoverageReason::MissingPermission)
             .and(observed, CoverageReason::OutOfLicence),
         SourceError::NotFound => coverage.and(observed, CoverageReason::OutOfLicence),
@@ -601,7 +601,7 @@ fn add_gap(coverage: Coverage, observed: bool, error: SourceError) -> Coverage {
 
 fn read_error_text(error: SourceError) -> String {
     match error {
-        SourceError::Refused => format!(
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => format!(
             "Not observed: Microsoft Graph refused the request (403 or licence refusal). Requires {IDENTITY_RISK_EVENT_READ} and {ENTRA_ID_P2_LICENCE}."
         ),
         SourceError::NotFound => format!(

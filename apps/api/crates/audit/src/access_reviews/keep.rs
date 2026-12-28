@@ -12,8 +12,8 @@ use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AccessDecision, AccessReviewDetail, TEXT_MAX, bound_to_session, lock_open_review, read_detail,
-    reviewer_scope, work,
+    AccessDecision, AccessReviewDetail, TEXT_MAX, bound_to_session, departures, lock_open_review,
+    read_detail, reviewer_scope, work,
 };
 use crate::{ApiError, AppError, AppState, ErrorCode, access, access::Member, errors, validation};
 
@@ -58,7 +58,7 @@ pub struct DecideAccessAccounts {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "One is the viewer's own account (access_review_own_account), or the session does not match; nothing is kept", body = ApiError),
         (status = 404, description = "Access review or an account unavailable in this scope; nothing is kept", body = ApiError),
-        (status = 409, description = "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is kept", body = ApiError),
+        (status = 409, description = "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left) or one is marked as leaving (revision_changed); nothing is kept", body = ApiError),
         (status = 500, description = "Decisions could not be stored", body = ApiError)
     )
 )]
@@ -88,7 +88,7 @@ pub async fn keep(
     path = "/api/access-reviews/{id}/decisions/several",
     operation_id = "decideAccessReviewAccounts",
     description = "Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. \
-        The web app offers this only for accounts without a warning. The server does not judge an account's risk and does not refuse one that has a warning.",
+        The web app offers this only for accounts without a warning. The server refuses an account marked as left or leaving, which is decided on its own; it judges no other risk.",
     params(("id" = String, Path, description = "Access review ID")),
     request_body = DecideAccessAccounts,
     responses(
@@ -97,7 +97,7 @@ pub async fn keep(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "One is the viewer's own account (access_review_own_account), or the session does not match; nothing is decided", body = ApiError),
         (status = 404, description = "Access review or an account unavailable in this scope; nothing is decided", body = ApiError),
-        (status = 409, description = "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is decided", body = ApiError),
+        (status = 409, description = "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left) or one is marked as left or leaving (revision_changed); nothing is decided", body = ApiError),
         (status = 500, description = "Decisions could not be stored", body = ApiError)
     )
 )]
@@ -173,11 +173,31 @@ async fn decide_undecided(
     if found.iter().any(|(_, decided)| *decided) {
         return Err(errors::conflict(ErrorCode::AccessReviewAccountDecided));
     }
+    let departures = departures::read(&mut tx, member, id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    if decision == AccessDecision::Keep
+        && accounts.len() > 1
+        && accounts
+            .iter()
+            .any(|account| departures.gone(&account.to_string()))
+    {
+        return Err(errors::conflict(ErrorCode::AccessReviewPersonLeft));
+    }
+    // Nobody says here which marks they read, so an account that has one is decided on its own.
+    if accounts
+        .iter()
+        .any(|account| !departures.is_shown(&account.to_string(), None))
+    {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    // A mark that an account decided again had before stays with that earlier decision.
     sqlx::query(
-        "UPDATE access_review_accounts
+        "UPDATE access_review_accounts account
          SET decision = $5, reason = $6, decided_by_member_id = $4,
-             decided_at = statement_timestamp()
-         WHERE workspace_id = $1 AND review_id = $2 AND id = ANY($3)",
+             decided_at = statement_timestamp(), departure_state = NULL,
+             departure_last_day = NULL, departure_hr_only = NULL, departure_hr_active = NULL
+         WHERE account.workspace_id = $1 AND account.review_id = $2 AND account.id = ANY($3)",
     )
     .bind(&member.workspace_id)
     .bind(id)

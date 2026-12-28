@@ -1749,15 +1749,16 @@ async fn deployment_oidc_policy_supersedes_workspace_saml(env: &OidcTestEnv) {
         },
         Path::new("unused"),
     );
-    let post = |app: &Router| {
+    let send = |app: &Router, form: String| {
         app.clone().oneshot(
             Request::post(format!("/api/saml/{}/acs", env.workspace))
                 .header(header::ORIGIN, OIDC_ORIGIN)
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-                .body(Body::from(form.clone()))
+                .body(Body::from(form))
                 .unwrap(),
         )
     };
+    let post = |app: &Router| send(app, form.clone());
     for router in [&env.router, &preview] {
         assert_eq!(
             location(&post(router).await.unwrap()),
@@ -1773,6 +1774,13 @@ async fn deployment_oidc_policy_supersedes_workspace_saml(env: &OidcTestEnv) {
         location(&post(&env.router).await.unwrap()),
         "/?signIn=not_finished"
     );
+    // The page that asks first posts back to itself. Under `no-referrer` a browser would send
+    // `Origin: null` with that form, which is refused.
+    let asked = send(&preview, form.replace("&confirm=yes", ""))
+        .await
+        .unwrap();
+    assert_eq!(asked.status(), StatusCode::OK);
+    assert_eq!(asked.headers()[header::REFERRER_POLICY], "same-origin");
     let response = post(&preview).await.unwrap();
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     let cookie = response.headers()[header::SET_COOKIE]

@@ -15,7 +15,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ConnectionFact } from "../test-catalog/ConnectionFact";
 import { testHref } from "../test-catalog/display";
-import { TestOwnerFact } from "../test-catalog/TestOwnerFact";
+import { hasTestOwnership, TestOwnerFact, TestOwnership } from "../test-catalog/TestOwnerFact";
 import { TestTicketLine, useHasTicket, useOpenTicket } from "../test-tickets/TestTicket";
 import { DateText } from "../ui/DateText";
 import { DescriptionTip } from "../ui/DescriptionTip";
@@ -31,6 +31,8 @@ import {
   MachineText,
   Page,
   PageFailure,
+  RecordText,
+  RecordTexts,
   Region,
   RegisterTable,
   TightStack,
@@ -46,11 +48,12 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRouteRestricted } from "../workspace-session/selectors";
-import { conditionsText, joinConditions, sourceLabel } from "./conditions";
+import { conditionsText, joinConditions, passesWhenText, sourceLabel } from "./conditions";
 import { hidesOldPass, ReportStateText, ResultCounts } from "./CustomRules";
+import { CustomRuleOutcome, ResourcesToReview } from "./CustomRuleOutcome";
 import CustomTestDrawer from "./CustomTestDrawer";
 import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
-import { EvaluatedResources, EvaluationCaution, EvaluationTally } from "./EvaluationSummary";
+import { EvaluationCaution, EvaluationTally, UnmatchedFacts } from "./EvaluationSummary";
 import { useCustomRule } from "./queries";
 import { cadenceLabel, isConnectedTest, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
@@ -64,7 +67,7 @@ function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
     <InlineRow>
       <CheckResultBadge result={result.result} />
-      {result.evaluation && <EvaluationTally evaluation={result.evaluation} />}
+      {result.evaluation && <EvaluationTally evaluation={result.evaluation} conditions={result.conditions} />}
       {!result.evaluation && result.coverage !== "complete" && (
         <Text type="supporting" color="secondary">
           {result.coverageReason ? t("rules.coverageReason", { coverage, reason: result.coverageReason }) : coverage}
@@ -285,7 +288,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         />
       ) : undefined}
       plainFacts
-      leadFacts={[t("rules.latest"), test ? t("customTests.owner") : t("rules.state")]}
+      leadFacts={[t("rules.latest"), t("customTests.connection"), test ? t("customTests.owner") : t("rules.state")]}
       facts={(
         <Facts placement="page">
           {loaded.sourceDisconnectedAt && !rule.retirement && (
@@ -313,11 +316,22 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
                 <MetadataListItem label={t("customTests.collected")}><DateText value={latest.collectedAt} withTime /></MetadataListItem>
               )}
               {!rule.retirement && <MetadataListItem label={t("customTests.runs")}>{t("customTests.runsAfter")}</MetadataListItem>}
-              <MetadataListItem label={t("rules.source")}>{sourceLabel(test.conditions.source)}</MetadataListItem>
+              <MetadataListItem label={t("rules.source")}>{sourceLabel(test.conditions)}</MetadataListItem>
+              {test.conditions.comparedWith && (
+                <MetadataListItem label={t("customTests.compare.with")}>
+                  {sourceLabel(test.conditions.comparedWith)}
+                  {latest && <UnmatchedFacts evaluation={latest} conditions={test.conditions} readAt />}
+                </MetadataListItem>
+              )}
               {access.role === "operator" && !rule.retirement && (
                 <MetadataListItem label={t("customTests.owner")}>
                   <TestOwnerFact access={access} ruleId={rule.id} owner={loaded.owner} onChanged={detail.retry}
                     onReload={detail.retry} onAccessChange={onAccessChange} />
+                </MetadataListItem>
+              )}
+              {access.role === "operator" && !rule.retirement && hasTestOwnership(access, loaded.owner) && (
+                <MetadataListItem label={t("security-operations:remediation.ownership")}>
+                  <TestOwnership access={access} ruleId={rule.id} owner={loaded.owner} onChanged={detail.retry} onAccessChange={onAccessChange} />
                 </MetadataListItem>
               )}
             </>
@@ -333,19 +347,21 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         </Facts>
       )}
     >
+      <CustomRuleOutcome entry={entry} latest={detail.page === 1 ? results[0] : undefined} isReviewer={access.role === "reviewer"} />
       {latest && (
         <Region title={t("customTests.resources")} level={2}>
           <EvaluationCaution evaluation={latest} />
           {latest.resources.length > 0
-            ? <EvaluatedResources resources={latest.resources} total={latest.failed + latest.undecided} />
-            : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
+            ? <ResourcesToReview evaluation={latest} conditions={results[0]?.conditions ?? null} />
+            : latest.failed + latest.undecided > 0 ? <Text color="secondary">{t("customTests.namesHidden")}</Text>
+              : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
           {ticketAction}
         </Region>
       )}
       <Region title={t("rules.results")} level={2} meta={results.length > 0 ? t("rules.newest") : undefined}>
         {results.length === 0 && page === 1 ? (
           rule.retirement
-            ? <EmptyState isCompact headingLevel={3} title={t("rules.noResults")} description={t("rules.noResultsHint")} />
+            ? <EmptyState isCompact headingLevel={3} title={t("rules.noResults")} />
             : <EmptyState isCompact headingLevel={3} title={t("rules.noResult")}
               description={test ? t("customTests.noResultHint") : t("rules.noResultHint")} />
         ) : (
@@ -364,43 +380,42 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         {!latest && ticketAction}
       </Region>
       <Region title={t("rules.definition")} level={2}>
-        <Facts placement="stack">
-          <MetadataListItem label={t("rules.identifier")}><Identifier value={rule.id} label={t("rules.ruleIdentifier")} isWhole /></MetadataListItem>
+        <RecordTexts>
+          <RecordText label={t("rules.identifier")}><Identifier value={rule.id} label={t("rules.ruleIdentifier")} isWhole /></RecordText>
           {test ? (
             <>
-              <MetadataListItem label={t("customTests.appliesTo")}>
+              <RecordText label={t("customTests.appliesTo")}>
                 {test.conditions.appliesTo.length > 0
                   ? joinConditions(test.conditions.appliesTo, "all") : t("customTests.everyResource")}
-              </MetadataListItem>
-              <MetadataListItem label={t("rules.passesWhen")}>
-                {joinConditions(test.conditions.passesWhen, test.conditions.match)}
-              </MetadataListItem>
+              </RecordText>
+              <RecordText label={t("rules.passesWhen")}>
+                {passesWhenText(test.conditions)}
+              </RecordText>
             </>
           ) : (
             <>
-              <MetadataListItem label={t("rules.passesWhen")}>{rule.passesWhen}</MetadataListItem>
-              <MetadataListItem label={t("rules.failsWhen")}>{rule.failsWhen}</MetadataListItem>
-              <MetadataListItem label={t("rules.partialCoverage")}>
+              <RecordText label={t("rules.passesWhen")}>{rule.passesWhen}</RecordText>
+              <RecordText label={t("rules.failsWhen")}>{rule.failsWhen}</RecordText>
+              <RecordText label={t("rules.partialCoverage")}>
                 {t("rules.partialHint")}
-              </MetadataListItem>
+              </RecordText>
             </>
           )}
-          <MetadataListItem label={t("rules.defined")}>
+          <RecordText label={t("rules.defined")}>
             <Person person={rule.createdBy} secondary={<DateText value={rule.createdAt} />} inline />
-          </MetadataListItem>
-          {rule.version > 1 && <MetadataListItem label={t("rules.version")}>{formatInlineCount(rule.version)}</MetadataListItem>}
+          </RecordText>
+          {rule.version > 1 && <RecordText label={t("rules.version")}>{formatInlineCount(rule.version)}</RecordText>}
           {rule.retirement && (
-            <MetadataListItem label={t("rules.retired")}>
+            <RecordText label={t("rules.retired")}>
               <Person person={rule.retirement.retiredBy} secondary={<DateText value={rule.retirement.retiredAt} />} inline />
-            </MetadataListItem>
+            </RecordText>
           )}
-        </Facts>
+        </RecordTexts>
       </Region>
       {access.role === "operator" && test && (
         <Region title={t("customTests.controls")} level={2}>
           {loaded.checkedControls.length === 0 ? (
-            <EmptyState isCompact headingLevel={3} title={t("customTests.noControls")}
-              description={actions.canManage ? t("customTests.noControlsHint") : undefined} />
+            <EmptyState isCompact headingLevel={3} title={t("customTests.noControls")} />
           ) : (
             <TightStack>
               {loaded.checkedControls.map((control) => (

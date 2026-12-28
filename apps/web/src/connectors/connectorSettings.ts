@@ -78,6 +78,15 @@ export function readAgainAfterConnectorReload(queryClient: QueryClient): void {
   }
 }
 
+/**
+ * Call after a disconnect that deleted the connector's key: its connection form asks for one at once, and the rest is
+ * read again once the server has loaded its connectors without it.
+ */
+export function readAgainAfterKeyDeleted(queryClient: QueryClient, access: WorkspaceAccess, provider: ConnectorProvider): void {
+  void queryClient.invalidateQueries({ queryKey: connectorSettingsKey(access, provider), exact: true });
+  readAgainAfterConnectorReload(queryClient);
+}
+
 /** How long a save waits for the server to load its connectors again, and how often it asks meanwhile. */
 const RELOAD_WAIT_MS = 30_000;
 const RELOAD_ASK_MS = 1_000;
@@ -221,6 +230,7 @@ export async function switchConnector(access: WorkspaceAccess, provider: Connect
 
 /** Certificates of a private authority: kept like a secret, but no credential that can be replaced on its own. */
 export const certificateSettings: ReadonlySet<string> = new Set([
+  "OPEN_COMPLIANCE_GITHUB_CA_FILE",
   "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
   "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
 ]);

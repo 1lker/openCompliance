@@ -27,6 +27,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "remediation_task",
   "corrective_action",
   "expired_exception",
+  "policy_exception_ending",
   "risk_acceptance_review",
   "risk_review",
   "vendor_review",

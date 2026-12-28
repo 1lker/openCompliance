@@ -23,7 +23,7 @@ use serde_json::json;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{OPENAPI_TAG, PAGE_SIZE, asset_id, decisions};
+use super::{OPENAPI_TAG, PAGE_SIZE, activity, asset_id, decisions};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -263,15 +263,7 @@ async fn change(
         .execute(&mut *connection)
         .await
         .map_err(errors::database_input)?;
-        access::event(
-            connection,
-            &member.workspace_id,
-            &member.member_id,
-            "asset_updated",
-            None,
-        )
-        .await
-        .map_err(errors::database_unavailable)?;
+        activity(&mut *connection, member, "asset_updated", &changed).await?;
     }
     record_owner_batch(
         connection,

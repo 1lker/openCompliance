@@ -11,6 +11,7 @@ use std::{
 };
 
 use axum::Extension;
+use chrono::{DateTime, Utc};
 use open_compliance_core::{installation_identity, server_secret::EncryptionSecret};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use tokio::time::Instant;
@@ -22,7 +23,7 @@ use crate::{
         health::provider_display_name,
         schedule::{self, LEASE_SECONDS, POLL_INTERVAL},
     },
-    connector_inventory::SecretReference,
+    connector_inventory::{self, SecretReference},
     saved_settings::{self, Candidate, Change, Current, WorkspaceSecrets},
 };
 
@@ -127,7 +128,7 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
         async move {
             match self.token() {
                 TokenSource::File(_) => Ok(true),
-                TokenSource::Saved { .. } => Ok(own_account::<Self>(connection, self.workspace())
+                TokenSource::Saved { .. } => Ok(own_target::<Self>(connection, self.workspace())
                     .await?
                     .as_deref()
                     == Some(self.target())),
@@ -137,7 +138,7 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
 }
 
 /// The account `workspace` saved for itself, while its own settings are in use.
-async fn own_account<A: TokenAccount>(
+async fn own_target<A: TokenAccount>(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<String>, sqlx::Error> {
@@ -171,8 +172,8 @@ pub enum Connector<A: TokenAccount> {
 
 impl<A: TokenAccount> Connector<A> {
     /// The connector of a server in `single` mode.
-    pub fn of(account: Arc<A>) -> Arc<Self> {
-        Arc::new(Self::Workspace(account))
+    pub fn of(source: Arc<A>) -> Arc<Self> {
+        Arc::new(Self::Workspace(source))
     }
 
     /// The connector of a server in `multi` mode: each workspace's administrator saves that
@@ -192,7 +193,7 @@ impl<A: TokenAccount> Connector<A> {
     /// The one workspace a server in `single` mode collects for; none in `multi` mode.
     pub fn workspace(&self) -> Option<&str> {
         match self {
-            Self::Workspace(account) => Some(account.workspace()),
+            Self::Workspace(source) => Some(source.workspace()),
             Self::EachWorkspace { .. } => None,
         }
     }
@@ -205,21 +206,21 @@ impl<A: TokenAccount> Connector<A> {
         workspace: &str,
     ) -> Result<Option<Arc<A>>, sqlx::Error> {
         match self {
-            Self::Workspace(account) => {
-                Ok((account.workspace() == workspace).then(|| account.clone()))
+            Self::Workspace(source) => {
+                Ok((source.workspace() == workspace).then(|| source.clone()))
             }
             Self::EachWorkspace {
                 pool,
                 secrets,
                 client,
             } => {
-                let account = own_account::<A>(connection, workspace).await?;
-                Ok(account.map(|account| {
+                let target = own_target::<A>(connection, workspace).await?;
+                Ok(target.map(|target| {
                     let token = TokenSource::Saved {
                         pool: pool.clone(),
                         secrets: secrets.clone(),
                     };
-                    Arc::new(A::new(workspace.to_owned(), account, token, client.clone()))
+                    Arc::new(A::new(workspace.to_owned(), target, token, client.clone()))
                 }))
             }
         }
@@ -242,6 +243,9 @@ pub async fn configured_for<A: TokenAccount>(
 #[derive(Clone, Debug)]
 pub struct Claim {
     pub workspace: String,
+    /// When the connector's inventory row last changed as the claim was taken, for
+    /// [`connector_inventory::lock_connected_since`].
+    pub connected_at: Option<DateTime<Utc>>,
     fence: i64,
 }
 
@@ -250,7 +254,8 @@ fn schedules<A: TokenAccount>() -> String {
 }
 
 /// Claims a schedule that an operator enabled, when its run is due and no run holds the lease. A
-/// workspace whose schedule was never enabled is never due. `only` is the one workspace the server
+/// workspace whose schedule was never enabled is never due, nor is one that disconnected the
+/// connector in its inventory: its schedule waits as it is. `only` is the one workspace the server
 /// serves. Without it, the claim takes the schedule due longest among the workspaces that connect
 /// with a token of their own.
 pub async fn claim_due<A: TokenAccount>(
@@ -258,16 +263,21 @@ pub async fn claim_due<A: TokenAccount>(
     only: Option<&str>,
 ) -> Result<Option<Claim>, sqlx::Error> {
     let table = schedules::<A>();
+    let inventory = |schedule: &str| {
+        format!(
+            "FROM connector_inventory i
+              WHERE i.workspace_id = {schedule}.workspace_id AND i.provider = '{}'",
+            A::PROVIDER.as_str()
+        )
+    };
     // The same conditions pick a schedule among several and guard the update. A disconnected
     // connector keeps its due time, so its read starts at the next poll after it is reconnected.
-    let provider = A::PROVIDER.as_str();
     let due = |schedule: &str| {
         format!(
             "{schedule}.enabled AND {schedule}.next_due_at <= statement_timestamp()
            AND ({schedule}.lease_until IS NULL OR {schedule}.lease_until <= statement_timestamp())
-           AND NOT EXISTS (SELECT 1 FROM connector_inventory i
-                           WHERE i.workspace_id = {schedule}.workspace_id
-                             AND i.provider = '{provider}' AND i.disconnected_at IS NOT NULL)"
+           AND NOT EXISTS (SELECT {} AND i.disconnected_at IS NOT NULL)",
+            inventory(schedule)
         )
     };
     let workspace = match only {
@@ -290,18 +300,24 @@ pub async fn claim_due<A: TokenAccount>(
              lease_until = statement_timestamp() + make_interval(secs => $1),
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = {workspace} AND {}
-         RETURNING workspace_id, claim_fence",
+         RETURNING workspace_id, claim_fence, (SELECT i.updated_at {})",
         due(&table),
+        inventory(&table),
     );
     let mut query =
-        sqlx::query_as::<_, (String, i64)>(AssertSqlSafe(statement)).bind(f64::from(LEASE_SECONDS));
+        sqlx::query_as::<_, (String, i64, Option<DateTime<Utc>>)>(AssertSqlSafe(statement))
+            .bind(f64::from(LEASE_SECONDS));
     if let Some(only) = only {
         query = query.bind(only);
     }
     let claim = query
         .fetch_optional(&mut *tx)
         .await?
-        .map(|(workspace, fence)| Claim { workspace, fence });
+        .map(|(workspace, fence, connected_at)| Claim {
+            workspace,
+            connected_at,
+            fence,
+        });
     tx.commit().await?;
     Ok(claim)
 }
@@ -312,9 +328,13 @@ pub async fn claim_now<A: TokenAccount>(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
+    // The inventory row before the schedule row, the order every run takes them in.
+    let connected_at =
+        connector_inventory::changed_at(&mut *connection, workspace, A::PROVIDER).await?;
     let fence = schedule::claim_manual(connection, A::PROVIDER, workspace).await?;
     Ok(fence.map(|fence| Claim {
         workspace: workspace.to_owned(),
+        connected_at,
         fence,
     }))
 }
@@ -368,19 +388,19 @@ async fn run_due<A: TokenAccount>(
     let Some(claim) = claim_due::<A>(pool, connector.workspace()).await? else {
         return Ok(false);
     };
-    let account = {
+    let source = {
         let mut connection = pool.acquire().await?;
-        let account = connector
+        let source = connector
             .for_workspace(&mut connection, &claim.workspace)
             .await?;
-        if account.is_none() {
+        if source.is_none() {
             // Removed or turned off since the claim.
             release::<A>(&mut connection, &claim).await?;
         }
-        account
+        source
     };
-    let recorded = match account {
-        Some(account) => account.run_scheduled(pool, &claim, deadline).await,
+    let recorded = match source {
+        Some(source) => source.run_scheduled(pool, &claim, deadline).await,
         None => true,
     };
     Ok(recorded && connector.workspace().is_none())

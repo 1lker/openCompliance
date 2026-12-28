@@ -1055,6 +1055,7 @@ pub(crate) async fn upsert_retrospective_approval(
         approver_bitbucket_uuid: Some(row.approver_bitbucket_uuid),
         approved_at: row.approved_at,
         reason: row.reason,
+        recorded_by_name: None,
     })
 }
 
@@ -1084,6 +1085,7 @@ pub(crate) async fn list_retrospective_approvals(
                     approver_bitbucket_uuid: Some(row.approver_bitbucket_uuid),
                     approved_at: row.approved_at,
                     reason: row.reason,
+                    recorded_by_name: None,
                 })
         })
         .collect())

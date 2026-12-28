@@ -13,16 +13,17 @@ use open_compliance_entra::entra::{
 
 use super::{
     Config, Credentials, Parameters,
+    accounts::accounts,
     auth::{AuthError, CredentialSource},
     collect::{self, PERMISSIONS_API},
-    groups::{GroupDirectory, GroupResolutionError},
+    groups::{GroupContext, GroupDirectory, GroupResolutionError, GroupRun},
     routes::{
         CredentialState, GraphConsent, SubscriptionAccess, Verification, missing_permissions,
         verified_health, verify_checks_with, verify_with,
     },
     rules::{self, EssentialEightSettings, RULES},
     run,
-    source::{Fetch, RESOURCE_MANAGER, SourceError},
+    source::{Fetch, GRAPH, RESOURCE_MANAGER, SourceError},
     subscriptions,
 };
 use crate::{
@@ -1521,6 +1522,74 @@ async fn entra_group_directory_scopes_tenant_lookup_and_resolution_to_its_own_wo
         Some(GroupResolutionError::ReadFailed(
             SourceError::CredentialExpired
         ))
+    );
+
+    // An account review names a group it cannot open, and is not read at all while a group that can
+    // be opened fails: the members would be missing from the list.
+    let mut recorded = compliant();
+    let role = |id: &str| format!("/providers/Microsoft.Authorization/roleDefinitions/{id}");
+    recorded.list(
+        "Microsoft.Authorization/roleDefinitions",
+        PERMISSIONS_API,
+        json!([{ "id": role(OWNER_ROLE_GUID), "properties": { "roleName": "Owner" } }]),
+    );
+    let assignment = |kind: &str, principal: &str| {
+        json!({ "properties": { "principalType": kind, "principalId": principal,
+                "roleDefinitionId": role(OWNER_ROLE_GUID) } })
+    };
+    recorded.list(
+        "Microsoft.Authorization/roleAssignments",
+        PERMISSIONS_API,
+        json!([
+            assignment("User", OWNER_USER),
+            assignment("Group", BACKUP_GROUP_ID),
+            assignment("ForeignGroup", NESTED_BACKUP_GROUP_ID),
+            assignment("ServicePrincipal", BACKUP_ADMIN),
+        ]),
+    );
+    recorded.set_graph_user(
+        format!(
+            "{GRAPH}/users?$filter=id in ('{OWNER_USER}')&$select=id,displayName,userPrincipalName,mail,accountEnabled"
+        ),
+        Ok(json!({ "value": [{ "id": OWNER_USER, "userPrincipalName": "owner@northwind.example",
+                               "accountEnabled": false }] })),
+    );
+    let subscriptions = [SUBSCRIPTION.to_owned()];
+    let closed = GroupRun::new(GroupContext::NotConfigured);
+    let rows = accounts(&recorded, TENANT, &subscriptions, closed)
+        .await
+        .unwrap();
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let roles = row.roles.join(",");
+            (
+                row.account.as_str(),
+                roles,
+                row.blocked,
+                row.members_unnamed,
+            )
+        })
+        .collect();
+    let group = format!("group:{BACKUP_GROUP_ID}");
+    // Its members are in another directory, so it is never looked up in this one.
+    let foreign = format!("group:{NESTED_BACKUP_GROUP_ID}");
+    assert_eq!(
+        rows,
+        [
+            (foreign.as_str(), "Owner".to_owned(), false, true),
+            (group.as_str(), "Owner".to_owned(), false, true),
+            ("owner@northwind.example", "Owner".to_owned(), true, false),
+        ]
+    );
+    let failing = GroupRun::new(GroupContext::Connected {
+        directory: &directory,
+        workspace: "northwind",
+    });
+    assert!(
+        accounts(&recorded, TENANT, &subscriptions, failing)
+            .await
+            .is_none()
     );
 }
 

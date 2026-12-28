@@ -78,6 +78,7 @@ async fn retention_vs_concurrent_legal_hold_and_pin_never_destroys_held_record()
                 reason: Some("Concurrent hold race"),
                 request_id: Some("w1-356-1-run-a"),
                 request_digest: Some(&[1u8; 32]),
+                due_soon: None,
             },
         )
         .await
@@ -253,6 +254,7 @@ async fn retention_vs_concurrent_legal_hold_and_pin_never_destroys_held_record()
                 reason: Some("Concurrent pin race"),
                 request_id: Some("w1-356-1-run-b"),
                 request_digest: Some(&[2u8; 32]),
+                due_soon: None,
             },
         )
         .await
@@ -378,6 +380,7 @@ async fn retention_run_vs_concurrent_rule_clear_never_deletes_unexpired_record()
                 reason: Some("Rule clear concurrency test"),
                 request_id: Some("w1-356-2-run"),
                 request_digest: Some(&[3u8; 32]),
+                due_soon: None,
             },
         )
         .await

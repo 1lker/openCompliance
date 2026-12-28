@@ -19,6 +19,7 @@ use super::{
     ACKNOWLEDGEMENT_LINK_DAYS,
     acknowledgements::revision_digest,
     bind_session,
+    pictures::{self, PolicyPicture},
     second_text::{self, SecondText, second_text_sql},
 };
 use crate::control_register::{PAGE_SIZE, text};
@@ -223,13 +224,23 @@ pub async fn issue(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = input.map_err(|_| errors::invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
-    let issued = issue_in_tx(
-        &mut tx,
-        &member.workspace_id,
-        validation::positive_id(&id)?,
-        state.access.origin(),
+    let id = validation::positive_id(&id)?;
+    let issued = issue_in_tx(&mut tx, &member.workspace_id, id, state.access.origin()).await?;
+    // Activity says who took the link.
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, kind, policy_id, policy_revision, program_record)
+         SELECT workspace_id, $3, 'people_acknowledgement_link_issued', policy_id, $4,
+                jsonb_build_object('id', person_id::text)
+         FROM policy_distribution_recipients WHERE workspace_id = $1 AND id = $2",
     )
-    .await?;
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(issued.revision)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(IssuedLink {
         access: member,
@@ -375,6 +386,8 @@ pub struct PublicPolicy {
     /// The same policy in a second language; absent for a policy with one text.
     #[serde(skip_serializing_if = "Option::is_none")]
     second_text: Option<SecondText>,
+    /// The pictures the text names.
+    pictures: Vec<PolicyPicture>,
 }
 
 async fn resolve(
@@ -453,6 +466,9 @@ pub async fn read(
             .fetch_one(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
+    let second = row.second_text.as_ref().map(|text| text.content.as_str());
+    let texts = [row.content.as_str()].into_iter().chain(second);
+    let pictures = pictures::load(&mut tx, &workspace, texts).await?.sent();
     tx.commit().await.map_err(errors::database_unavailable)?;
     let workspace_logo = if let Some(at) = updated_at {
         let mut db = state
@@ -475,6 +491,7 @@ pub async fn read(
         title: row.title,
         content: row.content,
         second_text: row.second_text,
+        pictures,
     }))
 }
 

@@ -64,6 +64,7 @@ fn table(provider: Provider) -> Option<Table> {
         P::Onepassword => Due("onepassword_check_schedules"),
         P::Pagerduty => Due("pagerduty_check_schedules"),
         P::Personio => Due("personio_check_schedules"),
+        P::Hibob => Due("hibob_check_schedules"),
         P::QualysVmdr => Due("qualys_vmdr_check_schedules"),
         P::Render => Due("render_check_schedules"),
         P::Rippling => Due("rippling_check_schedules"),
@@ -100,7 +101,9 @@ fn table(provider: Provider) -> Option<Table> {
         | P::Bitbucket
         | P::Gitlab
         | P::EmailDomain
-        | P::PeopleJoins => return None,
+        | P::Websites
+        | P::PeopleJoins
+        | P::CustomLists => return None,
     })
 }
 
@@ -251,10 +254,11 @@ pub fn may_claim(lease: &str) -> String {
 }
 
 /// The schedules that stay due until a run is recorded, and their lease columns.
-const DUE_UNTIL_RECORDED: [(&str, &str); 4] = [
+const DUE_UNTIL_RECORDED: [(&str, &str); 5] = [
     ("github_check_schedules", "lease_expires_at"),
     ("google_workspace_schedules", "lease_expires_at"),
     ("email_domain_schedules", "lease_expires_at"),
+    ("website_schedules", "lease_expires_at"),
     ("gitlab_connections", "lease_until"),
 ];
 

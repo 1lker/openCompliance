@@ -7,6 +7,8 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{InField, invalid_field, missing_field, refused_body};
+use open_compliance_core::trust_center_is_public_sql;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
@@ -29,10 +31,12 @@ pub mod acknowledgements;
 pub mod audience;
 pub mod comparison;
 pub mod distribution;
+pub mod exceptions;
 pub mod governance;
 pub mod import;
 pub mod links;
 pub mod pdf;
+pub mod pictures;
 pub mod requests;
 pub mod roster;
 pub mod second_text;
@@ -151,7 +155,15 @@ const SUMMARY_SELECT: &str = concat!("SELECT policy.id::text AS id,head.title,he
     CASE WHEN policy.template_id IS NULL THEN NULL
          ELSE json_build_object('id',policy.template_id,'version',policy.template_version,'language',policy.template_language) END AS template,
     schedule.in_force_revision,schedule.effective_from,schedule.next_review_on,
-    COALESCE(schedule.review_due,false) AS review_due,policy.retired_at
+    COALESCE(schedule.review_due,false) AS review_due,policy.retired_at,
+    (SELECT CASE WHEN NOT chosen.automatic_updates
+                  AND chosen.revision IS DISTINCT FROM schedule.in_force_revision THEN 'waiting'
+                 WHEN ", trust_center_is_public_sql!("policy.workspace_id"), "
+                 THEN CASE WHEN chosen.automatic_updates THEN 'automatic' ELSE 'manual' END
+                 WHEN chosen.automatic_updates THEN 'hidden_automatic' ELSE 'hidden_manual' END
+       FROM trust_center_policies chosen
+      WHERE (chosen.workspace_id,chosen.policy_id)=(policy.workspace_id,policy.id)
+        AND chosen.withdrawn_at IS NULL) AS trust_center
     FROM program_policies policy
     JOIN LATERAL (
         SELECT revision,title FROM program_policy_revisions
@@ -185,6 +197,9 @@ pub struct CreatePolicy {
     /// The same policy in a second language, when it has one.
     #[serde(default)]
     second_text: Option<SecondText>,
+    /// Refuse the draft when the library already holds a policy from this template that is not retired.
+    #[serde(default)]
+    only_if_new: bool,
 }
 
 /// The starter template a new policy draft is started from.
@@ -489,6 +504,23 @@ struct PolicyRevision {
     publication: Option<PolicyPublication>,
 }
 
+/// How a published policy stands on the public Trust Center, and what a new revision does to it there.
+#[derive(Clone, Copy, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+enum TrustCenterPublication {
+    /// The page shows the revision in force, and a new one becomes public on its own.
+    Automatic,
+    /// The page shows it until a new revision takes effect; that one waits for a member to publish it.
+    Manual,
+    /// The page does not show it: the revision in force waits for a member to publish it.
+    Waiting,
+    /// Published as `automatic`, while visitors see nothing because the whole page is hidden.
+    HiddenAutomatic,
+    /// Published as `manual`, while visitors see nothing because the whole page is hidden.
+    HiddenManual,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct PolicySummary {
@@ -524,6 +556,9 @@ struct PolicySummary {
     review_due: bool,
     #[schema(required = true)]
     retired_at: Option<DateTime<Utc>>,
+    /// How the policy is published on the public Trust Center; null while it is not.
+    #[schema(required = true)]
+    trust_center: Option<TrustCenterPublication>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -899,7 +934,7 @@ pub async fn history(
         (status=401,description="Sign-in required",body=ApiError),
         (status=403,description="Origin or actor binding refused",body=ApiError),
         (status=404,description="Policy library unavailable in this scope",body=ApiError),
-        (status=409,description="Request ID already used for different content",body=ApiError),
+        (status=409,description="Request ID already used for different content, or onlyIfNew is set and the library holds a policy from the template (already_on_register)",body=ApiError),
         (status=500,description="Policy could not be saved",body=ApiError)
     )
 )]
@@ -909,7 +944,7 @@ pub async fn create(
     payload: Result<Json<CreatePolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     bind_actor(
         &member,
         &input.workspace_id,
@@ -955,6 +990,15 @@ pub async fn create(
         owner.as_deref(),
     )
     .await?;
+    if let (true, StatusCode::CREATED, Some(start)) = (input.only_if_new, status, &input.template) {
+        require_new_from_template(
+            &mut tx,
+            &member,
+            positive_id(&revision.policy_id)?,
+            &start.id,
+        )
+        .await?;
+    }
     open_compliance_core::route_guard::record_writes::finish(
         &mut tx,
         &revision.policy_id,
@@ -969,6 +1013,35 @@ pub async fn create(
             revision,
         }),
     ))
+}
+
+/// Refuses the policy `id` when the library holds another one from the template that is not retired. Two people who
+/// finish the first setup at the same time take turns here, so the second finds the first's policy.
+async fn require_new_from_template(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    template_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('new-template-policy:' || $1, 0))")
+        .bind(&member.workspace_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let held: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM program_policies
+                        WHERE workspace_id=$1 AND id<>$2 AND template_id=$3 AND retired_at IS NULL)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(template_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if held {
+        return Err(errors::conflict(ErrorCode::AlreadyOnRegister));
+    }
+    Ok(())
 }
 
 /// Records a new policy draft for `request_id` with its first revision, or answers the draft that
@@ -1085,7 +1158,7 @@ pub async fn revise(
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     bind_actor(
         &member,
         &input.workspace_id,
@@ -1100,7 +1173,7 @@ pub async fn revise(
         Some(class) => Some(change(class, input.change_reason.as_deref())?),
         None => {
             if input.change_reason.is_some() {
-                return Err(invalid());
+                return Err(missing_field("changeClass"));
             }
             None
         }
@@ -1173,7 +1246,7 @@ pub async fn revise(
                 _ => {}
             }
             if current.revision == 1 && optional_change.is_some() {
-                return Err(invalid());
+                return Err(invalid_field("changeClass"));
             }
             let effective_change = match optional_change {
                 Some(next_change) => Some(next_change),
@@ -1297,7 +1370,7 @@ pub async fn revise(
         .await
         .map_err(errors::database_unavailable)?;
         if has_published && optional_change.is_none() {
-            return Err(invalid());
+            return Err(missing_field("changeClass"));
         }
         let current = revision(&mut tx, &member, id, input.expected_revision).await?;
         let (second, outdated) = second_change.apply(&current, &title, &content);
@@ -1361,14 +1434,16 @@ fn require_read_edits(read: Option<i32>, current: &PolicyRevision) -> Result<(),
 }
 
 fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {
-    let title = text(title, TITLE_MAX)?;
+    let title = text(title, TITLE_MAX).in_field("title")?;
     let content = content.replace("\r\n", "\n");
-    if title.chars().any(char::is_control)
-        || content.trim().is_empty()
+    if title.chars().any(char::is_control) {
+        return Err(invalid_field("title"));
+    }
+    if content.trim().is_empty()
         || content.chars().count() > CONTENT_MAX
         || content.chars().any(|ch| !allowed_content_char(ch))
     {
-        return Err(invalid());
+        return Err(invalid_field("content"));
     }
     Ok((title, content))
 }
@@ -1376,9 +1451,10 @@ fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {
 fn change(class: PolicyChangeClass, reason: Option<&str>) -> Result<PolicyChange, AppError> {
     let reason = reason
         .map(|reason| text(reason, limits::TEXT_MAX))
-        .transpose()?;
+        .transpose()
+        .in_field("changeReason")?;
     if class == PolicyChangeClass::Minor && reason.is_none() {
-        return Err(invalid());
+        return Err(missing_field("changeReason"));
     }
     Ok(PolicyChange { class, reason })
 }

@@ -3,8 +3,8 @@
 use crate::{control_register, evidence_store, limits};
 
 pub use open_compliance_parsers::platform_migration::constants::{
-    DEFAULT_SOURCE_WORKSPACE_ID, HELD_BYTES_FLOOR, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES,
-    MAX_MANIFEST_BYTES, POLICY_CONTENT_MAX,
+    DEFAULT_SOURCE_WORKSPACE_ID, ENTRY_PATH_BYTES_MAX, HELD_BYTES_FLOOR, HELD_BYTES_PER_PATH_PART,
+    MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES, POLICY_CONTENT_MAX,
 };
 
 /// Source platform identifier for CISO Assistant `clica.py backup-full` archives.
@@ -45,6 +45,10 @@ pub const EXTERNAL_CODE_MAX: usize = limits::EXTERNAL_CODE_MAX;
 
 /// Source ID and label storage limit in `migration_source_links` and `migration_unresolved_items`.
 pub(crate) const SOURCE_ID_MAX: usize = 512;
+
+/// Evidence files of one archive the malware scanner looks at together. `clamd` works on ten files at a
+/// time unless told otherwise, so uploads of other people still get their turn.
+pub(crate) const FILES_SCANNED_AT_ONCE: usize = 4;
 
 /// Prefix for `request_id` values written by migrations, used by the partial unique dedup indexes
 /// for platform migrations.

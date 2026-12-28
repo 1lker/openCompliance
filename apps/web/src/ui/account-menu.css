@@ -51,3 +51,38 @@
   white-space: nowrap;
   vertical-align: top;
 }
+
+/* What's new: each feature is a stop on one line that ends at the changelog. */
+.oc-news-mark {
+  position: relative;
+  display: block;
+  inline-size: 7px;
+  block-size: 7px;
+  /* As wide as the icons of the rows under it, so every label starts on one edge. */
+  margin-inline: calc((1rem - 7px) / 2);
+  border: 1.5px solid var(--color-text-secondary);
+  border-radius: var(--radius-full);
+  box-sizing: border-box;
+}
+
+[role="menuitem"]:has(+ [role="menuitem"] .oc-news-mark) .oc-news-mark::after {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 50%;
+  block-size: 1rem;
+  border-inline-start: var(--border-width) solid var(--color-border);
+  transform: translateX(-50%);
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  [role="menuitem"]:has(+ [role="menuitem"] .oc-news-mark) .oc-news-mark::after {
+    block-size: 1.75rem;
+  }
+}
+
+.oc-news-day {
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  white-space: nowrap;
+}

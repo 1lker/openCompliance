@@ -14,7 +14,7 @@ import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
@@ -197,7 +197,8 @@ export default function PinnedProwlerEvidence({
 
   return (
     <Region
-      title={auditT("pinnedProwlerScannerResultsTotalCount", { totalCount: inlineCount(totalCount) })}
+      title={auditT("pinnedProwlerScannerResultsTotalCount")}
+      meta={inlineCount(totalCount)}
       mark={{ kind: "scanner", id: "prowler" }}
       headingId="pinned-prowler-evidence-heading"
       level={headingLevel}
@@ -229,7 +230,7 @@ export default function PinnedProwlerEvidence({
                   status={(prowlerParsed || exceptionActive) ? (
                     <InlineRow>
                       {prowlerParsed && <CheckResultBadge result={prowlerParsed.status} />}
-                      {exceptionActive && <AuditLifecycleText kind="prowler_verdict" state="excepted" />}
+                      {exceptionActive && <LifecycleText kind="prowler_verdict" state="excepted" />}
                     </InlineRow>
                   ) : undefined}
                   onActivate={onInspectCheck ? () => onInspectCheck({

@@ -239,9 +239,6 @@ export default function ControlScopeAssignments({
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint={canManage
-            ? t("assignSystemsTeamsOrEnvironmentsCoveredByThis")
-            : t("noProgramScopeEntriesAreAssignedToThis")}
         >
           {t("noScopeAssignments")}
         </EmptyState>

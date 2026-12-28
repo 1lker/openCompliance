@@ -5,13 +5,13 @@ export default alternative({
   file: "vanta-alternative.mjs",
   slug: "vanta-alternative",
   vendor: "Vanta",
-  checked: "2026-12-14",
+  checked: "2026-12-25",
   title: "Open-source Vanta alternative: free, self-hosted | Open Compliance",
   description:
     "Looking for a Vanta alternative? Open Compliance is free, open-source and self-hosted compliance automation for SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act.",
   vendorFacts: {
     price: "Not published. Vanta quotes each plan through its sales team.",
-    frameworks: "Depends on the plan you buy",
+    frameworks: "One on Essentials; above that it depends on the plan",
     source: "Vanta's pricing page lists Essentials, Plus, Professional and Enterprise plans without prices and offers personalised pricing.",
   },
   strengths: [

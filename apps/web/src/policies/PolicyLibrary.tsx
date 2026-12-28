@@ -21,7 +21,9 @@ import { sessionScopeKey } from "../data/queryClient";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { hrefForViewSearch, viewForPath } from "../routes/paths";
 import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
-import { withRequestTimeout } from "../shared/timeouts";
+import { apiErrorCode } from "../shared/apiError";
+import { downloadFailureText } from "../shared/downloadFailure";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
@@ -571,13 +573,16 @@ export default function PolicyLibrary({
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadPoliciesInForce(withRequestTimeout(), allowMissingCharacters);
+      const file = await downloadPoliciesInForce(withRequestTimeout(undefined, LARGE_DOWNLOAD_TIMEOUT_MS), allowMissingCharacters);
       if (file) saveBlob(file.blob, file.filename);
       // The last policy in force was retired since the library was read: read it again, and the item turns off.
       else vm.refreshAfterBulk();
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else if (!incompletePdf.offer(failure, () => void downloadInForce(true))) toast.failed(t("policies.downloadInForceFailed"));
+      else if (!incompletePdf.offer(failure, () => void downloadInForce(true))) {
+        toast.failed(apiErrorCode(failure) === "export_too_large" ? t("policies.downloadInForceTooLarge")
+          : downloadFailureText(failure, t("policies.downloadInForceFailed")));
+      }
     } finally {
       setDownloading(false);
     }
@@ -713,8 +718,9 @@ export default function PolicyLibrary({
     />
   ) : undefined;
 
-  const showFilters = records.page !== undefined
-    && (policies.length > 0 || hasAnyFilter || searchBox.draft.trim().length > 0);
+  // A search on its way has no page yet: the box being typed in stays, or it would lose the focus and the next letters.
+  const showFilters = hasAnyFilter || searchBox.draft.trim().length > 0 || policies.length > 0
+    || (hasLoadedOnce && !records.page && records.status === "loading");
   const listedCount = sections && wholePolicies ? wholePolicies.length : policies.length;
   const countText = !records.page
     ? undefined

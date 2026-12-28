@@ -31,6 +31,11 @@ function raisedSince(vulnerability: Vulnerability, decidedAt: string | undefined
   return [translate("vulnerabilities.sourceRaisedSinceDecision", { severity: severityLabels[sourceSeverity] })];
 }
 
+/** The source dropped an unfixed finding without calling it fixed, so only a person can say what became of it. */
+function noLongerListed({ sourceUnlistedAt, scannerName }: Vulnerability): string[] {
+  return sourceUnlistedAt && scannerName ? [say("unlisted", { scanner: scannerName })] : [];
+}
+
 /** `isDecider`: the reader opened the page to decide the waiting acceptance proposal, so that comes first. */
 export function vulnerabilityOpening(vulnerability: Vulnerability, isDecider = false): VulnerabilityOpening {
   const due = { date: dateLabel(vulnerability.dueDate) };
@@ -66,7 +71,7 @@ export function vulnerabilityOpening(vulnerability: Vulnerability, isDecider = f
       const waiting = waitingProposals(vulnerability);
       // A late fix stays on the record after the vulnerability was reopened.
       const earlier = waiting.length === 0 && vulnerability.everClosedLate ? [say("earlierLate")] : [];
-      return { strong: state, calm: [deadline, ...waiting, ...earlier] };
+      return { strong: state, calm: [deadline, ...noLongerListed(vulnerability), ...waiting, ...earlier] };
     }
   }
 }

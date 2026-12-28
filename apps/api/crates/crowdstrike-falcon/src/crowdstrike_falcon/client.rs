@@ -61,8 +61,12 @@ const SPOTLIGHT_VULNS_PATH: &str = "/spotlight/combined/vulnerabilities/v1";
 pub(crate) const SPOTLIGHT_OPEN_FILTER: &str = "status:['open','reopen']";
 /// FQL filter for the single-page newest-first closed Spotlight evaluation probe.
 pub(crate) const SPOTLIGHT_CLOSED_FILTER: &str = "status:'closed'";
-/// Sort order for Spotlight combined vulnerability queries (dot notation per Falcon SDKs).
-pub(crate) const SPOTLIGHT_SORT: &str = "updated_timestamp.desc";
+/// Sort order of the open Spotlight vulnerabilities (dot notation per Falcon SDKs). Oldest update
+/// first: a record updated while the pages are read moves behind the cursor's place, where it is
+/// read again. Newest first, it would jump ahead of the cursor and be missed.
+pub(crate) const SPOTLIGHT_OPEN_SORT: &str = "updated_timestamp.asc";
+/// Sort order of the closed Spotlight probe, which reads only the newest page.
+pub(crate) const SPOTLIGHT_CLOSED_SORT: &str = "updated_timestamp.desc";
 
 /// Maximum page size documented by CrowdStrike's Hosts collection (`limit` 1..=10000).
 pub(crate) const PAGE_LIMIT: usize = 10_000;
@@ -820,13 +824,13 @@ impl Falcon {
         url
     }
 
-    fn spotlight_url(&self, filter: &str, limit: usize, after: Option<&str>) -> Url {
+    fn spotlight_url(&self, filter: &str, sort: &str, limit: usize, after: Option<&str>) -> Url {
         let mut url = self.endpoint_url(SPOTLIGHT_VULNS_PATH);
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("filter", filter);
             pairs.append_pair("facet", "host_info");
-            pairs.append_pair("sort", SPOTLIGHT_SORT);
+            pairs.append_pair("sort", sort);
             let limit = limit.to_string();
             pairs.append_pair("limit", &limit);
             if let Some(after) = after {
@@ -1106,9 +1110,9 @@ impl Falcon {
                 });
             }
 
-            if let Some(total) = pagination.total {
-                expected_total = Some(total);
-            }
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(pagination.total);
             let next_cursor = if let Some(next) = pagination.next.clone() {
                 Some(next)
             } else if let Some(offset) = pagination.offset.as_deref() {
@@ -1155,8 +1159,8 @@ impl Falcon {
     }
 
     /// Paginates an `after`-cursor combined endpoint (`Discover`, `Spotlight`) until all records
-    /// have been read, invoking `on_page` on each validated page's `resources`. Terminates cleanly
-    /// once `seen_ids.len() >= total` even if a trailing `after` token is present, and fails closed
+    /// have been read, invoking `on_page` on each validated page's `resources`. Follows a trailing
+    /// `after` token past `total` until a page brings nothing new, and fails closed
     /// with `SourceError::PaginationGap` on missing pagination metadata, empty or zero-progress
     /// pages before completion, repeated cursors, or missing cursor before `total` / on a full page
     /// when `total` is omitted.
@@ -1192,24 +1196,26 @@ impl Falcon {
             let before_seen = seen_ids.len();
             on_page(resources, first, &mut seen_ids)?;
 
-            if let Some(total) = pagination.total {
-                expected_total = Some(total);
+            // The latest total, not the largest: a record that closes while the pages are read
+            // lowers it, and a cursor, unlike a page number, does not move because of that. An
+            // empty page is no proof that the rest closed: the total stated before it still holds.
+            if page_len == 0 && expected_total.is_some_and(|total| total > before_seen) {
+                return Err(SourceError::PaginationGap);
             }
+            expected_total = pagination.total.or(expected_total);
 
             if let Some(total) = expected_total {
-                if seen_ids.len() >= total {
-                    return Ok(());
+                let all_read = seen_ids.len() >= total;
+                // A cursor left after the stated total may lead to a record added meanwhile, so
+                // it is followed until a page brings nothing new.
+                let brought_more = page_len > 0 && seen_ids.len() > before_seen;
+                match pagination.after.clone() {
+                    Some(cursor) if brought_more && seen_cursors.insert(cursor.clone()) => {
+                        after = Some(cursor);
+                    }
+                    _ if all_read => return Ok(()),
+                    _ => return Err(SourceError::PaginationGap),
                 }
-                if page_len == 0 || seen_ids.len() == before_seen {
-                    return Err(SourceError::PaginationGap);
-                }
-                let Some(cursor) = pagination.after.clone() else {
-                    return Err(SourceError::PaginationGap);
-                };
-                if !seen_cursors.insert(cursor.clone()) {
-                    return Err(SourceError::PaginationGap);
-                }
-                after = Some(cursor);
             } else {
                 match pagination.after.clone() {
                     Some(cursor) => {
@@ -1239,7 +1245,8 @@ impl Falcon {
     /// Paginates an integer-`offset` ID query endpoint (`resources: Vec<String>`) until
     /// `meta.pagination.total` is reached, failing closed on missing pagination metadata,
     /// repeated/stalled offsets, empty pages before `total`, `seen < total`, or exceeding
-    /// `max_window` (`offset + limit <= ceiling`) while records remain.
+    /// `max_window` (`offset + limit <= ceiling`) while records remain. The IDs read before that
+    /// stay in the listing.
     async fn query_offset_ids(
         &self,
         make_url: impl Fn(Option<usize>, usize) -> Url,
@@ -1247,11 +1254,29 @@ impl Falcon {
         max_window: Option<usize>,
         token: &AccessToken,
         deadline: Instant,
-    ) -> Result<Vec<String>, SourceError> {
+    ) -> Listing<String> {
+        let mut items = Vec::new();
+        let error = self
+            .read_offset_ids(
+                make_url, page_limit, max_window, token, deadline, &mut items,
+            )
+            .await
+            .err();
+        Listing { items, error }
+    }
+
+    async fn read_offset_ids(
+        &self,
+        make_url: impl Fn(Option<usize>, usize) -> Url,
+        page_limit: usize,
+        max_window: Option<usize>,
+        token: &AccessToken,
+        deadline: Instant,
+        ordered_ids: &mut Vec<String>,
+    ) -> Result<(), SourceError> {
         let mut current_offset: Option<usize> = None;
         let mut seen_offsets = BTreeSet::new();
         let mut seen_ids = HashSet::new();
-        let mut ordered_ids = Vec::new();
         let mut expected_total: Option<usize> = None;
         let mut page_number = 0usize;
 
@@ -1287,13 +1312,13 @@ impl Falcon {
                     ordered_ids.push(trimmed.to_owned());
                 }
             }
-            if let Some(total) = pagination.total {
-                expected_total = Some(total);
-            }
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(pagination.total);
 
             if let Some(total) = expected_total {
                 if seen_ids.len() >= total {
-                    return Ok(ordered_ids);
+                    return Ok(());
                 }
                 if page_len == 0 || seen_ids.len() == before_seen {
                     return Err(SourceError::PaginationGap);
@@ -1334,7 +1359,7 @@ impl Falcon {
                 } else if page_len >= effective_limit {
                     return Err(SourceError::PaginationGap);
                 } else {
-                    return Ok(ordered_ids);
+                    return Ok(());
                 }
             }
         }
@@ -1343,7 +1368,7 @@ impl Falcon {
     /// Queries open alerts (`GET /alerts/queries/alerts/v2?filter=status:!'closed'`) and hydrates
     /// every queried `composite_id` via `POST /alerts/entities/alerts/v2`.
     pub async fn alerts(&self, token: &AccessToken, deadline: Instant) -> Listing<Alert> {
-        let ids = match self
+        let queried = self
             .query_offset_ids(
                 |offset, limit| self.alerts_query_url(offset, limit),
                 ALERTS_QUERY_PAGE_LIMIT,
@@ -1351,20 +1376,12 @@ impl Falcon {
                 token,
                 deadline,
             )
-            .await
-        {
-            Ok(ids) => ids,
-            Err(error) => {
-                return Listing {
-                    items: Vec::new(),
-                    error: Some(error),
-                };
-            }
-        };
+            .await;
+        let ids = queried.items;
         if ids.is_empty() {
             return Listing {
                 items: Vec::new(),
-                error: None,
+                error: queried.error,
             };
         }
 
@@ -1416,7 +1433,10 @@ impl Falcon {
         )
         .await
         .err();
-        Listing { items, error }
+        Listing {
+            items,
+            error: queried.error.or(error),
+        }
     }
 
     /// Lists Falcon Discover host discovery entities via `GET /discover/combined/hosts/v1` using
@@ -1470,7 +1490,7 @@ impl Falcon {
     /// Reads Falcon Network Scan configurations and scan runs (`Network scanning: READ`), hydrating
     /// IDs in chunks of `NETSCAN_PAGE_LIMIT` (`100`). Never deserializes scan auth credentials.
     pub async fn netscan(&self, token: &AccessToken, deadline: Instant) -> NetscanListing {
-        let scan_ids = match self
+        let queried = self
             .query_offset_ids(
                 |offset, limit| self.netscan_query_url(NETSCAN_SCANS_QUERY_PATH, offset, limit),
                 NETSCAN_PAGE_LIMIT,
@@ -1478,17 +1498,15 @@ impl Falcon {
                 token,
                 deadline,
             )
-            .await
-        {
-            Ok(ids) => ids,
-            Err(error) => {
-                return NetscanListing {
-                    scans: Vec::new(),
-                    runs: Vec::new(),
-                    error: Some(error),
-                };
-            }
-        };
+            .await;
+        if queried.error.is_some() {
+            return NetscanListing {
+                scans: Vec::new(),
+                runs: Vec::new(),
+                error: queried.error,
+            };
+        }
+        let scan_ids = queried.items;
 
         let mut scans = Vec::with_capacity(scan_ids.len());
         if let Err(error) = read_entities(
@@ -1528,7 +1546,7 @@ impl Falcon {
             };
         }
 
-        let run_ids = match self
+        let queried = self
             .query_offset_ids(
                 |offset, limit| self.netscan_query_url(NETSCAN_RUNS_QUERY_PATH, offset, limit),
                 NETSCAN_PAGE_LIMIT,
@@ -1536,17 +1554,15 @@ impl Falcon {
                 token,
                 deadline,
             )
-            .await
-        {
-            Ok(ids) => ids,
-            Err(error) => {
-                return NetscanListing {
-                    scans,
-                    runs: Vec::new(),
-                    error: Some(error),
-                };
-            }
-        };
+            .await;
+        if queried.error.is_some() {
+            return NetscanListing {
+                scans,
+                runs: Vec::new(),
+                error: queried.error,
+            };
+        }
+        let run_ids = queried.items;
 
         let mut runs = Vec::with_capacity(run_ids.len());
         if let Err(error) = read_entities(
@@ -1661,9 +1677,9 @@ impl Falcon {
                 });
             }
 
-            if let Some(total) = pagination.total {
-                expected_total = Some(total);
-            }
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(pagination.total);
             let next_cursor = if let Some(next) = pagination.next.clone() {
                 if !page_empty && seen_ids.len() == before_seen {
                     return Listing {
@@ -1768,7 +1784,7 @@ impl Falcon {
     /// `GET /spotlight/combined/vulnerabilities/v1` (`Vulnerabilities: READ`):
     ///
     /// 1. Full `after`-cursor pagination over active open/reopen records
-    ///    (`filter=status:['open','reopen']`, `facet=host_info`, `sort=updated_timestamp.desc`,
+    ///    (`filter=status:['open','reopen']`, `facet=host_info`, `sort=updated_timestamp.asc`,
     ///    `limit=5000`).
     /// 2. A single newest-first closed probe (`filter=status:'closed'`, `facet=host_info`,
     ///    `sort=updated_timestamp.desc`, `limit=100`) that never paginates historical closed rows.
@@ -1785,7 +1801,14 @@ impl Falcon {
 
         let open_result = self
             .paginate_after::<RawSpotlightVulnerability>(
-                |after| self.spotlight_url(SPOTLIGHT_OPEN_FILTER, SPOTLIGHT_PAGE_LIMIT, after),
+                |after| {
+                    self.spotlight_url(
+                        SPOTLIGHT_OPEN_FILTER,
+                        SPOTLIGHT_OPEN_SORT,
+                        SPOTLIGHT_PAGE_LIMIT,
+                        after,
+                    )
+                },
                 SPOTLIGHT_PAGE_LIMIT,
                 token,
                 deadline,
@@ -1801,8 +1824,12 @@ impl Falcon {
             };
         }
 
-        let closed_url =
-            self.spotlight_url(SPOTLIGHT_CLOSED_FILTER, SPOTLIGHT_CLOSED_PROBE_LIMIT, None);
+        let closed_url = self.spotlight_url(
+            SPOTLIGHT_CLOSED_FILTER,
+            SPOTLIGHT_CLOSED_SORT,
+            SPOTLIGHT_CLOSED_PROBE_LIMIT,
+            None,
+        );
         let bytes = match self.fetch_get(closed_url, token, deadline).await {
             Ok(bytes) => bytes,
             Err(error) => {

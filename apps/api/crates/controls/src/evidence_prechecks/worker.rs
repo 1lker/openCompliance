@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use open_compliance_core::{evidence_store::EvidenceStore, installation_identity};
 use sqlx::{FromRow, types::Json};
 
@@ -20,6 +21,8 @@ use crate::{
 const POLL: Duration = Duration::from_secs(15);
 /// The longest one model call may take. With the file's own time limit it fits the lease.
 const MODEL_TIMEOUT: Duration = Duration::from_secs(120);
+/// Workspaces whose files are read at the same time.
+const WORKSPACES_AT_ONCE: usize = 4;
 
 #[derive(FromRow)]
 struct Claimed {
@@ -51,20 +54,35 @@ enum Ended {
     Withdrawn,
 }
 
+/// Looks for new files every [`POLL`] and whenever a check ends. Several workspaces are served at
+/// once and each has one file under way, so a slow model holds up its own workspace only.
 pub async fn run(state: AppState) {
     let Some(store) = state.evidence_store.clone() else {
         return;
     };
     let mut tick = tokio::time::interval(POLL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut under_way = FuturesUnordered::new();
+    let mut busy: Vec<String> = Vec::new();
     loop {
-        tick.tick().await;
-        loop {
-            match check_next(&state, &store).await {
-                Ok(true) => {}
-                Ok(false) => break,
+        tokio::select! {
+            _ = tick.tick() => {}
+            Some(served) = under_way.next() => busy.retain(|workspace| *workspace != served),
+        }
+        while busy.len() < WORKSPACES_AT_ONCE {
+            match claim(&state, &busy).await {
+                Ok(Some(claimed)) => {
+                    busy.push(claimed.workspace_id.clone());
+                    under_way.push(async {
+                        if let Err(error) = check_and_finish(&state, &store, &claimed).await {
+                            could_not_run(&error);
+                        }
+                        claimed.workspace_id
+                    });
+                }
+                Ok(None) => break,
                 Err(error) => {
-                    tracing::warn!(code = ?error.code(), "Evidence pre-checks could not run");
+                    could_not_run(&error);
                     break;
                 }
             }
@@ -72,20 +90,33 @@ pub async fn run(state: AppState) {
     }
 }
 
+fn could_not_run(error: &AppError) {
+    tracing::warn!(code = ?error.code(), "Evidence pre-checks could not run");
+}
+
 /// Checks the next file that waits. False when none does.
 pub async fn check_next(state: &AppState, store: &EvidenceStore) -> Result<bool, AppError> {
-    let Some(claimed) = claim(state).await? else {
+    let Some(claimed) = claim(state, &[]).await? else {
         return Ok(false);
     };
-    let ended = check(state, store, &claimed).await?;
-    finish(state, &claimed, ended).await?;
+    check_and_finish(state, store, &claimed).await?;
     Ok(true)
 }
 
+async fn check_and_finish(
+    state: &AppState,
+    store: &EvidenceStore,
+    claimed: &Claimed,
+) -> Result<(), AppError> {
+    let ended = check(state, store, claimed).await?;
+    finish(state, claimed, ended).await
+}
+
 /// Takes one file, oldest first, from the workspace whose files took the fewest turns in the last
-/// day. Turns without a model, such as pictures, count here too, but not against the day's limit.
+/// day, the `busy` ones left out. Turns without a model, such as pictures, count here too, but not
+/// against the day's limit.
 /// The version stays locked against deletion until its row is there to be deleted with it.
-async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
+async fn claim(state: &AppState, busy: &[String]) -> Result<Option<Claimed>, AppError> {
     // A server that stopped during the last try leaves its row running. This ends before a version is
     // locked, because a deletion locks the version first and its note second.
     sqlx::query(
@@ -134,6 +165,7 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
                  GROUP BY workspace_id
              ) today ON today.workspace_id = settings.workspace_id
              WHERE {IS_DUE}
+               AND settings.workspace_id <> ALL($5)
                AND v.tombstoned_at IS NULL
                AND COALESCE(today.checks, 0) < $1
                AND NOT EXISTS (SELECT 1 FROM workspace_lifecycle life
@@ -183,6 +215,7 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
     .bind(TRIES_MAX)
     .bind(RETRY_MINUTES)
     .bind(LEASE_MINUTES)
+    .bind(busy)
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_unavailable)?;

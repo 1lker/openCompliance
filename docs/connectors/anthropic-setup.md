@@ -7,6 +7,8 @@ Connect one Claude Console organization. An [organization admin](https://platfor
 3. In **Connectors > Anthropic**, choose **Connect Anthropic**, enter the organization ID and Admin API key, and choose **Save and connect**. For a server-managed connection use the settings below instead.
 4. In **Tests > Settings**, set the maximum age of an active API key, the grace period after someone leaves and the maximum age of the HR roster, all in days. Connect an HR source and collect a complete roster for this workspace. No threshold has a default.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own organization with its own Admin API key, and no other workspace can see or use them.
+
 The connector reads [users and roles](https://platform.claude.com/docs/en/api/organization/users/list), [invitations](https://platform.claude.com/docs/en/api/organization/invites/list), [workspaces](https://platform.claude.com/docs/en/api/organization/workspaces/list) and [API key metadata](https://platform.claude.com/docs/en/api/organization/api_keys/list). It reads no messages or key values.
 
 - **Leaver access** matches work email against organization members and pending, unexpired invitations. Remove the membership or revoke the invitation if access remains after the grace period.

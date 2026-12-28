@@ -125,7 +125,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
             )}
             action={<Button type="submit" variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending} isDisabled={accept.isPending} />}
           >
-            <MarkdownText text={withoutTitleHeading(text!.content, text!.title, { plainTemplateTitle: true })} />
+            <MarkdownText text={withoutTitleHeading(text!.content, text!.title, { plainTemplateTitle: true })} pictures={policy.data.pictures} />
           </PublicDocument>
         )}
     </PublicTrustCenterFrame>

@@ -50,24 +50,38 @@ export async function readApiError(
   return new ApiError(response.status, code, options?.includePayload ? payload : undefined);
 }
 
-/** Whether `error` is an `ApiError` representing an unauthenticated (401) or forbidden (403) response. */
-export function isAuthError(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
-}
-
-/** Refusals of one record or one choice. The member's role still includes the view. */
-const RECORD_LEVEL_REFUSALS = new Set([
-  "audit_record_withdrawn", "unredacted_export_restricted", "independent_approver_required", "not_named_approver",
+/**
+ * Refusals of one choice by who makes it, such as approving a text one wrote oneself. The member keeps the view, the
+ * record and what they typed, so the form that sent the change says why it was refused.
+ */
+const OWN_CHOICE_REFUSALS = new Set([
+  "answer_sender_is_preparer", "independent_approver_required", "lead_reviewer_required", "new_hire_own_checklist",
+  "new_hire_self_confirmation", "not_named_approver", "offboarding_self_confirmation",
 ]);
 
+/** Refusals of one record. The member's role still includes the view, but what they had read of the record may have to go. */
+const RECORD_REFUSALS = new Set(["audit_record_withdrawn", "unredacted_export_restricted"]);
+
+function isOwnChoiceRefusal(error: ApiError) {
+  return error.status === 403 && OWN_CHOICE_REFUSALS.has(error.code ?? "");
+}
+
 /**
- * Whether `error` is a record-level refusal (`403 audit_record_withdrawn`, `403 unredacted_export_restricted`, or one of
- * who may approve a record: `403 independent_approver_required`, `403 not_named_approver`) that renders inline without revalidating or ending the session.
+ * Whether `error` is an `ApiError` representing an unauthenticated (401) or forbidden (403) response. A refusal of one
+ * choice by who makes it is not one: the member's access has not changed.
+ */
+export function isAuthError(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 401 || (error.status === 403 && !isOwnChoiceRefusal(error)));
+}
+
+/**
+ * Whether `error` refuses one record or one choice (`OWN_CHOICE_REFUSALS`, `RECORD_REFUSALS`) and so renders inline
+ * without revalidating or ending the session.
  */
 export function isRecordLevelForbiddenError(error: unknown): error is ApiError {
   return error instanceof ApiError
     && error.status === 403
-    && RECORD_LEVEL_REFUSALS.has(error.code ?? "");
+    && (isOwnChoiceRefusal(error) || RECORD_REFUSALS.has(error.code ?? ""));
 }
 
 /**

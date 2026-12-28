@@ -4,11 +4,14 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -17,18 +20,19 @@ use self::{
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     hr_roster,
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_ANTHROPIC_WORKSPACE";
@@ -41,12 +45,12 @@ pub const SETTINGS: [&str; 3] = [WORKSPACE, ORGANIZATION, AUTH_TOKEN_FILE];
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "anthropic_collected";
 
-/// The Anthropic connection settings of this installation. The Admin API key is read from its file
-/// when each run starts, so a rotated token needs no restart; it never prints.
+/// The Anthropic organization of one workspace. The Admin API key is read when each run starts, so a rotated
+/// one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
-    token_file: PathBuf,
+    token: TokenSource,
     anthropic: Anthropic,
 }
 
@@ -57,6 +61,57 @@ impl fmt::Debug for Config {
             .field("workspace", &self.workspace)
             .field("target", &self.target)
             .finish_non_exhaustive()
+    }
+}
+
+/// The Anthropic connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Anthropic;
+
+    const PROVIDER: Provider = Provider::Anthropic;
+    const ACCOUNT: &'static str = ORGANIZATION;
+    const TOKEN: &'static str = AUTH_TOKEN_FILE;
+    const ORIGIN: &'static str = "https://api.anthropic.com";
+
+    fn client(origin: Url) -> Option<Anthropic> {
+        Anthropic::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        client::valid_anthropic_id(account)
+    }
+
+    fn new(workspace: String, target: String, token: TokenSource, anthropic: Anthropic) -> Self {
+        Self {
+            workspace,
+            target,
+            token,
+            anthropic,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The expected organization ID, verified before each collection.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
     }
 }
 
@@ -83,22 +138,9 @@ impl Config {
         Self {
             workspace: workspace.into(),
             target: "org_example".into(),
-            token_file,
+            token: TokenSource::File(token_file),
             anthropic: Anthropic::new(Url::parse(&format!("http://{address}")).unwrap()).unwrap(),
         }
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
-    /// Where the Admin API key is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Anthropic setting is present. Refuses to start
@@ -130,9 +172,8 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let origin = Url::parse("https://api.anthropic.com").map_err(io::Error::other)?;
         let organization = read(ORGANIZATION)
-            .filter(|id| client::valid_anthropic_id(id))
+            .filter(|id| Self::valid_account(id))
             .ok_or_else(|| {
                 invalid_setting(ORGANIZATION, "must be the Claude Console organization ID")
             })?;
@@ -146,13 +187,11 @@ impl Config {
                     "must name the Anthropic Admin API key file on the server",
                 )
             })?;
-        let anthropic = Anthropic::new(origin)
-            .map_err(|_| io::Error::other("no HTTPS client for Anthropic"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             target: organization,
-            token_file,
-            anthropic,
+            token: TokenSource::File(token_file),
+            anthropic: Self::production()?,
         })))
     }
 }
@@ -265,13 +304,7 @@ pub async fn observe(
         keys_source_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Anthropic,
-        AUTH_TOKEN_FILE,
-        &config.token_file,
-        AuthToken::new,
-    )
-    .await;
+    let token = config.read_token(AuthToken::new).await;
 
     let failure = match token {
         None => {

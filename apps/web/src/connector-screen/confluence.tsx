@@ -69,10 +69,8 @@ export const confluenceScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.confluenceSetup"); },
-    get connectedDescription() { return translate("connections.tokenAccess"); },
     get refusedAdvice() { return translate("connections.confluenceRefused"); },
   },
-  get consequence() { return translate("connections.confluenceRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

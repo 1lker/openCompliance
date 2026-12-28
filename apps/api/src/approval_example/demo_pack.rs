@@ -262,32 +262,52 @@ async fn retired_targets(pool: &PgPool, ids: &[String]) -> Result<HashSet<String
     Ok(retired.into_iter().collect())
 }
 
+fn upload_requests(pack: &Pack) -> Vec<String> {
+    pack.files
+        .iter()
+        .map(|file| format!("{REQUEST_PREFIX}{}", file.entry.key))
+        .collect()
+}
+
+/// The pack's documents `member_id` already uploaded, by the request that stored each.
+async fn uploaded(
+    pool: &PgPool,
+    member_id: &str,
+    requests: &[String],
+) -> Result<HashMap<String, String>, sqlx::Error> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT request_id, id::text FROM evidence_documents
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = ANY($3)",
+    )
+    .bind(WORKSPACE)
+    .bind(member_id)
+    .bind(requests)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// Whether a file of the pack still has to be uploaded.
+pub(super) async fn needs_upload(pool: &PgPool, pack: &Pack) -> Result<bool, sqlx::Error> {
+    let requests = upload_requests(pack);
+    let uploaded = uploaded(pool, roster::OPERATOR, &requests).await?;
+    Ok(requests
+        .iter()
+        .any(|request| !uploaded.contains_key(request)))
+}
+
 pub(super) async fn seed(
     app: &Router,
     pool: &PgPool,
     actor: &Actor,
     pack: Pack,
 ) -> Result<(), Box<dyn Error>> {
-    let requests: Vec<String> = pack
-        .files
-        .iter()
-        .map(|file| format!("{REQUEST_PREFIX}{}", file.entry.key))
-        .collect();
+    let requests = upload_requests(&pack);
     let pin_requests: Vec<String> = requests
         .iter()
         .map(|request| format!("{request}-pin"))
         .collect();
-    let existing: HashMap<String, String> = sqlx::query_as(
-        "SELECT request_id, id::text FROM evidence_documents
-         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = ANY($3)",
-    )
-    .bind(WORKSPACE)
-    .bind(actor.member_id)
-    .bind(&requests)
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .collect();
+    let existing = uploaded(pool, actor.member_id, &requests).await?;
     let pins: HashSet<String> = sqlx::query_scalar(
         "SELECT request_id FROM control_document_pins
          WHERE workspace_id = $1 AND pinned_by_member_id = $2 AND request_id = ANY($3)",

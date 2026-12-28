@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -47,7 +48,7 @@ import {
   ChangeReviewIntervalDialog,
   MarkReviewedDialog,
 } from "./ActivityReviewDialog";
-import DpiaRecordDrawer from "./DpiaRecordDrawer";
+import { ActivityDpiaDrawer } from "./ActivityDpiaDrawer";
 import DpiaScreeningDrawer from "./DpiaScreeningDrawer";
 import ProcessingActivityExportDialog from "./ProcessingActivityExportDialog";
 import SavedProcessingExportsDrawer from "./SavedProcessingExportsDrawer";
@@ -635,7 +636,7 @@ export default function ProcessingActivitiesPage({
 
       <OverlayPresence value={overlay?.kind === "dpia" ? overlay : null}>
         {(active) => (
-          <DpiaRecordDrawer
+          <ActivityDpiaDrawer
             access={access}
             activity={active.detail?.activity ?? active.activity}
             latestDpia={
@@ -836,17 +837,15 @@ export default function ProcessingActivitiesPage({
             )}
           />
         ) : hasLoaded && isFiltered ? (
-          <EmptyState
+          <OcEmptyState variant="no-results"
             headingLevel={2}
-            title={t("processing.noMatch")}
-            description={t("processing.noMatchHint")}
-            actions={<Button label={t("processing.clearFilters")} variant="secondary" onClick={clearFilters} />}
-          />
+            action={<Button label={t("processing.clearFilters")} variant="secondary" onClick={clearFilters} />}>
+            {t("processing.noMatch")}
+          </OcEmptyState>
         ) : isEmptyRegister ? (
           <EmptyState
             headingLevel={2}
             title={t("processing.empty")}
-            description={t("processing.emptyHint")}
           />
         ) : hasLoaded ? (
           <EmptyState

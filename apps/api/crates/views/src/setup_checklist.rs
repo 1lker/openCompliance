@@ -27,7 +27,8 @@
 //! [`readiness::policies_and_documents`], so the two never disagree. A step is done only when it counts at least
 //! one record and every record it counts is done: nothing to count is never done. A step that asks
 //! nothing of the workspace is `not_available`: trainings while nobody is assigned one, risk
-//! approvals while no risk is accepted, and the auditor's request list. It is never counted as done
+//! approvals while no risk is accepted, the statement of applicability while no active framework
+//! asks for one, and the auditor's request list. It is never counted as done
 //! and never holds the checklist open.
 //!
 //! Each done count is read in the same statement as the total it is out of, so a write that lands
@@ -50,12 +51,16 @@ use crate::{
     },
     control_register::{
         CONTROL_OWNERS, current_control_definitions, date_overdue,
+        evidence_items::STATEMENT_FRAMEWORKS,
+        program_risks::SUGGESTED_SQL,
         responsibilities::{self, ResponsibilityKey},
         reviews::review_due_on,
     },
     errors,
     framework_packs::{
-        Origin, REQUIREMENT_IS_SECTION, catalogue, families,
+        Origin, REQUIREMENT_IS_SECTION,
+        applicability::REQUIREMENT_APPLIES,
+        catalogue, families,
         readiness::{self, PolicyAndDocumentCounts},
     },
     test_catalog_routes::{
@@ -297,6 +302,20 @@ pub(crate) struct Counted {
     pub(crate) with_auditor: i64,
 }
 
+impl Counted {
+    /// Whether the program works with a statement of applicability: it already recorded one, or an
+    /// active framework may ask for it. A custom framework may; a workspace that has not chosen a
+    /// framework yet is not judged.
+    pub(crate) fn needs_statement(&self) -> bool {
+        self.in_statement > 0
+            || self.packs.is_empty()
+            || self.packs.iter().any(|entry| {
+                entry.pack.origin == Origin::Custom
+                    || STATEMENT_FRAMEWORKS.contains(&entry.pack.framework.as_str())
+            })
+    }
+}
+
 /// An active pack with its readiness parts for policies and evidence documents. A pack whose
 /// readiness no longer reads, because it was deactivated after the active packs were listed, is
 /// left out rather than counted as nothing to do.
@@ -442,11 +461,15 @@ fn stages(counted: &Counted) -> Vec<Stage> {
                     counted.available_packs,
                 ),
                 every(StepKey::ScopeRecorded, counted.scope_kinds, SCOPE_KINDS),
-                every(
-                    StepKey::ApplicabilityRecorded,
-                    counted.in_statement,
-                    counted.controls,
-                ),
+                if counted.needs_statement() {
+                    every(
+                        StepKey::ApplicabilityRecorded,
+                        counted.in_statement,
+                        counted.controls,
+                    )
+                } else {
+                    not_available(StepKey::ApplicabilityRecorded)
+                },
             ],
         },
         Stage {
@@ -587,10 +610,10 @@ pub(crate) async fn count_records(
         "SELECT p.origin, p.framework, p.edition, p.name,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-                   AND NOT {REQUIREMENT_IS_SECTION}) AS requirements,
+                   AND NOT {REQUIREMENT_IS_SECTION} AND {REQUIREMENT_APPLIES}) AS requirements,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-                   AND NOT {REQUIREMENT_IS_SECTION}
+                   AND NOT {REQUIREMENT_IS_SECTION} AND {REQUIREMENT_APPLIES}
                    AND EXISTS (
                        SELECT 1 FROM framework_requirement_mappings m
                        WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)
@@ -743,17 +766,21 @@ pub(crate) async fn count_records(
     .await?;
     let (assessed, risks) = pair(
         connection,
-        "SELECT count(*) FILTER (WHERE latest.likelihood IS NOT NULL AND latest.impact IS NOT NULL
-                                   AND latest.treatment_strategy IS NOT NULL),
-                count(*)
-         FROM program_risks risk
-         CROSS JOIN LATERAL (
-             SELECT snapshot.likelihood, snapshot.impact, snapshot.treatment_strategy
-             FROM program_risk_snapshots snapshot
-             WHERE (snapshot.workspace_id, snapshot.risk_id) = (risk.workspace_id, risk.id)
-             ORDER BY snapshot.revision DESC LIMIT 1
-         ) latest
-         WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL",
+        // Suggested ratings and treatments count once someone has reassessed the risk.
+        &format!(
+            "SELECT count(*) FILTER (WHERE snapshot.likelihood IS NOT NULL AND snapshot.impact IS NOT NULL
+                                       AND snapshot.treatment_strategy IS NOT NULL
+                                       AND NOT {SUGGESTED_SQL}),
+                    count(*)
+             FROM program_risks risk
+             CROSS JOIN LATERAL (
+                 SELECT revision, likelihood, impact, treatment_strategy
+                 FROM program_risk_snapshots
+                 WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
+                 ORDER BY revision DESC LIMIT 1
+             ) snapshot
+             WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL"
+        ),
         workspace,
     )
     .await?;

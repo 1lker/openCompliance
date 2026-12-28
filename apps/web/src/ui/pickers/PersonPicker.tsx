@@ -17,7 +17,7 @@ import { ApiError, type WorkspaceAccess } from "../../api";
 import {
   listAssignmentMembers, type AssignmentMember, type AssignmentRole, type ListAssignmentMembersQuery, type MemberPage,
 } from "../../assignment-members/transport";
-import { distinctContactEmail } from "../../people/personRecord";
+import { memberOptionDescription } from "../../people/personRecord";
 import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
 import type { PersonRecord } from "../Person";
@@ -31,8 +31,9 @@ import { Notice } from "../states/Notice";
  */
 export type PickerPerson = { memberId: string; displayName: string; detail?: string; disabledReason?: string };
 
-/** An option: a person from the server carries their role, worded when the option is drawn, and their contact email. */
-type PersonItem = SearchableItem<{ detail?: string; role?: AssignmentRole; contactEmail?: string; disabledReason?: string }>;
+/** An option: a person from the server carries their role, worded when the option is drawn, and what tells
+ *  two people of one name apart: the ID of someone with no name, then their contact email. */
+type PersonItem = SearchableItem<{ detail?: string; role?: AssignmentRole; identity?: string; disabledReason?: string }>;
 
 /** People offered from the server, one bounded page per search, for one or more assignment roles. */
 type RoleSource = {
@@ -335,8 +336,8 @@ export function PersonPicker(props: PersonPickerProps) {
               detail: labels?.get(entry.memberId),
               role: entry.role,
               // Drop contact email on disabled options so the disabled reason stays fully readable at narrow widths.
-              contactEmail: entry.member && !disabledReason
-                ? distinctContactEmail(entry.member.displayName, entry.member.contactEmail)
+              identity: entry.member
+                ? memberOptionDescription(entry.member, disabledReason ? undefined : entry.member.contactEmail)
                 : undefined,
               disabledReason,
             },
@@ -499,7 +500,7 @@ export function PersonPicker(props: PersonPickerProps) {
           },
         }}
         renderItem={(item) => {
-          const { detail, role: itemRole, contactEmail, disabledReason: reason } = item.auxiliaryData ?? {};
+          const { detail, role: itemRole, identity, disabledReason: reason } = item.auxiliaryData ?? {};
           const roleLabel = detail ?? (itemRole ? t(`translation:example.role.${itemRole}`) : undefined);
           const option = (
             <TypeaheadItem
@@ -509,7 +510,7 @@ export function PersonPicker(props: PersonPickerProps) {
                 : <PersonAvatar name={item.label} />}
               isDisabled={Boolean(reason)}
               className="oc-person-picker-option"
-              description={[reason, roleLabel, contactEmail].filter(Boolean).join(" · ") || undefined}
+              description={[reason, roleLabel, identity].filter(Boolean).join(" · ") || undefined}
             />
           );
           return reason ? <UnavailableOption>{option}</UnavailableOption> : option;

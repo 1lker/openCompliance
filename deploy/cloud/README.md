@@ -102,7 +102,7 @@ domains, click **Create** and then **Apply**. The defaults stay in the
 - The Always Free Arm allowance is 2 OCPUs and 12 GB of memory in all, across every A1 server in the
   tenancy, which allows at most two servers of 1 OCPU each. Two installs of 1 OCPU and 6 GB (for
   example a public demo and your real workspace) use all of it; check the current figures on Oracle's
-  [Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm) page.
+  [Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) page.
 - Always Free block storage is 200 GB in all, boot volumes included, and a boot volume is at least
   47 GB. Each server's boot volume takes 50 GB and its data volume 50 GB more. Turn off
   **Keep the data on its own block volume** to keep the data on the boot volume instead, for example

@@ -147,6 +147,14 @@ pub struct MemberRow {
     /// Whether an invitation or sign-in link was ever issued since the membership began. False for
     /// a member a directory or an identity subject provisioned, whom nobody invited.
     pub(crate) invitation_issued: bool,
+    /// The member can sign in with a password they set, next to their sign-in links.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) has_password: bool,
+    /// The member can sign in with a passkey they added, next to their sign-in links.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) has_passkey: bool,
     #[schema(required = true)]
     pub(crate) last_signed_in_at: Option<DateTime<Utc>>,
     /// Whether the member's latest identity sign-in used a second factor, as the identity

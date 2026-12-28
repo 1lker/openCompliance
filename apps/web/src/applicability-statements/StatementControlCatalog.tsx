@@ -374,7 +374,6 @@ export default function StatementControlCatalog({
             }}
             selectAllLabel={tc("selectAll")}
             compactFilters
-            liveSearch
             search={catalog.search}
             onSearch={catalog.setSearch}
             searchLabel={t("searchControls")}
@@ -429,7 +428,6 @@ export default function StatementControlCatalog({
               isCompact
               headingLevel={3}
               title={t("noControlsSelectedYet")}
-              description={t("selectControlsFirstToAddARationaleImplementation")}
               actions={<Button type="button" label={t("selectControls")} variant="secondary" onClick={() => onTabChange("controls")} />}
             />
           )}

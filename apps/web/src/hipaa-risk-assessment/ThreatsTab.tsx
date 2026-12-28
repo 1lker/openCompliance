@@ -110,7 +110,7 @@ export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen,
           >
             {isFolded ? (
               <FoldedRows
-                label={t("hipaa.threats", { count: rows.length, total: formatInlineCount(rows.length) })}
+                label={t("hipaa.tabs.threats")}
                 defaultIsOpen={rows.some(({ threat }) => threat.key === openKey)}
               >
                 {table}

@@ -374,6 +374,14 @@ pub struct Inputs {
     pub policy_error: Option<SourceError>,
 }
 
+impl Inputs {
+    /// When the run had read every administrator and their account, or `None` when it stopped
+    /// before the end of either.
+    pub fn administrators_read_at(&self) -> Option<DateTime<Utc>> {
+        (self.administrators.is_some() && self.accounts_error.is_none()).then_some(self.observed_at)
+    }
+}
+
 /// How many of the evaluated roster accounts satisfy one part of the rule.
 #[allow(dead_code)]
 #[derive(Deserialize, ToSchema)]

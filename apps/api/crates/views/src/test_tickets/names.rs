@@ -116,7 +116,9 @@ pub(super) fn harmless_source(source: Source) -> bool {
         | Source::JumpcloudDevices
         | Source::KandjiDevices
         | Source::FleetDevices
-        | Source::RipplingDevices => false,
+        | Source::RipplingDevices
+        | Source::People
+        | Source::CustomList => false,
     }
 }
 

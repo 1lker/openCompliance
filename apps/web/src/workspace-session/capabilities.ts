@@ -29,6 +29,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "google-cloud": { route: "GET /api/connectors/google-cloud", requires: "workspace_administration:workspace" },
   slack: { route: "GET /api/connectors/slack", requires: "workspace_administration:workspace" },
   "email-domains": { route: "GET /api/email-domains", requires: "workspace_administration:workspace" },
+  websites: { route: "GET /api/websites", requires: "workspace_administration:workspace" },
   "task-sync": { route: "GET /api/task-sync-settings", requires: "workspace_administration:workspace" },
   azure: { route: "GET /api/connectors/azure", requires: "workspace_administration:workspace" },
   aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
@@ -62,6 +63,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   snyk: { route: "GET /api/connectors/snyk", requires: "workspace_administration:workspace" },
   fleet: { route: "GET /api/connectors/fleet", requires: "workspace_administration:workspace" },
   personio: { route: "GET /api/connectors/personio", requires: "workspace_administration:workspace" },
+  hibob: { route: "GET /api/connectors/hibob", requires: "workspace_administration:workspace" },
   auth0: { route: "GET /api/connectors/auth0", requires: "workspace_administration:workspace" },
   tailscale: { route: "GET /api/connectors/tailscale", requires: "workspace_administration:workspace" },
   sentinelone: { route: "GET /api/connectors/sentinelone", requires: "workspace_administration:workspace" },
@@ -147,6 +149,9 @@ export const TEAM_QUEUE_REQUIRES = "program_management:workspace";
 /** What adopting starter controls requires: `POST /api/starter-controls/adoptions`. */
 export const ADOPT_STARTER_CONTROLS_REQUIRES = "program_management:workspace";
 
+/** Mapping a control to a framework's requirement, and deciding about a suggested one. */
+export const MAP_CONTROL_REQUIRES = "program_management:workspace";
+
 /**
  * What changing a control requires: `POST /api/controls/{id}/revisions`, adding evidence to it
  * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`, `evidence-items`),
@@ -205,6 +210,11 @@ export const sectionRequirements = {
   managePolicies: { route: "POST /api/program/policies", requires: "program_management:workspace" },
   reviewPolicy: { route: "POST /api/program/policies/{id}/revisions/{revision}/review", requires: "approval:workspace" },
   publishPolicy: { route: "POST /api/program/policies/{id}/revisions/{revision}/publish", requires: "approval:workspace" },
+  policyExceptions: { route: "GET /api/program/policies/{id}/exceptions", requires: "program_management:workspace | approval:workspace" },
+  proposePolicyException: { route: "POST /api/program/policies/{id}/exceptions", requires: "program_management:workspace" },
+  decidePolicyException: { route: "POST /api/program/policies/{id}/exceptions/{exception_id}/decision", requires: "approval:workspace" },
+  /** Beside managing the program: withdrawing what another member proposed. */
+  administerWorkspace: { route: "GET /api/members", requires: "workspace_administration:workspace" },
   manageVendors: { route: "POST /api/vendors", requires: "program_management:workspace" },
   approveVendor: { route: "POST /api/vendors/{id}/approval", requires: "approval:workspace" },
   remediationTasks: { route: "GET /api/remediations", requires: "contribution:assigned_work" },
@@ -228,6 +238,7 @@ export const sectionRequirements = {
   },
   manageRisks: { route: "POST /api/program/risks", requires: "program_management:workspace" },
   riskVendorFindings: { route: "GET /api/program/risks/{id}/vendor-findings", requires: "program_management:workspace" },
+  riskAssets: { route: "GET /api/program/risks/{id}/assets", requires: "program_management:workspace" },
   riskHistory: { route: "GET /api/program/risks/{id}/revisions", requires: "program_management:workspace" },
   manageVulnerabilities: { route: "POST /api/vulnerabilities", requires: "program_management:workspace" },
   decideVulnerabilityAcceptance: {
@@ -242,6 +253,14 @@ export const sectionRequirements = {
   },
   decideApplicability: { route: "PUT /api/test-catalog/{ruleId}/applicability", requires: "approval:workspace" },
   decideAssetTests: { route: "PUT /api/assets/{id}/tests", requires: "program_management:workspace & approval:workspace" },
+  chooseFrameworkLevel: {
+    route: "PUT /api/framework-packs/{origin}/{framework}/{edition}/level",
+    requires: "program_management:workspace & approval:workspace",
+  },
+  decideRequirementApplicability: {
+    route: "PUT /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/applicability",
+    requires: "program_management:workspace & approval:workspace",
+  },
   testTicket: { route: "GET /api/test-catalog/{ruleId}/ticket", requires: "contribution:own_controls" },
   openTicket: { route: "POST /api/test-catalog/{ruleId}/ticket", requires: "program_management:workspace" },
   respondToFollowUp: {

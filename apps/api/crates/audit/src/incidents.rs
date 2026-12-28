@@ -14,6 +14,7 @@ pub mod bulk;
 pub mod clock;
 pub mod constants;
 pub mod exercise;
+pub mod export;
 pub mod reporting;
 pub mod routes;
 pub mod store;

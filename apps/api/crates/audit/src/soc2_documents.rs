@@ -33,7 +33,7 @@ use crate::{
     capabilities::Capability,
     control_register::policies::pdf::{MissingCharacters, isolated},
     errors::{conflict, database_unavailable, forbidden, invalid, not_found},
-    evidence_documents::{NamesDocuments, names_as_seen_by},
+    evidence_documents::{NamesDocuments, names_as_seen_by, require_nameable},
     limits::{PAGE_SIZE, TITLE_MAX},
     people::{PersonRef, person_sql},
     valid_id,
@@ -1343,6 +1343,7 @@ pub async fn add_signed_copy(
     {
         return Err(conflict(ErrorCode::Soc2DocumentNotApproved));
     }
+    require_nameable(&mut tx, &member, evidence).await?;
     let stored: Option<i32> = sqlx::query_scalar(
         "SELECT version FROM evidence_document_versions
          WHERE workspace_id = $1 AND document_id = $2 AND version = $3 AND tombstoned_at IS NULL
@@ -1523,7 +1524,8 @@ fn printed(row: &Row) -> Document {
         (status = 403, description = "Access denied", body = ApiError),
         (status = 404, description = "Document or revision not found in this workspace", body = ApiError),
         (status = 422, description = "The PDF cannot show some characters of the text", body = MissingCharacters),
-        (status = 500, description = "Export unavailable", body = ApiError)
+        (status = 500, description = "Export unavailable", body = ApiError),
+        (status = 503, description = "Other documents are being written (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -1532,6 +1534,7 @@ pub async fn export(
     headers: HeaderMap,
     payload: Result<Json<ExportSoc2Document>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let turn = open_compliance_core::file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -1547,6 +1550,7 @@ pub async fn export(
     let format = input.format;
     let allow_missing_characters = input.allow_missing_characters;
     let bytes = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
         match format {
             Soc2DocumentFormat::Docx => {

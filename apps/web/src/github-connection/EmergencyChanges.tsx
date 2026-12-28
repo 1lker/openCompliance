@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { WorkspaceAccess } from "../api";
+import { ApprovalLink, ApprovalLinkField, isApprovalLinkValid } from "../connectors/ApprovalLinkField";
 import { formatNumber } from "../i18n";
 import { isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
@@ -54,8 +55,9 @@ export function EmergencyChangesRegion({ access, canRecord, onRecord }: {
   ];
   if (!changes.isError && rows.length === 0) return null;
 
+  const nameOf = (row: Row) => `${row.repository ?? t("providers.github.unlistedRepository")} #${row.pullRequest}`;
   const change = (row: Row) => {
-    const name = `${row.repository ?? t("providers.github.unlistedRepository")} #${row.pullRequest}`;
+    const name = nameOf(row);
     return (
       <TightStack>
         {row.kind === "open"
@@ -71,6 +73,7 @@ export function EmergencyChangesRegion({ access, canRecord, onRecord }: {
         <TightStack>
           <Text>{t("providers.common.approvedBy2", { v0: `@${row.approverLogin}` })}</Text>
           <Text type="supporting" color="secondary"><DateText value={row.approvedAt} withTime /></Text>
+          <ApprovalLink url={row.approvalUrl} change={nameOf(row)} />
         </TightStack>
       );
     }
@@ -154,6 +157,7 @@ export function RecordApprovalDrawer({ access, target, selected, onRecorded, onC
   const [number, setNumber] = useState(target?.pullRequest ?? "");
   const [approver, setApprover] = useState("");
   const [reason, setReason] = useState("");
+  const [link, setLink] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [failure, setFailure] = useState<{ field?: "approver"; message: string }>();
   const recording = useMutation({
@@ -184,10 +188,11 @@ export function RecordApprovalDrawer({ access, target, selected, onRecorded, onC
 
   function submit() {
     setSubmitted(true);
-    if (busy || !repositoryId || !isNumberValid || !login || !isReasonValid) return;
+    if (busy || !repositoryId || !isNumberValid || !login || !isReasonValid || !isApprovalLinkValid(link)) return;
     setFailure(undefined);
     recording.mutate({
       workspaceId: access.workspaceId, repositoryId, pullRequest, approverLogin: login, reason: reason.trim(),
+      approvalUrl: link.trim() || null,
     });
   }
 
@@ -196,7 +201,7 @@ export function RecordApprovalDrawer({ access, target, selected, onRecorded, onC
       title={t("providers.common.recordRetrospectiveApproval")}
       submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
-      isDirty={chosen !== (target?.repositoryId ?? "") || number !== (target?.pullRequest ?? "") || approver !== "" || reason !== ""}
+      isDirty={chosen !== (target?.repositoryId ?? "") || number !== (target?.pullRequest ?? "") || approver !== "" || reason !== "" || link !== ""}
       error={failure && !failure.field ? failure.message : undefined}
       onSubmit={submit}
       onClose={onClose}
@@ -241,6 +246,7 @@ export function RecordApprovalDrawer({ access, target, selected, onRecorded, onC
         onChange={setReason}
         status={submitted && !isReasonValid ? { type: "error", message: t("providers.github.enterAReason") } : undefined}
       />
+      <ApprovalLinkField value={link} onChange={setLink} isDisabled={busy} submitted={submitted} />
     </FormDrawer>
   );
 }

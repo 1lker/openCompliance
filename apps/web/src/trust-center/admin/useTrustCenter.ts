@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { i18n } from "../../i18n";
 import { missingCharactersRefusal } from "../../pdf-characters/missingCharacters";
+import { policyKeys } from "../../policies/queries";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
@@ -28,6 +29,7 @@ import type {
   UpdateSettingsInput,
 } from "../types";
 import { REVALIDATE_INTERVAL_MS } from "../../shared/queryTiming";
+import { fileScanRefusal } from "../../shared/fileScan";
 
 const translate = i18n.getFixedT(null, "trust-center");
 
@@ -175,6 +177,8 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
   const characters = missingCharactersRefusal(error);
   if (characters) return { message: characters };
+  const refused = fileScanRefusal(error);
+  if (refused) return { message: refused };
   if (error instanceof ApiError && error.code === "payload_too_large") {
     return { message: translate("failure.size") };
   }
@@ -335,6 +339,8 @@ export function useTrustCenter(access: WorkspaceAccess) {
       );
       void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
       void queryClient.invalidateQueries({ queryKey: publicTrustCenterKeys.bySlug(settings.slug), exact: true });
+      // The policy register says whether visitors see each published policy.
+      void queryClient.invalidateQueries({ queryKey: policyKeys.lists(access) });
     },
   });
 

@@ -25,6 +25,8 @@ export type AudiencePickerProps = {
   groupsHasMore?: boolean;
   groupsLoadingMore?: boolean;
   onLoadMoreGroups?: () => void;
+  /** Opens the form for a new group; absent where the picker only chooses. */
+  onNewGroup?: () => void;
   groupsError?: string;
   onRetryGroups?: () => void;
   peopleHasMore?: boolean;
@@ -72,6 +74,7 @@ export default function AudiencePicker({
   groupsHasMore = false,
   groupsLoadingMore = false,
   onLoadMoreGroups,
+  onNewGroup,
   groupsError,
   onRetryGroups,
   peopleHasMore = false,
@@ -205,6 +208,10 @@ export default function AudiencePicker({
   const peopleBusy = isLoading || peopleLoading;
   const allowSelectAllPeople = !peopleBusy && !peopleError && !peopleHasMore && peopleSearchQuery.trim() === "";
 
+  // An auditor or a penetration tester from outside owes the company no policy or training unless chosen by name.
+  const ownPeople = activePeople.filter(({ memberRole }) => memberRole !== "reviewer" && memberRole !== "tester");
+  const unselectedOwn = ownPeople.filter(({ id }) => !selectedPersonIds.includes(id));
+
   return (
     <ContentStack>
       <TightStack>
@@ -247,16 +254,21 @@ export default function AudiencePicker({
             onRetry={onRetryGroups}
           />
         )}
-        {groupsHasMore && onLoadMoreGroups && (
+        {(onNewGroup || (groupsHasMore && onLoadMoreGroups)) && (
           <Actions>
-            <Button
-              type="button"
-              label={t("ack.loadMoreGroups")}
-              variant="ghost"
-              isLoading={groupsLoadingMore}
-              isDisabled={isDisabled}
-              onClick={onLoadMoreGroups}
-            />
+            {onNewGroup && (
+              <Button type="button" label={t("ack.newAudienceGroup")} variant="ghost" isDisabled={isLoading || isDisabled} onClick={onNewGroup} />
+            )}
+            {groupsHasMore && onLoadMoreGroups && (
+              <Button
+                type="button"
+                label={t("ack.loadMoreGroups")}
+                variant="ghost"
+                isLoading={groupsLoadingMore}
+                isDisabled={isDisabled}
+                onClick={onLoadMoreGroups}
+              />
+            )}
           </Actions>
         )}
       </TightStack>
@@ -286,8 +298,6 @@ export default function AudiencePicker({
           hasSearch
           searchPlaceholder={t("ack.searchHint")}
           hasClear
-          hasSelectAll={allowSelectAllPeople}
-          selectAllLabel={t("ack.selectAllActive")}
           emptyText={
             peopleSearchQuery.trim()
               ? t("ack.noMatchingActive")
@@ -320,6 +330,20 @@ export default function AudiencePicker({
             );
           }}
         />
+        {allowSelectAllPeople && ownPeople.length > 0 && (
+          <Actions>
+            <Button
+              type="button"
+              label={t("ack.selectAllActive")}
+              variant="ghost"
+              isDisabled={isDisabled || unselectedOwn.length === 0}
+              onClick={() => onPeopleChange([...selectedPersonIds, ...unselectedOwn.map(({ id }) => id)])}
+            />
+            {ownPeople.length < activePeople.length && (
+              <Text type="supporting" color="secondary">{t("ack.selectAllLeavesOut")}</Text>
+            )}
+          </Actions>
+        )}
         {peopleError && (
           <PageFailure
             kind="load"

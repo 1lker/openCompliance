@@ -16,7 +16,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, DividerRows, Facts, InlineFacts, ItemLines, PageFailure, Region, RequirementCode, RowWithAction, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, Region, RequirementCode, RowWithAction, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -26,7 +26,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { reviewerDisplayName } from "./helpers";
 import { listRiskAssessmentSnapshots } from "./iso27001Transport";
@@ -239,7 +239,7 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
         {entry.acceptance && (() => {
           const singleOperator = (entry.acceptance.state === "approved" || entry.acceptance.state === "review_due")
             && entry.acceptance.decision?.singleOperator === true;
-          const statusMark = <AuditLifecycleText kind="risk_acceptance" state={entry.acceptance.state} />;
+          const statusMark = <LifecycleText kind="risk_acceptance" state={entry.acceptance.state} />;
           return (
             <MetadataListItem label={auditT("acceptance")}>
               {singleOperator ? (
@@ -264,14 +264,17 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
       </Facts>
       {entry.treatmentItems.length > 0 && (
         <TightStack>
-          <Text type="label">{auditT("treatmentPlanItems", { value: inlineCount(entry.treatmentItems.length) })}</Text>
+          <InlineRow>
+            <Text type="label">{auditT("treatmentPlanItems")}</Text>
+            <Text type="supporting" color="secondary" hasTabularNumbers>{inlineCount(entry.treatmentItems.length)}</Text>
+          </InlineRow>
           <DividerRows kind="log" aria-label={auditT("treatmentPlanItemsForTitle", { title: entry.title })}>
             {entry.treatmentItems.map((item) => (
               <TightStack key={item.id}>
                 <Text weight="semibold">{item.title}</Text>
                 <InlineFacts
                   items={[
-                    <AuditLifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
+                    <LifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
                     <Person key="owner" person={item.owner} inline size="supporting" />,
                     <DueText
                       key="due"
@@ -332,7 +335,7 @@ function RiskSnapshotInspectorDrawer({
   return (
     <InfoDrawer
       title={title}
-      subtitle={header ? auditT("frozenRiskAssessmentSnapshotQuantity", { quantity: translate("counts.risk", { count: header.riskCount, value: inlineCount(header.riskCount) }) }) : undefined}
+      subtitle={header ? auditT("frozenRiskAssessmentSnapshot") : undefined}
       isOpen={isOpen}
       onClose={onClose}
       returnFocusFallbackRef={returnFocusFallbackRef}
@@ -354,9 +357,6 @@ function RiskSnapshotInspectorDrawer({
               </MetadataListItem>
               <MetadataListItem label={auditT("capturedBy")}>
                 <Person person={snapshot.capturedBy} inline />
-              </MetadataListItem>
-              <MetadataListItem label={auditT("risksFrozen")}>
-                <Text hasTabularNumbers>{inlineCount(snapshot.riskCount)}</Text>
               </MetadataListItem>
               <MetadataListItem label={auditT("contentFingerprint")}>
                 <Identifier value={snapshot.contentDigest} label={auditT("contentFingerprint2")} />
@@ -425,7 +425,7 @@ function RiskSnapshotInspectorDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title={auditT("frozenRisksValue", { value: inlineCount(snapshot.risks.length) })}>
+          <PeekBlock title={auditT("frozenRisksValue")} count={snapshot.risks.length}>
             {snapshot.risks.length > 0 ? (
               <DividerRows aria-label={auditT("frozenRisks")}>
                 {snapshot.risks.map((entry) => (

@@ -24,10 +24,10 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    aws_connector, azure_devops, bitbucket, cloudflare,
+    anthropic, aws_connector, azure_devops, bitbucket, clerk, cloudflare,
     connector_contract::{Provider, schedule},
-    connector_inventory, device_roster, digitalocean_connector, errors, gitlab,
-    jumpcloud_connector, mongodb_atlas_connector, netlify, render_connector, supabase,
+    connector_inventory, device_roster, digitalocean_connector, doppler, errors, gitlab,
+    jumpcloud_connector, mongodb_atlas_connector, netlify, openai, render_connector, supabase,
     test_catalog_routes::{GitlabConfig, JumpcloudConfig, PlatformConfigs},
     token_account::valid_setup,
     vercel,
@@ -294,7 +294,7 @@ pub async fn read(
 }
 
 /// Whether `provider` keeps its own sealed copy of the credential in its connection row.
-fn seals_connection(provider: Provider) -> bool {
+pub(crate) fn seals_connection(provider: Provider) -> bool {
     matches!(
         provider,
         Provider::Digitalocean
@@ -601,6 +601,12 @@ pub async fn save(
         return Err(errors::invalid());
     }
     if !payload.replace
+        && connection.provider == Provider::Hibob
+        && !crate::hibob::valid_changes(&changes)
+    {
+        return Err(errors::invalid());
+    }
+    if !payload.replace
         && connection.provider == Provider::Posthog
         && !crate::posthog::valid_changes(&changes)
     {
@@ -656,13 +662,12 @@ pub async fn save(
     let live = tokio::time::timeout(
         VERIFICATION_TIMEOUT,
         live_credentials::verify(
-            &state.pool,
+            &state,
             scope,
             &member.workspace_id,
             connection,
             &mut changes,
             &platforms,
-            &state.access,
         ),
     )
     .await
@@ -693,8 +698,12 @@ pub async fn save(
         }
         // No start of the server refuses these settings either, so the save has to.
         let valid_setup = match connection.provider {
+            Provider::Anthropic => Some(valid_setup::<anthropic::Config> as ValidSetup),
+            Provider::Clerk => Some(valid_setup::<clerk::Config> as ValidSetup),
             Provider::Cloudflare => Some(valid_setup::<cloudflare::Config> as ValidSetup),
+            Provider::Doppler => Some(valid_setup::<doppler::Config> as ValidSetup),
             Provider::Netlify => Some(valid_setup::<netlify::Config> as ValidSetup),
+            Provider::Openai => Some(valid_setup::<openai::Config> as ValidSetup),
             Provider::Supabase => Some(valid_setup::<supabase::Config> as ValidSetup),
             Provider::Vercel => Some(valid_setup::<vercel::Config> as ValidSetup),
             Provider::Render if !removing => Some(render_connector::valid_setup as ValidSetup),
@@ -719,6 +728,11 @@ pub async fn save(
         let fields = saved_settings::current(&mut *tx, scope, connection)
             .await
             .map_err(errors::database_unavailable)?;
+        if saved_settings::sends_environment_secret_elsewhere(&fields, &changes) {
+            return Err(errors::conflict(
+                ErrorCode::ConnectorSettingSetByEnvironment,
+            ));
+        }
         if saved_settings::sends_kept_secret_elsewhere(&fields, &changes) {
             return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
         }
@@ -786,6 +800,19 @@ pub async fn save(
             return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
         }
     }
+    // Disconnect deleted the settings, so new ones start a new connection. JumpCloud's `connect`
+    // is the one that does not end the disconnect itself.
+    if connection.provider == Provider::Jumpcloud && initial && sets_a_value && !before.configured {
+        connector_inventory::store::set_connected(
+            &mut tx,
+            &member.workspace_id,
+            connection.provider,
+            true,
+            &member.member_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     saved_settings::save(
         &mut tx,
         scope,
@@ -796,6 +823,12 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
+    if removed {
+        // The form does not show a value the environment hides, so its changes leave that one.
+        saved_settings::delete_saved(&mut tx, scope, connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     let left = removed || live.as_ref().is_some_and(|fence| fence.unknown_account);
     let taken_away = saved_settings::record_removal(
         &mut tx,
@@ -808,6 +841,16 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    // A key rotated for the server's own file would otherwise stay in force over the one just entered.
+    if connection.provider == Provider::Github
+        && changes
+            .iter()
+            .any(|(key, _)| key == "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE")
+    {
+        crate::github_inventory::use_settings_key(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     if taken_away && connection.provider == Provider::Aws {
         aws_connector::accounts::stop_reading_all(&mut tx, &member.workspace_id, &member.member_id)
             .await

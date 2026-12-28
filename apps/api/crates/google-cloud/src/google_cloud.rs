@@ -2,6 +2,7 @@
 //! every project of an organization it can see, and the security tests run on a
 //! schedule. Each test records one check per project through the connector contract.
 
+pub mod accounts;
 mod assets;
 pub mod auth;
 pub mod collect;
@@ -16,6 +17,7 @@ pub mod schedule;
 pub mod security_operations;
 pub mod source;
 mod trim;
+mod untested;
 
 use std::{io, sync::Arc};
 

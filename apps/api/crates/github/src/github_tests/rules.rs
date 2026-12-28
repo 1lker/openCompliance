@@ -1,6 +1,8 @@
 //! The GitHub settings rules: their identity, the permissions each needs and their catalog text.
 
-use super::{alerts, code_security, linked_people, owners, security_issues, visibility};
+use super::{
+    alerts, code_security, linked_people, merged_checks, owners, security_issues, visibility,
+};
 use crate::{
     connector_contract::catalog::{CatalogRule, RuleVersion},
     connector_contract::{Provider, RuleIdentity, portable::Judge},
@@ -13,6 +15,8 @@ use crate::{
 pub(crate) const METADATA: &str = "metadata";
 pub const ADMINISTRATION: &str = "administration";
 pub const CONTENTS: &str = "contents";
+/// Repository "Pull requests": the merged pull requests.
+pub const PULL_REQUESTS: &str = "pull_requests";
 pub const ORGANIZATION_ADMINISTRATION: &str = "organization_administration";
 /// Organization "Members": the organization's members and outside collaborators.
 pub const MEMBERS: &str = "members";
@@ -271,6 +275,19 @@ pub const SECURITY_ISSUES_RESOLVED: RuleIdentity = rule(
     "Security issues in every selected repository are resolved within the set time.",
 );
 
+pub const MERGED_WITH_PASSING_CHECKS: RuleIdentity = rule(
+    "github.merged-with-passing-checks",
+    "github.merged-with-passing-checks@1",
+    &[
+        "metadata:read",
+        "pull_requests:read",
+        "administration:read",
+        "contents:read",
+    ],
+    "Checks passed before merge",
+    "Every pull request merged into the default branch had passed its required checks when it was merged.",
+);
+
 /// Rules that judge each selected repository's open alerts against the days the operator set,
 /// in the order the screen lists them, after [`REPOSITORY_RULES`].
 pub const ALERT_RULES: [RuleIdentity; 5] = [
@@ -281,9 +298,9 @@ pub const ALERT_RULES: [RuleIdentity; 5] = [
     SECRET_ALERTS_RESOLVED,
 ];
 
-/// Rules that run once per selected repository and judge with the operator's settings, in the
-/// order the screen lists them, after [`REPOSITORY_RULES`].
-pub const JUDGED_RULES: [RuleIdentity; 7] = [
+/// Rules that run once per selected repository and judge with the operator's settings or what
+/// happened in a period, in the order the screen lists them, after [`REPOSITORY_RULES`].
+pub const JUDGED_RULES: [RuleIdentity; 8] = [
     DEPENDABOT_CRITICAL,
     DEPENDABOT_HIGH,
     DEPENDABOT_MEDIUM_LOW,
@@ -291,6 +308,7 @@ pub const JUDGED_RULES: [RuleIdentity; 7] = [
     SECRET_ALERTS_RESOLVED,
     REPOSITORY_VISIBILITY,
     SECURITY_ISSUES_RESOLVED,
+    MERGED_WITH_PASSING_CHECKS,
 ];
 
 /// Rules that run once per selected repository, in the order the screen lists them.
@@ -320,7 +338,7 @@ const TWO_FACTOR_ACCOUNTS_INSUFFICIENT: &str = "A listing could not be read in f
 
 const ALERTS_INSUFFICIENT: &str = "The feature is off or not available on the plan, so an empty list proves nothing; whether it is on, or the open alerts, could not be read in full, for example because the GitHub App has not been granted the permission named, GitHub limited requests or a page did not arrive; or alerts of the judged severity are open and the days for them are not set.";
 
-pub const CATALOG: [CatalogRule; 22] = [
+pub const CATALOG: [CatalogRule; 23] = [
     CatalogRule {
         rule: BRANCH_PROTECTED,
         resource_scope: REPOSITORY_SCOPE,
@@ -619,6 +637,7 @@ pub const CATALOG: [CatalogRule; 22] = [
     linked_people::CATALOG,
     code_security::CATALOG,
     security_issues::CATALOG,
+    merged_checks::CATALOG,
 ];
 
 /// The settings the GitHub rules judge with, by rule.

@@ -1,7 +1,7 @@
 //! Accounts of people who left. The connector gives its accounts to the leaver test every
 //! workforce directory shares ([`directory`]), which matches them with the workspace's people.
-//! Not part of the tenant snapshot: no other check reads every user, and a gap here leaves the
-//! other checks and the connection health as they are.
+//! Not part of the tenant snapshot: a gap here leaves the other checks and the connection health as
+//! they are.
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -77,11 +77,11 @@ fn judge(judged: &Judged<'_>) -> Option<Outcome> {
 
 pub fn users_url() -> String {
     format!(
-        "{GRAPH}/users?$select=id,mail,userPrincipalName,proxyAddresses,otherMails,accountEnabled&$top={PEOPLE_PAGE_SIZE}"
+        "{GRAPH}/users?$select=id,mail,userPrincipalName,proxyAddresses,otherMails,accountEnabled,userType&$top={PEOPLE_PAGE_SIZE}"
     )
 }
 
-/// Every user of the tenant, renewing the run's lease between pages.
+/// Every user of the tenant, for this check and the one on MFA, renewing the run's lease between pages.
 pub(super) async fn read(
     fetch: &impl Fetch,
     lease: Option<(&str, Lease<'_>)>,
@@ -147,7 +147,7 @@ fn account(user: &Value) -> Option<DirectoryAccount> {
 
 fn unread(error: SourceError) -> Unread {
     let why = match error {
-        SourceError::Refused => {
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => {
             return Unread {
                 reason: error.reason(),
                 detail: format!(

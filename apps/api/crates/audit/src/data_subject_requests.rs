@@ -39,10 +39,10 @@ pub use types::{
     DsrSystemAssignment, DsrSystemExecutionStatus, DsrSystemExecutionUpdate, DsrTimelinessSummary,
     DsrVerificationStatus, DsrWorkflowSteps, ErasureTarget, ExecuteDsrErasureRequest,
     ExportDsrRequest, ExtendDsrDeadline, ListDsrEventsQuery, ListDsrQuery, PauseDsrClock,
-    RESPONSE_BODY_LIMIT, ReassignDsrSystemTaskOwner, RecordDsrResponse, RequesterDetails,
-    RequesterDetailsInput, RequesterDetailsResponse, ResumeDsrClock, RetainedLegalBasisInput,
-    SelectDsrEngagement, UpdateDataSubjectRequest, UpdateDsrIdentity, UpdateDsrSettings,
-    UpdateDsrWorkflow, WORKFLOW_BODY_LIMIT,
+    RESPONSE_BODY_LIMIT, ReassignDsrSystemTaskOwner, RecordDsrResponse,
+    RemoveDsrKeptAccountRequest, RequesterDetails, RequesterDetailsInput, RequesterDetailsResponse,
+    ResumeDsrClock, RetainedLegalBasisInput, SelectDsrEngagement, UpdateDataSubjectRequest,
+    UpdateDsrIdentity, UpdateDsrSettings, UpdateDsrWorkflow, WORKFLOW_BODY_LIMIT,
 };
 
 fn due_soon_extension(window: Option<Extension<DueSoonWindow>>) -> Option<DueSoonWindow> {
@@ -1144,9 +1144,56 @@ pub async fn remove_from_engagement(
 
 #[utoipa::path(
     post,
+    path = "/api/data-subject-requests/{id}/erasure/kept-accounts/remove",
+    operation_id = "removeDataSubjectRequestKeptAccount",
+    description = "Removes the chosen entries of accounts that an erasure of this request kept, once the account has closed or only the history of accounts names it. Nothing else goes.",
+    params(("id" = String, Path, description = "Data subject request ID")),
+    request_body = RemoveDsrKeptAccountRequest,
+    responses(
+        (status = 200, description = "The request without the entries", body = DataSubjectRequestDetailResponse),
+        (status = 400, description = "Invalid ID or body", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "role_not_allowed: the privacy capability and workspace administration are required", body = ApiError),
+        (status = 404, description = "No such request or kept entry in this workspace", body = ApiError),
+        (status = 409, description = "kept_account_open: an account has not closed; legal_hold_active: a legal hold covers one", body = ApiError),
+        (status = 500, description = "Database unavailable", body = ApiError)
+    )
+)]
+pub async fn remove_kept_account(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RemoveDsrKeptAccountRequest>, JsonRejection>,
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let dsr_id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if input.account_ids.is_empty() || input.account_ids.len() > types::KEPT_ENTRIES_MAX {
+        return Err(invalid());
+    }
+    store::remove_kept_account(&mut tx, &member, dsr_id, &input.account_ids).await?;
+    let settings =
+        store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let can_privacy = member.has_privacy();
+    Ok(Json(DataSubjectRequestDetailResponse {
+        access: member,
+        can_read_requester_details: can_privacy,
+        can_manage: can_privacy,
+        settings,
+        request,
+    }))
+}
+
+#[utoipa::path(
+    post,
     path = "/api/data-subject-requests/{id}/erasure/execute",
     operation_id = "executeDataSubjectRequestErasure",
-    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `custom_list_record:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
     params(("id" = String, Path, description = "Data subject request ID")),
     request_body = ExecuteDsrErasureRequest,
     responses(
@@ -1163,6 +1210,7 @@ pub async fn execute_erasure(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<ExecuteDsrErasureRequest>, JsonRejection>,
 ) -> Result<Json<DsrErasureResultResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -1184,6 +1232,7 @@ pub async fn execute_erasure(
         digest,
         &targets,
         &retained_legal_bases,
+        window.map(|Extension(window)| window),
     )
     .await
     {
@@ -1210,6 +1259,7 @@ pub async fn execute_erasure(
         dsr_id: dsr_id.to_string(),
         tombstones: outcome.tombstones,
         retained_items: outcome.retained_items,
+        audit_figure_lost: outcome.audit_figure_lost,
     };
     people::as_seen_by(viewer_role, [&mut response]);
 

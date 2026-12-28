@@ -28,6 +28,7 @@ test("adds a training for everyone, then records a completion made elsewhere", a
     createdBy: priya, createdAt: "2026-12-14T09:00:00Z", updatedAt: "2026-12-14T09:00:00Z",
     audience: { everyone: true, groups: [], people: [] },
     counts: { assigned: 1, complete: ada.state === "complete" ? 1 : 0, due: ada.state === "due" ? 1 : 0, overdue: 0, excluded: 0 },
+    questionVersion: null,
   });
   await page.route(/\/api\/program\/trainings(?:\/.*)?$/, (route) => {
     const request = route.request();
@@ -36,13 +37,13 @@ test("adds a training for everyone, then records a completion made elsewhere", a
       if (path === "/api/program/trainings") {
         return route.fulfill({ json: { access: operator, trainings: created ? [training()] : [], fileLimits: null, unmatched: [], pageSize: 50 } });
       }
-      return route.fulfill({ json: { access: operator, training: training(), people: [ada], activity: [] } });
+      return route.fulfill({ json: { access: operator, training: training(), people: [ada], activity: [], questionVersions: [] } });
     }
     const body = request.postDataJSON() as Record<string, unknown>;
     writes.push({ path, body });
     if (path === "/api/program/trainings") {
       created = true;
-      return route.fulfill({ status: 201, json: { access: operator, training: training(), people: [ada], activity: [] } });
+      return route.fulfill({ status: 201, json: { access: operator, training: training(), people: [ada], activity: [], questionVersions: [] } });
     }
     ada = {
       ...ada,
@@ -50,7 +51,7 @@ test("adds a training for everyone, then records a completion made elsewhere", a
       dueOn: "2027-12-01",
       completion: {
         id: "9", completedOn: String(body.completedOn), reference: String(body.reference), selfAttested: false,
-        recordedBy: priya, recordedAt: "2026-12-14T09:05:00Z", document: null,
+        recordedBy: priya, recordedAt: "2026-12-14T09:05:00Z", document: null, questionVersion: null,
       },
     };
     return route.fulfill({ status: 201, json: { access: operator, person: ada } });

@@ -28,7 +28,6 @@ export function PublicSubprocessorsSection({
       id={PUBLIC_SECTIONS.subprocessors}
       title={t("vendors.title")}
       icon={<Building2 size={18} />}
-      description={t("visitor.vendors")}
     >
         <PublicVendorList aria-label={t("vendors.title")}>
           {subprocessors.map((item, index) => {

@@ -13,6 +13,7 @@ use lettre::{
     transport::smtp::{
         authentication::Credentials,
         client::{Tls, TlsParameters},
+        response::Category,
     },
 };
 use open_compliance_core::email_page::Email;
@@ -44,7 +45,10 @@ static SLACK_LAST_SEND: OnceLock<Mutex<HashMap<i64, Instant>>> = OnceLock::new()
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Failure {
     Unreachable,
+    /// Answered with a refusal that a later attempt may not meet.
     Rejected,
+    /// The mail server refuses this message or its address for good. The log says rejected.
+    Refused,
     Timeout,
     NoContactAddress,
     MemberInactive,
@@ -54,13 +58,19 @@ pub(crate) enum Failure {
     BlockedDestination,
     #[allow(dead_code)]
     OptedOut,
+    /// Nobody in the Slack workspace has the member's contact address.
+    SlackPersonNotFound,
+    /// Slack's answer or the address does not name one person for certain.
+    SlackPersonUnclear,
+    /// Slack refuses the token, or it lacks a permission.
+    SlackAccessRefused,
 }
 
 impl Failure {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Unreachable => "unreachable",
-            Self::Rejected => "rejected",
+            Self::Rejected | Self::Refused => "rejected",
             Self::Timeout => "timeout",
             Self::NoContactAddress => "no_contact_address",
             Self::MemberInactive => "member_inactive",
@@ -69,11 +79,20 @@ impl Failure {
             Self::BeforeSetup => "before_setup",
             Self::BlockedDestination => "blocked_destination",
             Self::OptedOut => "opted_out",
+            Self::SlackPersonNotFound => "slack_person_not_found",
+            Self::SlackPersonUnclear => "slack_person_unclear",
+            Self::SlackAccessRefused => "slack_access_refused",
         }
     }
 
     /// Failures that a later attempt cannot change are recorded as suppressed at once.
     pub(crate) const fn retryable(self) -> bool {
+        self.passes() || matches!(self, Self::Refused | Self::SlackAccessRefused)
+    }
+
+    /// Failures that end by themselves or once the relay is repaired, so that the same message can
+    /// still arrive days later.
+    pub(crate) const fn passes(self) -> bool {
         matches!(self, Self::Unreachable | Self::Rejected | Self::Timeout)
     }
 }
@@ -103,8 +122,14 @@ impl AttemptOutcome {
 }
 
 fn smtp_failure(error: &lettre::transport::smtp::Error) -> Failure {
+    // A refused sign-in (53x, RFC 4954, section 6) is about the relay's settings, not the message.
+    let is_sign_in = error
+        .status()
+        .is_some_and(|code| code.category == Category::Unspecified3);
     if error.is_timeout() {
         Failure::Timeout
+    } else if error.is_permanent() && !is_sign_in {
+        Failure::Refused
     } else if error.is_permanent() || error.is_transient() || error.is_response() {
         Failure::Rejected
     } else {
@@ -220,7 +245,7 @@ pub(crate) async fn send_email(
             .multipart(related),
     );
     let Ok(message) = message else {
-        return AttemptOutcome::err(Failure::Rejected, None);
+        return AttemptOutcome::err(Failure::Refused, None);
     };
     // A relay saved in the app is resolved again for every message and must answer on a public
     // address; the message goes to an address that was checked, and TLS still verifies the name.

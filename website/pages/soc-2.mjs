@@ -11,7 +11,7 @@ export default guide({
   eyebrow: "SOC 2",
   h1: "SOC 2 compliance, explained plainly",
   lead: "SOC 2 is the security report most B2B customers ask for before they buy. Here is what it covers, how the audit works, what evidence you need, and how to prepare without a subscription.",
-  updated: "2026-12-14",
+  updated: "2026-12-25",
   facts: [
     ["Issued by", "AICPA (American Institute of Certified Public Accountants)"],
     ["Criteria", "2017 Trust Services Criteria, with points of focus revised in 2022"],
@@ -99,6 +99,7 @@ export default guide({
       "Collect evidence automatically from AWS, Azure, Google Cloud, GitHub, GitLab, Okta, Entra ID, Google Workspace and more, on a schedule.",
       "Track access reviews, change approvals, vulnerabilities, incidents and vendors in one place.",
       `Publish policies from ${facts.policyTemplates} templates and collect acknowledgements from every employee.`,
+      "Draft the system description, management assertion and bridge letter from what you have recorded.",
       "Give your auditor scoped, time-limited access and export a signed evidence package they can verify offline.",
       "Turn on Availability, Confidentiality, Processing Integrity or Privacy when your report needs it.",
     ],

@@ -8,22 +8,29 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
 
-use open_compliance_core::{email_page::RowIcon, outcome::Outcome};
+use open_compliance_core::{
+    email_page::RowIcon,
+    notices::{REPORT_OUTCOME, UNASSIGNED},
+    outcome::Outcome,
+};
 
 use super::{
     choices,
     config::Config,
     destinations, inbox,
-    message::{Failures, Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
+    message::{Ask, Failures, Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
     notice_mail::Said,
+    slack_direct,
     store::{self, NewDelivery},
     transport::Failure,
     worker::{self, BeforeSetup},
 };
 use crate::{
     access::{DEMO_WORKSPACE, Member},
+    my_work,
     notification_events::{
-        ACCESS_REQUEST_TARGET, NotificationCategory, NotificationEventKind, RecipientScope,
+        ACCESS_REQUEST_TARGET, NotificationCategory, NotificationEventKind,
+        POLICY_EXCEPTION_TARGET, RecipientScope,
     },
 };
 
@@ -224,18 +231,26 @@ async fn deliver(
                 .extend_from_slice(group);
         }
     }
+    let slack_connected_at = slack_direct::connected_at(connection, workspace).await?;
+    let before_setup = BeforeSetup::slack(slack_connected_at, first.occurred_at);
     for (member, events) in own_events {
-        let message = message_for(kind, category, &events);
         let mut own = sqlx::Acquire::begin(&mut *connection).await?;
-        let queued = worker::queue_for(
-            &mut own,
-            config,
-            workspace,
-            &member,
-            &key,
-            &message,
-            BeforeSetup::default(),
-        )
+        let queued = async {
+            let mut message = message_for(kind, category, &events);
+            if kind == NotificationEventKind::Assignment {
+                message.ask(asks(&mut own, workspace, &member, &events).await?);
+            }
+            worker::queue_for(
+                &mut own,
+                config,
+                workspace,
+                &member,
+                &key,
+                &message,
+                before_setup,
+            )
+            .await
+        }
         .await;
         match queued {
             Ok(_) => own.commit().await?,
@@ -274,6 +289,31 @@ async fn deliver(
         .await?;
     }
     Ok(handed)
+}
+
+/// What each assignment a message names asks of `member`, and by when.
+async fn asks(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    events: &[EventRow],
+) -> Result<Vec<Option<Ask>>, sqlx::Error> {
+    let due = my_work::sources::assigned_due_days(connection, workspace, member).await?;
+    Ok(events
+        .iter()
+        .take(BATCH_ITEMS_LISTED)
+        .map(|event| {
+            let due_on = due
+                .get(&(event.target_kind.clone(), event.target_id.clone()))
+                .copied();
+            let still_theirs = due_on.is_some()
+                || !my_work::sources::ALWAYS_DATED.contains(&event.target_kind.as_str());
+            still_theirs.then(|| Ask {
+                of: event.target_kind.clone(),
+                due_on,
+            })
+        })
+        .collect())
 }
 
 /// The active members an event concerns, without whoever caused it. A workspace-wide event goes
@@ -328,11 +368,18 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
-/// The last valid day of a Trust Center proof, as its headline reads it.
-fn last_valid_day(event: &EventRow) -> String {
-    let day = payload_text(event, "validUntil").unwrap_or_default();
-    day.parse::<chrono::NaiveDate>()
-        .map_or_else(|_| day.to_owned(), format_date)
+/// Whether the work came back while the member who was asked for it has left.
+fn is_unassigned(event: &EventRow) -> bool {
+    event.payload.0.get(UNASSIGNED) == Some(&Value::Bool(true))
+}
+
+/// A day an event carries under `key`, as its headline reads it.
+fn day_in_words(event: &EventRow, key: &str) -> Option<String> {
+    let day = payload_text(event, key)?;
+    let words = day
+        .parse::<chrono::NaiveDate>()
+        .map_or_else(|_| day.to_owned(), format_date);
+    Some(words)
 }
 
 /// The kind of work that lists vendors whose public signals changed. A link that names it opens only
@@ -445,12 +492,33 @@ fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
         K::ConnectorAttention if payload_text(event, "state") == Some("revoked") => {
             about("revoked")
         }
+        K::FindingReported => about(match payload_text(event, REPORT_OUTCOME) {
+            Some("resolved") => "finding_resolved",
+            Some("still_open") => "finding_still_open",
+            Some("inconclusive") => "finding_inconclusive",
+            _ => "finding_confirmed",
+        }),
+        K::ReturnedForChanges if is_unassigned(event) => about("returned_unassigned"),
         K::EngagementAccess if payload_text(event, "opensOn").is_some() => Said {
             date: day("opensOn"),
             ..Said::new("headline.engagement_invited")
         },
+        K::BackupOverdue => Said {
+            date: day("since"),
+            ..Said::new("headline.backup_overdue")
+        },
         K::TrustCenterProofExpiring | K::TrustCenterProofExpired => Said {
             date: day("validUntil"),
+            ..about(kind.as_str())
+        },
+        K::ApprovalRequested if event.target_kind == POLICY_EXCEPTION_TARGET => {
+            about("policy_exception_asked")
+        }
+        K::ApprovalDecided if event.target_kind == POLICY_EXCEPTION_TARGET => {
+            about("policy_exception_decided")
+        }
+        K::PolicyExceptionEnding => Said {
+            date: day("expiresOn"),
             ..about(kind.as_str())
         },
         _ => about(kind.as_str()),
@@ -597,13 +665,19 @@ fn message_for(
             K::AuditorFollowUp => format!("An auditor asked a follow-up question on {title}"),
             K::AuditorReply => format!("Your follow-up on {title} has a reply"),
             K::AuditorResolved => format!("A follow-up on {title} was resolved"),
-            K::EngagementAccess => match payload_text(first, "opensOn") {
+            K::EngagementAccess => match day_in_words(first, "opensOn") {
                 Some(day) => format!("You were invited to an audit that opens on {day}"),
                 None => format!("You were given access to the audit {title}"),
             },
             K::Assignment => format!("You were assigned {title}"),
+            K::ApprovalRequested if first.target_kind == POLICY_EXCEPTION_TARGET => {
+                format!("Your approval is asked for an exception to {title}")
+            }
             K::ApprovalRequested => format!("Your approval is asked for {title}"),
             K::PolicyApprovalRequested => format!("Your approval is asked for the policy {title}"),
+            K::ApprovalDecided if first.target_kind == POLICY_EXCEPTION_TARGET => {
+                format!("A decision was recorded on an exception to {title}")
+            }
             K::ApprovalDecided => format!("A decision was recorded on {title}"),
             K::PolicyAcknowledgementReminder => format!("Please acknowledge {title}"),
             K::OffboardingOverdue => format!("{OFFBOARDING_OVERDUE} for {title}"),
@@ -620,17 +694,36 @@ fn message_for(
             K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
             K::AuditCompleted => format!("The auditor completed the audit {title}"),
             K::TrustCenterProofExpiring => {
-                let day = last_valid_day(first);
+                let day = day_in_words(first, "validUntil").unwrap_or_default();
                 format!("Trust Center proof valid until {day}: {title}")
             }
             K::TrustCenterProofExpired => {
-                let day = last_valid_day(first);
+                let day = day_in_words(first, "validUntil").unwrap_or_default();
                 format!("Trust Center proof was valid until {day}: {title}")
+            }
+            K::PolicyExceptionEnding => {
+                let day = day_in_words(first, "expiresOn").unwrap_or_default();
+                format!("An exception to {title} ends after {day}")
+            }
+            K::BackupOverdue => {
+                let day = day_in_words(first, "since").unwrap_or_default();
+                format!("No nightly backup has finished since {day}")
             }
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")
             }
             K::RequestedTaskFinished => format!("The task you asked for is done: {title}"),
+            K::ReturnedForChanges if is_unassigned(first) => {
+                format!("{title} was sent back and needs a new assignee")
+            }
+            K::ReturnedForChanges => format!("{title} was sent back to you for changes"),
+            K::RetestReady => format!("The fix is verified and ready for your retest: {title}"),
+            K::FindingReported => match payload_text(first, REPORT_OUTCOME) {
+                Some("resolved") => format!("The tester reports it resolved: {title}"),
+                Some("still_open") => format!("The tester reports it still open: {title}"),
+                Some("inconclusive") => format!("The retest was inconclusive: {title}"),
+                _ => format!("The tester confirmed the finding: {title}"),
+            },
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         let said = event_said(kind, first);
@@ -640,9 +733,10 @@ fn message_for(
         kind,
         category,
         headline,
-        said,
+        said: said.map(Box::new),
         items,
         items_said,
+        asks: Vec::new(),
         failures,
         more_failures,
         at: Some(first.occurred_at),

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::{
     Parameters, Scope,
+    accounts::accounts,
     collect::{self, AncestorPolicies, Project},
     exclusions::Exclusion,
     routes::{reads_every_target, verify_with},
@@ -902,9 +903,59 @@ async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() 
     ));
     source.set(
         format!("{RM}/organizations/1234:getIamPolicy"),
-        Ok(json!({ "bindings": [{ "role": "roles/owner", "members": ["user:former-admin@northwind.example"] }] })),
+        Ok(json!({ "bindings": [
+            { "role": "roles/owner", "members": ["user:former-admin@northwind.example"] },
+            { "role": "roles/viewer", "members": [
+                "principal://iam.googleapis.com/locations/global/workforcePools/staff/subject/jo",
+                "principal://iam.googleapis.com/locations/global/workforcePools/partners/subject/jo"
+            ] }
+        ] })),
+    );
+    // An account review lists that owner and the folder's group, and no service account. The same
+    // subject of two workforce pools is two people.
+    let scope = Scope::Organization("1234".into());
+    let held = accounts(&source, &scope, &[]).await.unwrap();
+    let held: Vec<_> = held
+        .iter()
+        .map(|row| {
+            (
+                row.account.as_str(),
+                row.roles.join(","),
+                row.members_unnamed,
+            )
+        })
+        .collect();
+    assert!(held.contains(&(
+        "former-admin@northwind.example",
+        "roles/owner".to_owned(),
+        false
+    )));
+    assert!(held.contains(&(
+        "group:platform@northwind.example",
+        "roles/compute.viewer".to_owned(),
+        true
+    )));
+    for account in ["staff/jo", "partners/jo"] {
+        assert!(held.contains(&(account, "roles/viewer".to_owned(), false)));
+    }
+    assert!(
+        !held
+            .iter()
+            .any(|(account, ..)| account.contains("gserviceaccount"))
     );
     let read = read_project(&source, project).await;
+    // The organization's and the folder's roles stand when no active project is left in them.
+    source.set(
+        format!("{RM}/projects?parent=folders/77"),
+        Ok(json!({ "projects": [{ "projectId": PROJECT, "state": "DELETE_REQUESTED" }] })),
+    );
+    let still = accounts(&source, &scope, &[]).await.unwrap();
+    for account in [
+        "former-admin@northwind.example",
+        "group:platform@northwind.example",
+    ] {
+        assert!(still.iter().any(|row| row.account == account));
+    }
     assert!(failed(&read, rules::BASIC_ROLES));
     assert!(
         observed(&read, rules::BASIC_ROLES)
@@ -914,6 +965,10 @@ async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() 
     source.set(
         format!("{RM}/folders/77:getIamPolicy"),
         Err(SourceError::PermissionDenied),
+    );
+    assert!(
+        accounts(&source, &scope, &[]).await.is_none(),
+        "a policy that is not read never yields a shorter list"
     );
     source.set(
         format!("{RM}/organizations/1234:getIamPolicy"),
@@ -5000,6 +5055,51 @@ mod routes {
         .unwrap();
         assert_eq!(replayed.check_id, check_id);
         assert_eq!(replayed.outcome, Outcome::Failed);
+
+        // A pass while the machine is stopped does not prove the failure fixed, so its task stays
+        // open and may be closed without proof. A pass that tests the machine again proves it.
+        sqlx::query(
+            "INSERT INTO remediation_tasks
+                (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                 owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+             VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
+                     'priya', 'priya', 'priya', 'medium', current_date, current_date)",
+        )
+        .bind(&workspace)
+        .bind(&check_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let machines = format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances");
+        let mut stopped = source;
+        let mut listed = stopped.responses[&machines].clone().unwrap();
+        listed["items"][format!("zones/{ZONE}")]["instances"][0]["status"] = json!("TERMINATED");
+        stopped.set(machines, Ok(listed));
+        for (source, proves) in [(&stopped, false), (&compliant_now(), true)] {
+            run::collect_and_record(&pool, &config, source, None)
+                .await
+                .unwrap();
+            let (status, proven, closable): (String, bool, bool) = sqlx::query_as(
+                "SELECT latest.status::text, connector_check_fixed_by($1, $2) IS NOT NULL,
+                        EXISTS (SELECT 1 FROM removed_connector_check_records
+                                WHERE (workspace_id, check_id) = ($1, $2) AND left_out)
+                 FROM connector_check_records record
+                 JOIN checks latest
+                   ON (latest.workspace_id, latest.id) = (record.workspace_id, record.check_id)
+                 WHERE record.workspace_id = $1 AND record.rule_id = $3
+                 ORDER BY latest.checked_at DESC LIMIT 1",
+            )
+            .bind(&workspace)
+            .bind(&check_id)
+            .bind(rules::OSCONFIG_APP_CONTROL_POLICIES.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                (status.as_str(), proven, closable),
+                ("passed", proves, !proves)
+            );
+        }
     }
 
     #[tokio::test]

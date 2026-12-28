@@ -184,7 +184,9 @@ export function arrangeActions(
   const filled = (button: ActionButton) => (narrow ? cloneElement(button, { width: "100%" }) : button);
   const shownPrimary = primaryButton === undefined ? undefined : withCreateIcon(primaryButton);
   // Under 640 px a lone primary joins the title line; with anything else left for the line below, it stays there.
-  const besideTitle = narrow && shownPrimary !== undefined && lead.length === 0 && visible.length === 0 && tail.length === 0;
+  // A primary whose label is too long to share that line with a "..." says so (`data-long-label`) and leaves it to the "...".
+  const yieldsToMenu = menu !== undefined && shownPrimary?.props["data-long-label"] === "true";
+  const besideTitle = narrow && shownPrimary !== undefined && !yieldsToMenu && lead.length === 0 && visible.length === 0 && tail.length === 0;
   return {
     statusSelect,
     lead: lead.map((node) => (isButton(node) ? filled(node) : node)),

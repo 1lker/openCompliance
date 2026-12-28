@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{InField, invalid_field, refused_body};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -33,7 +34,7 @@ pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
 
 /// SQL predicate: the workspace uses framework pack `pack`: it is active, and no later edition took its
 /// place. A replaced edition stays readable and an audit keeps it, but it says nothing about today.
-pub(crate) const PACK_ACTIVE: &str =
+pub const PACK_ACTIVE: &str =
     "NOT pack.superseded AND COALESCE((SELECT activation.active FROM framework_pack_activations activation
     WHERE (activation.workspace_id,activation.pack_id)=(pack.workspace_id,pack.id)
     ORDER BY activation.id DESC LIMIT 1),FALSE)";
@@ -122,6 +123,7 @@ fn control_derived_joins() -> String {
     // rule into every field and lateral join that uses them.
     let awaiting = &evidence_requests::REQUEST_AWAITING_SUBMISSION;
     let review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "snapshot.definition");
+    let asked = evidence_items::item_asked_sql("item", None);
     format!(
         "CROSS JOIN LATERAL (
              SELECT snapshot.revision = (
@@ -215,7 +217,7 @@ fn control_derived_joins() -> String {
                          LIMIT 1
                      ) latest_item ON TRUE
                      WHERE (item.workspace_id, item.control_id) = (c.workspace_id, c.id)
-                       AND latest_item.status = 'active'
+                       AND latest_item.status = 'active' AND {asked}
                  ),
                  'openEvidenceRequests', (
                      SELECT count(*)
@@ -399,14 +401,15 @@ fn manual_evidence_on(workspace: &str, control: &str, revision: &str) -> String 
     )
 }
 
-/// SQL predicate: a check receipt that is evidence (not a check that was not applicable) is pinned
+/// SQL predicate: a check receipt that is evidence ([`evidence_links::link_is_evidence`]) is pinned
 /// to the given control revision.
 fn check_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
+    let is_evidence = evidence_links::link_is_evidence("check_link", None);
     format!(
         "EXISTS (
             SELECT 1 FROM control_evidence_links check_link
             WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=({workspace},{control},{revision})
-              AND check_link.removed_at IS NULL AND check_link.result<>'not_applicable'
+              AND check_link.removed_at IS NULL AND {is_evidence}
          )"
     )
 }
@@ -479,6 +482,7 @@ pub mod evidence_items;
 pub mod evidence_links;
 pub mod evidence_requests;
 pub mod evidence_schedule;
+pub mod export;
 pub mod framework_references;
 pub mod handover;
 pub mod health;
@@ -584,30 +588,41 @@ struct ControlDefinition {
     #[schema(max_length = 2000)]
     scope: String,
     owner_member_id: String,
+    #[serde(deserialize_with = "applicability")]
     applicability: Applicability,
     #[schema(max_length = 2000)]
     applicability_rationale: Option<String>,
+    #[serde(deserialize_with = "next_review_on")]
     next_review_on: NaiveDate,
     #[serde(flatten)]
     evidence: evidence_schedule::EvidenceSchedule,
 }
 
+open_compliance_core::named_fields! {
+    applicability: Applicability = "applicability",
+    next_review_on: NaiveDate = "nextReviewOn",
+}
+
 impl ControlDefinition {
     fn normalize(&mut self) -> Result<(), AppError> {
-        self.title = text(&self.title, TITLE_MAX)?;
-        self.objective = text(&self.objective, TEXT_MAX)?;
-        self.scope = text(&self.scope, TEXT_MAX)?;
+        self.title = text(&self.title, TITLE_MAX).in_field("title")?;
+        self.objective = text(&self.objective, TEXT_MAX).in_field("objective")?;
+        self.scope = text(&self.scope, TEXT_MAX).in_field("scope")?;
         self.applicability_rationale = self
             .applicability_rationale
             .as_deref()
             .filter(|reason| !reason.trim().is_empty())
             .map(|reason| text(reason, TEXT_MAX))
-            .transpose()?;
+            .transpose()
+            .in_field("applicabilityRationale")?;
         if self.applicability == Applicability::Excluded && self.applicability_rationale.is_none() {
             return Err(invalid_code(ErrorCode::ExclusionRationaleRequired));
         }
-        if !valid_id(&self.owner_member_id) || !(1..=9999).contains(&self.next_review_on.year()) {
-            return Err(invalid());
+        if !valid_id(&self.owner_member_id) {
+            return Err(invalid_field("ownerMemberId"));
+        }
+        if !(1..=9999).contains(&self.next_review_on.year()) {
+            return Err(invalid_field("nextReviewOn"));
         }
         self.evidence.normalize()
     }
@@ -651,7 +666,7 @@ pub struct CreateControl {
 impl CreateControl {
     fn validate(&mut self, member: &Member) -> Result<(), AppError> {
         if self.review_interval_months.is_some_and(|months| months < 1) {
-            return Err(invalid());
+            return Err(invalid_field("reviewIntervalMonths"));
         }
         self.input.validate(member)
     }
@@ -855,15 +870,28 @@ pub async fn list(
 ) -> Result<Json<ControlPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
+    if !(1..=LARGEST_PAGE).contains(&page_size) {
+        return Err(invalid());
+    }
+    let page = read_page(&mut tx, member, &query, due_soon_days(window), page_size).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(page))
+}
+
+/// The list under `query`, `page_size` controls at a time.
+async fn read_page(
+    tx: &mut PgConnection,
+    member: Member,
+    query: &ControlListQuery,
+    due_soon: Option<i32>,
+    page_size: usize,
+) -> Result<ControlPage, AppError> {
     let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = query.page.as_deref().map(positive_id).transpose()?;
     let framework = query.framework.as_deref().map(positive_id).transpose()?;
     if before.is_some() && (page.is_some() || sort != ControlSort::Newest) {
-        return Err(invalid());
-    }
-    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
-    if !(1..=LARGEST_PAGE).contains(&page_size) {
         return Err(invalid());
     }
     let offset = match page {
@@ -883,7 +911,6 @@ pub async fn list(
     if query.owner.as_deref().is_some_and(|owner| !valid_id(owner)) {
         return Err(invalid());
     }
-    let due_soon = due_soon_days(window);
     let cadence_filter = query
         .evidence_cadence
         .map(evidence_schedule::CadenceFilter::as_str);
@@ -1079,8 +1106,7 @@ pub async fn list(
             origin,
         })
         .collect();
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(ControlPage {
+    Ok(ControlPage {
         access: member,
         controls,
         next_before,
@@ -1088,7 +1114,7 @@ pub async fn list(
         total_count,
         owners,
         frameworks,
-    }))
+    })
 }
 
 #[utoipa::path(
@@ -1113,7 +1139,7 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<ControlResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let due_soon = due_soon_days(window);
-    let Json(mut payload) = payload.map_err(|_| invalid())?;
+    let Json(mut payload) = payload.map_err(refused_body)?;
     payload.validate(&member)?;
     if let Some(months) = payload.review_interval_months {
         let max: i32 = sqlx::query_scalar("SELECT program_control_review_interval_max()")

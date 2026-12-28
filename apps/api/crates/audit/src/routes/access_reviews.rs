@@ -28,6 +28,14 @@ pub(super) fn routes(registry: Registry) -> ApiRoutes {
                 .layer(axum::Extension(registry)),
         )
         .route(
+            "/program/accounts/history",
+            route_guard::get(Members(MANAGE_PROGRAM), system_accounts::history::list),
+        )
+        .route(
+            "/program/accounts/history/{id}",
+            route_guard::get(Members(MANAGE_PROGRAM), system_accounts::history::read),
+        )
+        .route(
             "/access-reviews/schedules",
             route_guard::get(
                 Members(MANAGE_PROGRAM),

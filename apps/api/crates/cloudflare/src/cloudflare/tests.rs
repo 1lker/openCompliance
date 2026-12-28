@@ -28,6 +28,7 @@ use super::{
 use crate::{
     connector_contract::{
         CoverageReason, Outcome as ContractOutcome, Provider, health::HealthState, portable,
+        untested::passes_once_stopped,
     },
     hr_roster::{Person, Recorded, Roster, Status},
 };
@@ -313,6 +314,24 @@ async fn passing_pro_account_passes_all_ten_checks_replays_offline_and_never_wri
             .iter()
             .all(|check| check.failing_resources().is_empty())
     );
+
+    // Pausing a zone is no proof that what failed on it was fixed.
+    let mut in_use = collected.receipt.inputs.clone();
+    let mut old = in_use.zones[0].clone();
+    old.zone.id = "old".to_owned();
+    old.zone.name = "old.example".to_owned();
+    old.ssl.as_mut().unwrap().value = Some("off".to_owned());
+    old.always_use_https.as_mut().unwrap().value = Some("off".to_owned());
+    old.min_tls_version.as_mut().unwrap().value = Some("1.0".to_owned());
+    old.waf_ruleset = None;
+    in_use.zones.push(old);
+    let mut paused = in_use.clone();
+    paused.zones.last_mut().unwrap().zone.paused = true;
+    let stopped = passes_once_stopped(
+        &rules::results(WORKSPACE, &in_use),
+        &rules::results(WORKSPACE, &paused),
+    );
+    assert_eq!(stopped.len(), 4, "{stopped:?}");
 
     // Zero token leakage in receipts or debug output.
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
@@ -612,6 +631,24 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
         );
     }
     verify_all_portable(&collected.receipt.inputs);
+
+    // A member deleted while the pages are read lowers the count and moves another one, never read,
+    // onto the first page.
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=2&per_page=50"),
+        vec![Page::ok(paged_envelope(vec![], 2, 50, 1, 1))],
+    );
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
+    assert_eq!(
+        collected.receipt.inputs.members_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected.receipt.outcomes[ADMINS_2FA.id],
+        Outcome::InsufficientEvidence
+    );
 
     // 2. HTTP 429 with retry-after: 0 retries and succeeds.
     let fake = FakeCloudflare::start().await;

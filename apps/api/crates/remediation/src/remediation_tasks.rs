@@ -59,6 +59,10 @@ pub struct RemediationTaskPage {
     member_id: String,
     tasks: Vec<RemediationTask>,
     next_before: Option<String>,
+    /// Whether the check named by `checkId` can take a new task now: it failed, no later run
+    /// proved it fixed and no closed task settled it. Null without `checkId`, and for a member who
+    /// does not manage the program and so opens no task.
+    takes_task: Option<bool>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -208,6 +212,14 @@ pub async fn list(
     )
     .await
     .map_err(store_error)?;
+    let takes_task = match filter {
+        store::Filter::Check(check) if member.program_work_scope().is_none() => Some(
+            store::takes_task(&mut tx, &member.workspace_id, check, github_installation)
+                .await
+                .map_err(store_error)?,
+        ),
+        _ => None,
+    };
     names_as_seen_by(&member, &mut tasks);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RemediationTaskPage {
@@ -215,6 +227,7 @@ pub async fn list(
         member_id: member.member_id,
         tasks,
         next_before,
+        takes_task,
     }))
 }
 
@@ -473,8 +486,9 @@ pub async fn read(
         (status = 409, description = "The task closes by a passing run or a decision, is already verified, the member is not the task's assignee, or the request ID belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "Document could not be stored", body = ApiError),
-        (status = 503, description = "Private document storage is not configured", body = ApiError)
+        (status = 503, description = "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn upload(
@@ -489,12 +503,14 @@ pub async fn upload(
     let input = query.ok().map(|Query(input)| input);
     // The body streams with no pooled connection held: access is checked before it is read and
     // again, in the transaction that stores it, after it arrived.
-    let (tx, _, _) = upload_scope(&state, &headers, id, input.as_ref()).await?;
+    let (tx, member, _) = upload_scope(&state, &headers, id, input.as_ref()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let input = input.ok_or_else(errors::invalid)?;
     evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits);
     let received = evidence_documents::receive(
+        &state,
+        &member,
         &limits,
         &headers,
         &input.file_name,

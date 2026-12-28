@@ -540,6 +540,57 @@ async fn access_ends_the_day_after_its_end_date_with_an_explanation() {
     }
     let row = team.listed(&team.operator, &id).await.unwrap();
     assert_eq!(row["state"], "access_ended");
+
+    // An assistant one of them had connected does not work again, neither when the window is
+    // extended nor when a role change in between hides that their access had ended.
+    let connect = |request: &'static str| {
+        sqlx::query(
+            "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+                                     created_by_member_id, expires_at, request_id)
+             VALUES ($1, substr(md5($1 || $2), 1, 16), decode(repeat('00', 32), 'hex'), 'Assistant',
+                     ARRAY['ai_assistant'], 'second', statement_timestamp() + interval '1 day', $2)",
+        )
+        .bind(&team.workspace)
+        .bind(request)
+        .execute(&team.pool)
+    };
+    let left = || {
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT (SELECT count(*) FROM api_tokens
+                     WHERE workspace_id = $1 AND created_by_member_id = 'second' AND revoked_at IS NULL),
+                    (SELECT count(*) FROM access_events
+                     WHERE workspace_id = $1 AND kind = 'api_token_revoked' AND member_id = 'system')",
+        )
+        .bind(&team.workspace)
+        .fetch_one(&team.pool)
+    };
+    connect("extended").await.unwrap();
+    let later = (chrono::Utc::now() + chrono::Duration::days(7)).date_naive();
+    let (status, extended) = team
+        .post(
+            &team.operator,
+            &format!("{ENGAGEMENTS}/{id}/access"),
+            "operator",
+            json!({"accessEndsOn": later, "reason": "One more week of fieldwork."}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{extended}");
+    assert_eq!(left().await.unwrap(), (0, 1));
+
+    connect("role").await.unwrap();
+    end_on(-1).await.unwrap();
+    let mut connection = team.pool.acquire().await.unwrap();
+    crate::members::store::change_role(
+        &mut connection,
+        &team.workspace,
+        "second",
+        Role::Participant,
+        &[],
+        "operator",
+    )
+    .await
+    .unwrap();
+    assert_eq!(left().await.unwrap(), (0, 2));
 }
 
 #[tokio::test]
@@ -636,6 +687,87 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A manager invites a reviewer, whom an administrator then gives another role: the first link
+    // ends, a repeated invitation finds no reviewer, and the administrator's link stays.
+    let manager = sign_in(
+        &team.app,
+        &team.pool,
+        &team.workspace,
+        "manager",
+        Role::Operator,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['compliance_manager']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'manager'",
+    )
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    let invitation = json!({"requestId": "invite-eren", "person": {
+        "kind": "new", "newMemberId": "eren", "displayName": "Eren Aksoy", "contactEmail": "eren@halden.example"}});
+    let redeemed = async |issued: &Value| {
+        let code = json!({"code": issued["accessCode"]["code"].as_str().unwrap()});
+        send(&team.app, "/api/session", None, Some(code))
+            .await
+            .status()
+    };
+    let (status, invited) = team
+        .post(&manager, &invite(&b), "manager", invitation.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{invited}");
+    let (status, promoted) = team
+        .post(
+            &team.operator,
+            "/api/members/eren/role",
+            "operator",
+            json!({"requestId": "role-eren", "role": "operator", "presets": ["administrator"]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{promoted}");
+    assert_eq!(redeemed(&invited).await, StatusCode::UNAUTHORIZED);
+    let (status, issued) = team
+        .post(
+            &team.operator,
+            "/api/members/eren/access-code",
+            "operator",
+            json!({"requestId": "link-eren"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let before = team.events(&b).await;
+    let (status, repeated) = team
+        .post(&manager, &invite(&b), "manager", invitation)
+        .await;
+    assert_eq!((status, &repeated), (StatusCode::NOT_FOUND, &hidden.1));
+    assert_eq!(team.events(&b).await, before);
+    assert_eq!(redeemed(&issued).await, StatusCode::NO_CONTENT);
+
+    // A repeated invitation leaves a newer link of an administrator alone.
+    let invitation = json!({"requestId": "invite-mert", "person": {
+        "kind": "new", "newMemberId": "mert", "displayName": "Mert Aksoy", "contactEmail": "mert@halden.example"}});
+    let (status, invited) = team
+        .post(&manager, &invite(&b), "manager", invitation.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{invited}");
+    let (status, issued) = team
+        .post(
+            &team.operator,
+            "/api/members/mert/access-code",
+            "operator",
+            json!({"requestId": "link-mert"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let (status, repeated) = team
+        .post(&manager, &invite(&b), "manager", invitation)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{repeated}");
+    assert!(repeated["accessCode"].is_null());
+    assert_eq!(redeemed(&issued).await, StatusCode::NO_CONTENT);
 }
 
 /// The explanation at sign-in names an engagement only when the reviewer could open it.

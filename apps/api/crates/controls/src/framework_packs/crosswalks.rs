@@ -48,9 +48,9 @@ const SHIPPED: [(&str, &str); 8] = [
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(deny_unknown_fields)]
-struct PackRef {
-    framework: String,
-    edition: String,
+pub(super) struct PackRef {
+    pub(super) framework: String,
+    pub(super) edition: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -231,6 +231,55 @@ fn links(files: &[CrosswalkFile], framework: &str, edition: &str, identifier: &s
         .collect();
     links.sort_by_key(|link| position(&link.pack, &link.identifier));
     links
+}
+
+/// One requirement of a pack that a crosswalk links to a requirement of another.
+pub(super) struct TargetLink<'a> {
+    /// The requirement of the pack asked for.
+    pub(super) target: &'a str,
+    /// The other pack and its requirement.
+    pub(super) pack: &'a PackRef,
+    pub(super) identifier: &'a str,
+    /// The other requirement is a section, which stands for the requirements inside it.
+    pub(super) section: bool,
+    pub(super) publisher: &'a str,
+}
+
+/// Every link the shipped crosswalks hold to the requirements of `pack`, in either direction.
+pub(super) fn links_to(pack: &PackRef) -> Result<Vec<TargetLink<'static>>, AppError> {
+    let files = shipped()
+        .as_ref()
+        .map_err(|_| database_unavailable(sqlx::Error::RowNotFound))?;
+    let mut links = Vec::new();
+    for file in files {
+        let other = if file.source == *pack {
+            &file.target
+        } else if file.target == *pack {
+            &file.source
+        } else {
+            continue;
+        };
+        let mappable = catalogue::find(&other.framework, &other.edition)
+            .map(|shipped| shipped.mappable())
+            .unwrap_or_default();
+        for mapping in &file.mappings {
+            for target in &mapping.targets {
+                let (own, linked) = if file.source == *pack {
+                    (&mapping.source, target)
+                } else {
+                    (target, &mapping.source)
+                };
+                links.push(TargetLink {
+                    target: own,
+                    pack: other,
+                    identifier: linked,
+                    section: !mappable.contains(linked.as_str()),
+                    publisher: &file.publisher,
+                });
+            }
+        }
+    }
+    Ok(links)
 }
 
 /// A control mapped to a linked requirement.

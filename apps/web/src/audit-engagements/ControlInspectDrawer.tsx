@@ -13,7 +13,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   pinnedControlLabel,
@@ -154,7 +154,7 @@ export default function ControlInspectDrawer({
                     <ListRow
                       key={item.id}
                       title={(
-                        <AuditLifecycleText
+                        <LifecycleText
                           kind="follow_up"
                           state={item.resolved ? "resolved" : "open"}
                         />

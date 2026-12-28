@@ -54,7 +54,7 @@ export function ActionGroups() {
           <Actions>
             <Button label="New control" variant="primary" icon={<Icon icon="oc:add" />} onClick={noop} />
             <DropdownMenu button={{ label: "Export", variant: "secondary" }}>
-              <DropdownMenuItem label="Export CSV" onClick={noop} />
+              <DropdownMenuItem label="Download CSV" onClick={noop} />
               <DropdownMenuItem label="Export PDF" onClick={noop} />
             </DropdownMenu>
             <Button label="Copy link" variant="ghost" isIconOnly icon={<Icon icon="copy" />} tooltip="Copy link" onClick={noop} />

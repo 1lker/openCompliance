@@ -11,7 +11,6 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode, Ref } from "react";
-import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
 import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { observationDetail } from "../evidence/observationDetail";
@@ -26,11 +25,11 @@ import { personName, personStatus } from "../ui/Person";
 import { ReferenceText } from "../ui/ReferenceText";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { parsePinnedCheckEvidence, pinnedSelectionLabel, withdrawnByPerson } from "./helpers";
-import { PinnedException } from "./PinnedException";
+import { CheckExceptions } from "./PinnedException";
 import type {
   AuditCheckEvidence,
   AuditReportEvidence,
@@ -126,7 +125,7 @@ export function PinnedEvidencePanel({
             <Heading level={2} id="pinned-withdrawn-heading" ref={headingRef} tabIndex={-1}>
               {headingLabel}
             </Heading>
-            {!headingAlreadySaysWithdrawn && <AuditLifecycleText kind="retention" state="withdrawn" />}
+            {!headingAlreadySaysWithdrawn && <LifecycleText kind="retention" state="withdrawn" />}
           </InlineRow>
           {headerNavigation}
           <InlineFacts
@@ -172,7 +171,7 @@ export function PinnedEvidencePanel({
             <Heading level={2} id="pinned-tombstoned-heading" ref={headingRef} tabIndex={-1}>
               {pinnedSelectionLabel(pinnedSelection)}
             </Heading>
-            <AuditLifecycleText kind="retention" state="tombstoned" />
+            <LifecycleText kind="retention" state="tombstoned" />
           </InlineRow>
           {headerNavigation}
         </TightStack>
@@ -212,7 +211,7 @@ export function PinnedEvidencePanel({
             <InlineRow justify="between" vAlign="center">
               <InlineRow>
                 <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>{auditT("pinnedCheckReceipt")}</Heading>
-                {isRedacted && <AuditLifecycleText kind="retention" state="redacted" />}
+                {isRedacted && <LifecycleText kind="retention" state="redacted" />}
               </InlineRow>
               {headerActions && <Actions>{headerActions}</Actions>}
             </InlineRow>
@@ -243,7 +242,7 @@ export function PinnedEvidencePanel({
                 {testTitle(parsedCheck.title)}
               </Heading>
               <CheckResultBadge result={parsedCheck.status} />
-              {isRedacted && <AuditLifecycleText kind="retention" state="redacted" />}
+              {isRedacted && <LifecycleText kind="retention" state="redacted" />}
             </InlineRow>
             {headerActions && <Actions>{headerActions}</Actions>}
           </InlineRow>
@@ -325,9 +324,7 @@ export function PinnedEvidencePanel({
           </ProseMeasure>
         </Region>
 
-        {checkEvidence.exception
-          ? <PinnedException exception={checkEvidence.exception} />
-          : checkEvidence.coveredBy && <CoveredBy covering={checkEvidence.coveredBy} linked={false} />}
+        <CheckExceptions evidence={checkEvidence} />
 
         <Region title={auditT("observations")} level={3}>
           {parsedCheck.observations.length > 0 ? (
@@ -399,7 +396,7 @@ export function PinnedEvidencePanel({
             <InlineRow>
               <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>{auditT("reportRevisionLabel", { revision: inlineCount(report.revisionNumber) })}
               </Heading>
-              <AuditLifecycleText kind="finding" state={report.outcome} />
+              <LifecycleText kind="finding" state={report.outcome} />
             </InlineRow>
             {headerActions && <Actions>{headerActions}</Actions>}
           </InlineRow>

@@ -14,13 +14,13 @@ import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import { decodeRollUp } from "./github-connection/repositories";
 import GitHubWindow from "./GitHubWindow";
 import { useHomeRead } from "./home/homeReads";
-import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
+import { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, MachineText, PageFailure, Region, RowWithAction } from "./ui/layout";
 import { ProofList, ProofRow } from "./ui/layout/ProofRows";
 import type { ConnectorActions } from "./connector-screen/ConnectorActions";
-import { focusAfterClosingModals, OverlayPresence } from "./ui/overlay/OverlayPresence";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { CellPendingSkeleton, ConnectionSkeletonBody, PendingBox } from "./ui/states/PageSkeleton";
 import ScheduleDialog, { intervalText } from "./connectors/ScheduleDialog";
 import "./ui/icons";
@@ -122,7 +122,7 @@ function runCoverage(run: Run): Coverage {
   return run.checkIds.length > 0 ? "partial" : "not_covered";
 }
 
-function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
+function RunRow({ run }: { run: Run }) {
   const { t } = useTranslation("evidence-connectors");
   const explanation = run.reason ? RUN_REASONS.get(run.reason) : undefined;
   const detailItems = [
@@ -160,18 +160,7 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
       {detailItems.some(Boolean) && <InlineFacts items={detailItems} />}
     </ItemLines>
   );
-  return (
-    <RowWithAction
-      summary={summary}
-      action={onBackfill ? (
-        <Button
-          label={t("connectors.githubSchedule.backfill")}
-          variant="secondary"
-          onClick={onBackfill}
-        />
-      ) : undefined}
-    />
-  );
+  return <RowWithAction summary={summary} />;
 }
 
 /**
@@ -207,24 +196,13 @@ export function useGitHubSchedule(
   const [backfill, setBackfill] = useState<Run>();
   const pending = useRef(false);
   const requests = useRef(0);
-  const scheduleOpener = useRef<HTMLButtonElement>(null);
-  const wasEditing = useRef(false);
   const revalidation = useRef<object | null>(null);
   const retriedInitialAuth = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const enabled = summary?.schedule?.enabled === true;
-  const scheduleDrawerOpen = Boolean(summary?.configured && editing);
   const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh
     && reachesSection(access, "backfillGitHubWindow");
   const backfillSignal = lifetime.current?.signal;
-
-  useLayoutEffect(() => {
-    const hadDrawer = wasEditing.current;
-    wasEditing.current = scheduleDrawerOpen;
-    if (hadDrawer && !scheduleDrawerOpen) {
-      return focusAfterClosingModals(() => scheduleOpener.current);
-    }
-  }, [scheduleDrawerOpen]);
 
   const revalidateAccess = useCallback(
     async (failure: ApiError, signal: AbortSignal, source: "initial" | "action"): Promise<boolean> => {
@@ -382,8 +360,6 @@ export function useGitHubSchedule(
   }, []);
 
   function openEditor() {
-    // WebKit does not focus a clicked button; the form returns focus to it on close.
-    scheduleOpener.current?.focus();
     setError("");
     setEditing(true);
   }
@@ -395,14 +371,14 @@ export function useGitHubSchedule(
 
   return {
     workspaceId, memberId, summary, enabled, running, changesSchedule, editing, busy, initialError, error, older, backfill,
-    setBackfill, canBackfill, backfillSignal, scheduleOpener, lifetime, revalidateAccess, run, refresh, retryInitial,
+    setBackfill, canBackfill, backfillSignal, lifetime, revalidateAccess, run, refresh, retryInitial,
     openEditor, closeEditor,
   };
 }
 
 export type GitHubScheduleState = ReturnType<typeof useGitHubSchedule>;
 
-/** The schedule as a region, on Home for roles that cannot open the GitHub page. */
+/** The schedule as a region, on Home for roles that cannot open the GitHub page. They read it; changing it takes that page. */
 export default function GitHubSchedule({
   access,
   onAccessChange,
@@ -411,39 +387,12 @@ export default function GitHubSchedule({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const {
-    workspaceId, memberId, summary, enabled, changesSchedule, editing, busy, initialError, error, older, backfill,
-    setBackfill, canBackfill, backfillSignal, scheduleOpener, lifetime, revalidateAccess, run, retryInitial, openEditor,
-    closeEditor,
-  } = useGitHubSchedule(access, onAccessChange);
+  const { summary, enabled, busy, initialError, older, run, retryInitial } = useGitHubSchedule(access, onAccessChange);
   // A failed first read is Home's one banner; its Retry reads the schedule again.
   useHomeRead("githubSchedule", { failed: !summary && initialError, hasResult: false, retry: retryInitial });
 
   // Without a GitHub connection there is nothing to schedule yet; the GitHub connection page says how to set it up.
   if (summary && !summary.configured && !summary.schedule) return null;
-
-  const scheduleActions = summary && changesSchedule && (summary.configured || enabled) ? (
-    <>
-      {summary.configured && (
-        <Button
-          ref={scheduleOpener}
-          label={enabled ? t("connectors.editSchedule") : t("connectors.enableSchedule")}
-          variant="secondary"
-          isDisabled={busy !== undefined}
-          onClick={openEditor}
-        />
-      )}
-      {enabled && (
-        <Button
-          label={t("connectors.githubSchedule.disableSchedule")}
-          variant="secondary"
-          isLoading={busy === "disable"}
-          isDisabled={busy !== undefined}
-          onClick={() => void run("disable")}
-        />
-      )}
-    </>
-  ) : undefined;
 
   const runHistoryActions = summary && (older || summary.nextBefore) ? (
     <>
@@ -476,7 +425,6 @@ export default function GitHubSchedule({
       mark={{ kind: "connector", id: "github" }}
       headingId="github-schedule-heading"
       isFocusTarget
-      actions={scheduleActions}
     >
       {!summary ? (
         initialError ? (
@@ -516,31 +464,6 @@ export default function GitHubSchedule({
               )}
             </Facts>
           )}
-          {canBackfill && backfill && backfillSignal && (
-            <ContentStack>
-              <GitHubWindow
-                key={backfill.id}
-                workspaceId={workspaceId}
-                memberId={memberId}
-                signal={backfillSignal}
-                backfill={{
-                  runId: backfill.id,
-                  from: backfill.windowFrom,
-                  until: backfill.windowUntil,
-                  repositoryId: backfill.sourceScope?.repositoryId,
-                }}
-                onAccessFailure={(failure) => {
-                  if (!isAuthError(failure)) return false;
-                  const signal = lifetime.current?.signal;
-                  if (!signal || signal.aborted) return true;
-                  return revalidateAccess(failure, signal, "action");
-                }}
-              />
-              <Actions>
-                <Button label={t("connectors.githubSchedule.closeBackfill")} variant="ghost" onClick={() => setBackfill(undefined)} />
-              </Actions>
-            </ContentStack>
-          )}
           {hasScheduleFacts && <Divider />}
           <Region
             level={3}
@@ -551,15 +474,7 @@ export default function GitHubSchedule({
             {summary.runs.length ? (
               <DividerRows kind="log">
                 {summary.runs.map((run) => (
-                  <RunRow
-                    key={run.id}
-                    run={run}
-                    onBackfill={
-                      canBackfill && run.reason === "source_window_limit"
-                        ? () => setBackfill(run)
-                        : undefined
-                    }
-                  />
+                  <RunRow key={run.id} run={run} />
                 ))}
               </DividerRows>
             ) : (
@@ -570,19 +485,6 @@ export default function GitHubSchedule({
           </Region>
         </>
       )}
-      <OverlayPresence value={summary?.configured && editing ? summary : null}>
-        {(activeSummary) => (
-          <ScheduleDrawer
-            isOpen
-            enabled={activeSummary.schedule?.enabled === true}
-            intervalHours={activeSummary.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
-            busy={busy === "save"}
-            error={error}
-            onSave={(hours) => void run("save", hours)}
-            onClose={closeEditor}
-          />
-        )}
-      </OverlayPresence>
     </Region>
   );
 }
@@ -649,7 +551,6 @@ export function githubScheduleActions({ summary, enabled, changesSchedule, busy,
 
 /** The schedule's interval form on the GitHub page: the shared connector `ScheduleDialog`. */
 export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) {
-  const { t } = useTranslation("evidence-connectors");
   const { summary, editing, busy, error, run, closeEditor } = state;
   return (
     <OverlayPresence value={summary?.configured && editing ? summary : null}>
@@ -659,7 +560,6 @@ export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) 
           intervalHours={activeSummary.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
           busy={busy === "save"}
           error={error}
-          subtitle={t("connectors.githubSchedule.scheduleHint")}
           onSave={(hours) => void run("save", hours)}
           onClose={closeEditor}
         />

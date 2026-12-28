@@ -33,6 +33,11 @@ pub enum SourceError {
     /// (<https://learn.microsoft.com/en-us/graph/errors>), so the two cannot be told apart from
     /// the answer alone.
     Refused,
+    /// Microsoft Entra ID has no licence for Privileged Identity Management: Graph answered 400
+    /// or 403 with `AadPremiumLicenseRequired` to one of its lists. Such a tenant has no eligible
+    /// assignment (<https://learn.microsoft.com/en-us/entra/id-governance/licensing-fundamentals>).
+    /// Every other list answers [`SourceError::Refused`] to that code.
+    NoPrivilegedIdentityManagement,
     /// Graph answered 401 or a token-expiry/invalid-token error code: an authentication/credential
     /// problem, never a missing permission or missing licence.
     Unauthorized,
@@ -53,6 +58,7 @@ impl SourceError {
     pub fn reason(self) -> CoverageReason {
         match self {
             Self::Refused => CoverageReason::MissingPermission,
+            Self::NoPrivilegedIdentityManagement => CoverageReason::OutOfLicence,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
             Self::Unauthorized | Self::NoToken => CoverageReason::CredentialRefused,
@@ -137,11 +143,15 @@ fn is_permission_denied_code(code: &str) -> bool {
     .any(|candidate| candidate.eq_ignore_ascii_case(code))
 }
 
+/// The code Graph answers when the tenant lacks the Microsoft Entra ID licence a list needs. No
+/// Microsoft page names it.
+const PREMIUM_LICENCE_REQUIRED: &str = "AadPremiumLicenseRequired";
+
 fn is_licence_refusal_code(code: &str) -> bool {
     [
         "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
         "Authentication_RequestFromUnsupportedUserRole",
-        "AadPremiumLicenseRequired",
+        PREMIUM_LICENCE_REQUIRED,
         "BackupRestoreForbidden",
         "TenantNotEnabledForBackupRestore",
         "LicenseRequired",
@@ -316,6 +326,33 @@ pub(crate) fn needs_unknown_enum_members_header(url: &str) -> bool {
         sub.strip_prefix(prefix)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     })
+}
+
+/// Whether an error answer to `url` says that the tenant has no Privileged Identity Management:
+/// HTTP 400 or 403 (users report both) with the premium licence code, and no code for a missing
+/// permission, on one of the lists of who can activate a role or a group membership.
+pub(super) fn says_no_privileged_identity_management(
+    url: &str,
+    status: StatusCode,
+    bytes: &[u8],
+) -> bool {
+    let eligibility_list = parse_graph_v1_url(url).is_some_and(|url| {
+        [
+            "/v1.0/roleManagement/directory/roleEligibilityScheduleInstances",
+            "/v1.0/identityGovernance/privilegedAccess/group/eligibilityScheduleInstances",
+        ]
+        .iter()
+        .any(|path| url.path().eq_ignore_ascii_case(path))
+    });
+    if !eligibility_list || !matches!(status, StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN) {
+        return false;
+    }
+    let body = serde_json::from_slice::<Value>(bytes).ok();
+    let codes = graph_error_codes(body.as_ref());
+    codes
+        .iter()
+        .any(|code| code.eq_ignore_ascii_case(PREMIUM_LICENCE_REQUIRED))
+        && !codes.iter().copied().any(is_permission_denied_code)
 }
 
 /// Microsoft Graph v1.0 client with a short-lived bearer token, strict host isolation, and HTTP
@@ -500,12 +537,15 @@ impl Fetch for Graph {
                     status,
                     body: Some(bytes),
                 }) => {
-                    return decode_response(
-                        status,
-                        &bytes,
-                        self.allow_no_content,
-                        self.refusal_policy,
-                    );
+                    let answer =
+                        decode_response(status, &bytes, self.allow_no_content, self.refusal_policy);
+                    return if answer == Err(SourceError::Refused)
+                        && says_no_privileged_identity_management(&url, status, &bytes)
+                    {
+                        Err(SourceError::NoPrivilegedIdentityManagement)
+                    } else {
+                        answer
+                    };
                 }
                 Ok(crate::http_support::CheckedResponseBody::Error { status, body: None }) => {
                     return Err(classify_response_with(status, None, self.refusal_policy));

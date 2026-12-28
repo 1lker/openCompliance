@@ -200,7 +200,14 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 control_register::policies::import::import,
             )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2M)),
+            .layer(DefaultBodyLimit::max(limits::POLICY_IMPORT_BODY_BYTES)),
+        )
+        .route(
+            "/program/policy-pictures/{digest}",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::pictures::read,
+            ),
         )
         .route(
             "/program/policies/reassign-owner",
@@ -416,6 +423,34 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(READ_POLICIES),
                 control_register::policies::distribution::export_round,
             ),
+        )
+        .route(
+            "/program/policies/{id}/exceptions",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::exceptions::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::exceptions::propose,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policies/{id}/exceptions/{exception_id}/decision",
+            route_guard::post(
+                Members(APPROVE),
+                control_register::policies::exceptions::decide,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policies/{id}/exceptions/{exception_id}/end",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::exceptions::end,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/program/policies/{id}/timeline",

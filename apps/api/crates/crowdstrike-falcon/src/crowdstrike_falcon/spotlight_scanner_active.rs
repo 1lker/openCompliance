@@ -188,7 +188,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         version: RULE_VERSION,
         checks: "Reads active Falcon hosts (last_seen, reduced_functionality_mode, internet_exposure, groups, tags) from GET /devices/combined/devices/v1 and bounded Falcon Spotlight vulnerability evaluations (open/reopened and newest closed records with host_info facet: updated_timestamp, created_timestamp, status, host_info) from GET /spotlight/combined/vulnerabilities/v1. Partial coverage: Falcon Spotlight is a cloud-managed zero-scan vulnerability engine with no local database file and no public standalone vulnerability-database version endpoint, covering Falcon-sensor hosts only.",
         passes_when: "Both host and Spotlight listings completed in full, required settings are configured, at least one active Falcon host and at least one Spotlight vulnerability record exist, every host has reduced_functionality_mode != yes and non-future last_seen within its cadence (internet_facing_max_seen_hours for internet-facing hosts, internal_max_seen_days for internal hosts, the stricter of the two when internet exposure is unknown), and the newest non-expired, non-future Spotlight updated_timestamp is within max_evaluation_age_days with zero unknown-status or far-future vulnerability records.",
-        fails_when: "Listings completed in full, required settings are configured, active hosts and Spotlight records exist, and any host is in reduced_functionality_mode = yes or stale beyond its cadence, or Spotlight evaluations are older than max_evaluation_age_days while open or reopened vulnerabilities exist and no unknown-status or far-future records obscure freshness.",
+        fails_when: "Required settings are configured, active hosts and Spotlight records exist, and any host that was read is in reduced_functionality_mode = yes or stale beyond its cadence, or the Spotlight records were read in full and their evaluations are older than max_evaluation_age_days while open or reopened vulnerabilities exist and no unknown-status or far-future records obscure freshness.",
         insufficient_when: "Hosts: READ or Vulnerabilities: READ is missing, Falcon Spotlight is unlicensed (HTTP 403), credentials are refused or expired (HTTP 401), HTTP 429 exceeded retries, pagination truncated, zero active hosts or zero open/closed Spotlight records were returned (making activation indistinguishable), required settings are unset, any host has missing/future last_seen, unknown/pending internet exposure while last seen between the two cadences, or unknown reduced_functionality_mode, or Spotlight evaluations contain unknown statuses, far-future timestamps, missing updated_timestamp, expired-only records, or stale evaluations with zero open vulnerabilities.",
         ..RuleVersion::BASE
     }],
@@ -689,6 +689,27 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         if let Some(error) = inputs.spotlight_vulnerabilities_error {
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
+        // A host that was read and fails is a failure whatever was not read. How old the newest
+        // evaluation is, only all Spotlight records can say.
+        let (read, judged) = evaluate_read(inputs, parameters);
+        let failing_host = read.reduced_functionality_hosts > 0 || read.stale_hosts > 0;
+        if read.outcome == Outcome::Failed
+            && (failing_host || inputs.spotlight_vulnerabilities_error.is_none())
+        {
+            return (
+                Assessment {
+                    coverage: coverage.state(),
+                    coverage_reasons: coverage.reasons().to_vec(),
+                    spotlight_api_status: inputs
+                        .spotlight_vulnerabilities_error
+                        .map_or(read.spotlight_api_status, |error| {
+                            SpotlightApiStatus::Error { error }
+                        }),
+                    ..read
+                },
+                judged,
+            );
+        }
         let spotlight_api_status = match inputs.spotlight_vulnerabilities_error {
             Some(error) => SpotlightApiStatus::Error { error },
             None if !inputs.has_spotlight_records() => SpotlightApiStatus::NoRecords,
@@ -721,7 +742,11 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             JudgedInputs::default(),
         );
     }
+    evaluate_read(inputs, parameters)
+}
 
+/// Judges the hosts and Spotlight records that were read.
+fn evaluate_read(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
     let skew_limit = inputs.observed_at + MAX_CLOCK_SKEW;
     let hosts = latest_by_id(&inputs.hosts, |host| host.device_id.trim());
     let mut overflow = false;
@@ -1270,8 +1295,14 @@ pub fn result(
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
 
-    let hosts_summary = if let Some(error) = inputs.hosts_error {
-        source_error_detail(error, HOSTS_ENDPOINT, HOSTS_SCOPE, "hosts")
+    let incomplete =
+        inputs.hosts_error.is_some() || inputs.spotlight_vulnerabilities_error.is_some();
+    let undecided = incomplete && assessment.outcome != Outcome::Failed;
+    let hosts_error = inputs
+        .hosts_error
+        .map(|error| source_error_detail(error, HOSTS_ENDPOINT, HOSTS_SCOPE, "hosts"));
+    let hosts_summary = if let Some(detail) = hosts_error.clone().filter(|_| undecided) {
+        detail
     } else if assessment.total_hosts == 0 {
         "No active CrowdStrike Falcon hosts were returned by GET /devices/combined/devices/v1, so scanner coverage cannot be confirmed."
             .to_owned()
@@ -1313,6 +1344,9 @@ pub fn result(
         },
     ];
 
+    if let Some(detail) = hosts_error.filter(|_| !undecided) {
+        facts.push(rule_support::incomplete_reading(detail, finished_at));
+    }
     if inputs.hosts_error == Some(SourceError::ScopeDenied) {
         facts.push(Observation {
             key: format!("scope-{HOSTS_SCOPE}"),
@@ -1362,9 +1396,7 @@ pub fn result(
         (priority, host.device_id.as_str())
     });
 
-    let description = if inputs.hosts_error.is_some()
-        || inputs.spotlight_vulnerabilities_error.is_some()
-    {
+    let description = if undecided {
         "CrowdStrike Falcon Spotlight active vulnerability scanner status could not be judged because host or Spotlight collection was incomplete."
             .to_owned()
     } else {

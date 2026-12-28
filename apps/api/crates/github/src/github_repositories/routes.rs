@@ -105,6 +105,7 @@ fn refused(refusal: Refusal) -> AppError {
     match refusal {
         Refusal::UnknownRepository => errors::not_found(),
         Refusal::NotAccessible => errors::conflict(ErrorCode::RepositoryNotAccessible),
+        Refusal::OnAnotherServer => errors::conflict(ErrorCode::GithubRepositoryOnAnotherServer),
         Refusal::UnknownScopeEntry => errors::invalid_code(ErrorCode::InvalidScopeEntry),
         Refusal::Invalid => errors::invalid(),
     }
@@ -280,7 +281,7 @@ pub async fn verify(
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Scope, role, actor binding, or request origin was refused", body = ApiError),
         (status = 404, description = "No GitHub connection in this workspace, or a repository its installation never listed", body = ApiError),
-        (status = 409, description = "The last verification did not list a repository to select", body = ApiError),
+        (status = 409, description = "The last verification did not list a repository to select, or its number already names a repository of another GitHub (`github_repository_on_another_server`)", body = ApiError),
         (status = 500, description = "The decisions could not be recorded", body = ApiError)
     )
 )]

@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{InField, invalid_field, missing_field, refused_body};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -190,28 +191,42 @@ pub struct RecordManualEvidence {
 #[derive(Clone, Copy, Debug, Default, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EvidenceDates {
+    #[serde(default, deserialize_with = "covers_from")]
     pub(crate) covers_from: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "covers_to")]
     pub(crate) covers_to: Option<NaiveDate>,
     /// Last day the record counts as current evidence.
+    #[serde(default, deserialize_with = "valid_until")]
     pub(crate) valid_until: Option<NaiveDate>,
+}
+
+open_compliance_core::named_fields! {
+    covers_from: Option<NaiveDate> = "coversFrom",
+    covers_to: Option<NaiveDate> = "coversTo",
+    valid_until: Option<NaiveDate> = "validUntil",
 }
 
 impl EvidenceDates {
     pub(crate) fn validate(&self, evidence_on: NaiveDate) -> Result<(), AppError> {
         let in_range =
             |day: Option<NaiveDate>| day.is_none_or(|day| (1..=9999).contains(&day.year()));
-        let period = match (self.covers_from, self.covers_to) {
-            (Some(from), Some(to)) => from <= to,
-            (None, None) => true,
-            _ => false,
-        };
-        if !period
-            || ![self.covers_from, self.covers_to, self.valid_until]
-                .into_iter()
-                .all(in_range)
-            || self.valid_until.is_some_and(|until| until < evidence_on)
-        {
-            return Err(invalid());
+        match (self.covers_from, self.covers_to) {
+            (Some(from), Some(to)) if from > to => return Err(invalid_field("coversTo")),
+            (Some(_), None) => return Err(missing_field("coversTo")),
+            (None, Some(_)) => return Err(missing_field("coversFrom")),
+            _ => {}
+        }
+        for (day, field) in [
+            (self.covers_from, "coversFrom"),
+            (self.covers_to, "coversTo"),
+            (self.valid_until, "validUntil"),
+        ] {
+            if !in_range(day) {
+                return Err(invalid_field(field));
+            }
+        }
+        if self.valid_until.is_some_and(|until| until < evidence_on) {
+            return Err(invalid_field("validUntil"));
         }
         if self.covers_from.is_some_and(|from| evidence_on < from)
             || self.covers_to.is_some_and(|to| evidence_on > to)
@@ -236,8 +251,11 @@ impl RecordManualEvidence {
         if self.member_id != member.member_id {
             return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
-        if !valid_id(&self.request_id) || self.expected_revision < 1 {
-            return Err(invalid());
+        if !valid_id(&self.request_id) {
+            return Err(invalid_field("requestId"));
+        }
+        if self.expected_revision < 1 {
+            return Err(invalid_field("expectedRevision"));
         }
         validate_metadata(
             &mut self.title,
@@ -255,16 +273,18 @@ pub(super) fn validate_metadata(
     document_digest: Option<&str>,
     evidence_on: NaiveDate,
 ) -> Result<(), AppError> {
-    *title = text(title, limits::TITLE_MAX)?;
-    *document_reference =
-        single_line_text(document_reference, DOCUMENT_REFERENCE_MAX).ok_or_else(invalid)?;
+    *title = text(title, limits::TITLE_MAX).in_field("title")?;
+    *document_reference = single_line_text(document_reference, DOCUMENT_REFERENCE_MAX)
+        .ok_or_else(|| invalid_field("documentReference"))?;
     if document_digest.is_some_and(|digest| {
         digest
             .strip_prefix("sha256:")
             .is_none_or(|hex| validate_digest(hex).is_err())
-    }) || !(1..=9999).contains(&evidence_on.year())
-    {
-        return Err(invalid());
+    }) {
+        return Err(invalid_field("documentDigest"));
+    }
+    if !(1..=9999).contains(&evidence_on.year()) {
+        return Err(invalid_field("evidenceOn"));
     }
     Ok(())
 }
@@ -494,7 +514,7 @@ pub async fn record(
 ) -> Result<(StatusCode, Json<ManualEvidenceResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(refused_body)?;
     input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
     super::revisions::require_own_control(&mut tx, &member, id).await?;

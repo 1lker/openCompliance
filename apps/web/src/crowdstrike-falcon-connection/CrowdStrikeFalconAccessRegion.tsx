@@ -27,7 +27,7 @@ export function falconCloudLabel(baseUrl: string | null): string {
  */
 export default function CrowdStrikeFalconAccessRegion({ scopes, description, configured }: {
   scopes: readonly CrowdstrikeFalconScope[];
-  description: string;
+  description?: string;
   configured: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");

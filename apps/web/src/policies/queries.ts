@@ -39,6 +39,9 @@ export const policyLinkKeys = {
   required: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "required"] as const,
   policyControls: (access: WorkspaceAccess, policyId: string) =>
     [...policyLinkKeys.all(access), "policy", policyId] as const,
+  /** The exceptions to one policy, by page. */
+  exceptions: (access: WorkspaceAccess, policyId: string) =>
+    [...policyLinkKeys.all(access), "exceptions", policyId] as const,
   controlPoliciesAll: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "control"] as const,
   controlPolicies: (access: WorkspaceAccess, controlId: string) =>
     [...policyLinkKeys.controlPoliciesAll(access), controlId] as const,

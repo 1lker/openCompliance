@@ -1,14 +1,15 @@
 import type { WorkspaceAccess } from "../api";
-import { requestControlPayload } from "../controls/transport";
+import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
-import { isRecord } from "../shared/decoders";
+import { isNonBlankString, isRecord } from "../shared/decoders";
 import { DRAFTING_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 type Schema = components["schemas"];
 export type DraftInput = Schema["PolicyDraftRequest"] | Schema["AnswerSuggestionRequest"];
 type Source = Schema["DraftingSource"];
+type AnswerOrigin = Schema["AnswerOrigin"];
 
 export const availabilityKey = (access: WorkspaceAccess) => ["drafting-availability", ...sessionScopeKey(access)] as const;
 
@@ -21,9 +22,17 @@ export async function readAvailability(signal: AbortSignal) {
   return isRecord(value) && value.enabled === true;
 }
 
+/** The earlier questionnaire a library answer was imported from; null for one written in the app. */
+export function isAnswerOrigin(value: unknown): value is AnswerOrigin | null {
+  return value === null || (isRecord(value) && (value.importId === null || isNonBlankString(value.importId))
+    && isNonBlankString(value.givenTo) && isControlDate(value.answeredOn)
+    && isNonBlankString(value.givenInFile) && typeof value.isEdited === "boolean");
+}
+
 export function isDraftingSource(value: unknown): value is Source {
   return isRecord(value) && typeof value.kind === "string" && typeof value.id === "string"
-    && typeof value.title === "string" && (value.revision == null || Number.isSafeInteger(value.revision));
+    && typeof value.title === "string" && (value.revision == null || Number.isSafeInteger(value.revision))
+    && isAnswerOrigin(value.origin ?? null);
 }
 
 export async function requestDraft(access: WorkspaceAccess, input: DraftInput, signal: AbortSignal) {

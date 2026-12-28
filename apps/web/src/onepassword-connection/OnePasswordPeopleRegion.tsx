@@ -129,9 +129,7 @@ function EventMetadataCell({ events }: { events: OnepasswordUserEventMetadata })
 function notEvaluatedReason(connection: OnepasswordConnection): string {
   const run = connection.latestRun;
   if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.onepassword.noRunYetReconnect1PasswordToCompareVault")
-      : connectorText("providers.onepassword.noRunYetChooseRunNowToRead3");
+    return connectorText("providers.common.notRunYet");
   }
   if (run.failure !== null) {
     return connectorText("providers.onepassword.theLatestRunCouldNotAuthenticateWith1Password2");
@@ -380,7 +378,7 @@ export default function OnePasswordPeopleRegion({
         <Region
           level={3}
           title={t("providers.onepassword.accountsWithNoHRRosterMatch")}
-          meta={t("providers.onepassword.accounts", { count: unmatchedAccounts.length, amount: connectorCount(unmatchedAccounts.length) })}
+          meta={connectorCount(unmatchedAccounts.length)}
           description={t("providers.onepassword.activeAccountsWithNoHRMatchFailUnless")}
         >
           <UnmatchedAccountsTable accounts={unmatchedAccounts} />

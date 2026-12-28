@@ -1984,6 +1984,14 @@ pub(crate) fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
         .collect()
 }
 
+/// Whether an App Engine version serves. One whose serving status is not stated may, so it is judged.
+pub(crate) fn is_serving(version: &Value) -> bool {
+    version["servingStatus"]
+        .as_str()
+        .and_then(normalize_enum_upper)
+        .is_none_or(|status| status == "SERVING")
+}
+
 /// The Compute Engine listing was read in full and no VM runs: a test of running VMs has nothing to judge.
 fn no_running_vms(snapshot: &Snapshot) -> bool {
     snapshot.compute_instances.gaps.is_empty() && running_vms(snapshot).is_empty()
@@ -7246,12 +7254,7 @@ fn unsupported_online_service_runtimes(
     }
 
     for (index, version) in listed(&snapshot.app_engine_versions).enumerate() {
-        // A version whose serving status is not stated may be serving, so it is judged.
-        if version["servingStatus"]
-            .as_str()
-            .and_then(normalize_enum_upper)
-            .is_some_and(|status| status != "SERVING")
-        {
+        if !is_serving(version) {
             continue;
         }
         let id = version["id"]

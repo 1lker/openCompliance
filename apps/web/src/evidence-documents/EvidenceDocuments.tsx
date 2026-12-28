@@ -189,7 +189,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const nextId = peekIndex >= 0 && peekIndex < documents.length - 1 ? documents[peekIndex + 1]?.id : undefined;
 
   const firstUse = noFiles && storageSetUp ? (
-    <EmptyState headingLevel={showRequired ? 3 : 2} variant="first-use" hint={t("evidence.uploadAPolicyReportOrOtherEvidence")}>
+    <EmptyState headingLevel={showRequired ? 3 : 2} variant="first-use">
       {t("evidence.noDocumentsYet")}
     </EmptyState>
   ) : null;

@@ -39,7 +39,7 @@ use crate::{
     limits::{TEXT_MAX, TITLE_MAX},
     new_hires,
     people::PersonRef,
-    people_register::PAGE_SIZE,
+    people_register::{PAGE_SIZE, hr_active},
     validation,
 };
 
@@ -70,6 +70,11 @@ pub struct PeopleSource {
     /// The connected HR systems. They are not read while an identity provider is the source.
     pub hr_systems: Vec<Provider>,
     pub options: Vec<PeopleSourceOption>,
+    /// Leavers whom the HR system lists as active. A read never opens their departure again.
+    pub hr_active_leavers: i64,
+    /// When the HR list was read, when that is too long ago to compare it with the leavers.
+    #[schema(required = true)]
+    pub hr_list_outdated_as_of: Option<DateTime<Utc>>,
     pub by_hand: PeopleListByHand,
 }
 
@@ -219,8 +224,11 @@ async fn describe(
             permission: permission(provider).to_owned(),
         });
     }
+    let hr_active = hr_active::listed_active(&mut *connection, &workspace, None).await?;
     Ok(PeopleSource {
         source,
+        hr_active_leavers: hr_active.active.len() as i64,
+        hr_list_outdated_as_of: hr_active.outdated_as_of,
         by_hand: by_hand(&mut *connection, &workspace)
             .await
             .map_err(errors::database_unavailable)?,

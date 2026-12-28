@@ -1,8 +1,8 @@
 #!/bin/sh
 # Collects the licence notices of what is compiled into the server binary, for the image, as
 # apps/web/scripts/bundle-licenses.mjs does for the web libraries: the Rust libraries of Cargo.lock
-# that the server links, the Rust standard library and the PDF fonts. The image build runs it, so the
-# notices always match the binary. It fails when a library's licence text is not known.
+# that the server links, the Rust standard library, the PDF fonts and the list of common passwords. The
+# image build runs it, so the notices always match the binary. It fails when a library's licence text is not known.
 #
 # Usage: deploy/docker/bundle-rust-licenses.sh <output-directory>
 set -eu
@@ -13,6 +13,7 @@ output=$(cd "$output" && pwd)
 cd "$(dirname "$0")/../.."
 texts=deploy/docker/licenses
 fonts=apps/api/crates/controls/src/control_register/policies/pdf/fonts
+passwords=apps/api/crates/identity/src/password_sign_in
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -89,5 +90,6 @@ done < "$work/libraries" > "$work/index"
     done
 } > "$output/rust-libraries.txt"
 cat "$fonts/NOTICE.txt" "$fonts/OFL.txt" > "$output/fonts.txt"
+cp "$passwords/COMMON-PASSWORDS-NOTICE.txt" "$output/common-passwords.txt"
 cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$output/rust-standard-library.html"
 echo "$(wc -l < "$work/libraries") Rust libraries"

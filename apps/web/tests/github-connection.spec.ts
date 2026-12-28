@@ -44,7 +44,7 @@ test("records one scoped pull request and opens its exact evidence", { tag: "@na
   await expect(page.getByText("example/dispatch")).toBeVisible();
   await page.getByRole("button", { name: "More GitHub connection actions" }).click();
   await page.getByRole("menuitem", { name: "Record pull request" }).click();
-  const drawer = page.getByRole("dialog", { name: "Single pull request" });
+  const drawer = page.getByRole("dialog", { name: "Record pull request" });
   const number = drawer.getByLabel(/^Pull request number/i);
   const submit = drawer.getByRole("button", { name: "Record pull request" });
   for (const invalid of ["0", "1.5", "4294967296"]) {
@@ -96,7 +96,7 @@ test("offers header run and menu actions, disconnects after confirmation, and re
   await expect(connectionFact).toContainText("Verified");
 
   await header.getByRole("button", { name: "More GitHub connection actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Open Server health" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
   await expect(confirm).toBeVisible();
