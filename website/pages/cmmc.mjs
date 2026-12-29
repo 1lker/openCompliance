@@ -10,7 +10,7 @@ export default guide({
   eyebrow: "CMMC 2.0",
   h1: "Which CMMC level does your contract require?",
   lead: "",
-  updated: "2026-12-16",
+  updated: "2026-12-29",
   facts: [
     ["Program", "Cybersecurity Maturity Model Certification (CMMC)"],
     ["Who it covers", "US defense contractors and subcontractors handling protected contract information"],
@@ -45,7 +45,7 @@ export default guide({
   ],
   helps: {
     title: "Prepare with Open Compliance",
-    intro: `<p>The CMMC 2.0 pack contains 149 requirements across all three levels. Use the subset for your contract.</p>`,
+    intro: `<p>The CMMC 2.0 pack contains 149 requirements across all three levels. Choose the level in your contract, and only its requirements count.</p>`,
     points: [
       "Map access controls to the relevant CMMC requirements.",
       "Record the control owner and track fixes for missing evidence.",
