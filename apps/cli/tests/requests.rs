@@ -720,6 +720,23 @@ fn only_what_the_server_approved_passes(
             }],
         })
     };
+    // A server with two disks. The exception names the second one alone, which stays as it is.
+    let server = |encrypted: bool, sizes: [u8; 2]| {
+        let with = |size: u8| {
+            serde_json::json!({
+                "arn": "arn:aws:ec2:eu-central-1:111122223333:instance/i-1", "id": "i-1",
+                "metadata_options": [{"http_tokens": "required"}],
+                "root_block_device": [{"volume_id": "vol-1", "volume_size": size, "encrypted": encrypted}],
+                "ebs_block_device": [{"volume_id": "vol-2", "device_name": "/dev/sdb", "encrypted": false}],
+            })
+        };
+        let mut plan = plan(&["update"]);
+        let resource = &mut plan["resource_changes"][0];
+        resource["type"] = "aws_instance".into();
+        resource["change"]["before"] = with(sizes[0]);
+        resource["change"]["after"] = with(sizes[1]);
+        plan
+    };
     let name = "rds/eu-central-1/DB instance main (postgres)";
     let approved = |days: u8, account: &str, resources: &[&str]| {
         serde_json::json!({"backupDays": days, "exceptions": [{
@@ -729,35 +746,46 @@ fn only_what_the_server_approved_passes(
         }]})
     };
     let (here, there) = ("111122223333", "444455556666");
+    let mut disk = approved(7, here, &["ebs-volume/eu-central-1/vol-2"]);
+    disk["exceptions"][0]["test"] = "aws-ec2-ebs-volumes-encrypted".into();
     let mut partial = approved(7, here, &[]);
     let one = partial["exceptions"][0].as_object_mut().unwrap();
     one.remove("wholeTest");
     let (same, replaced) = (&["no-op"][..], &["delete", "create"][..]);
-    for (actions, http, answer, status) in [
-        (same, "200 OK", approved(7, here, &[name]), 0),
-        (same, "200 OK", approved(7, here, &[]), 0),
-        (same, "200 OK", approved(7, there, &[name]), 1),
-        (same, "200 OK", approved(7, there, &[]), 1),
-        (same, "200 OK", approved(7, here, &["rds/eu-west-1/x"]), 1),
-        // The new one is not what somebody accepted.
-        (replaced, "200 OK", approved(7, here, &[name]), 1),
-        // The workspace asks for longer backups than these.
-        (same, "200 OK", approved(14, here, &[name]), 1),
-        (same, "200 OK", partial, 2),
+    for (plan, http, answer, status) in [
+        (plan(same), "200 OK", approved(7, here, &[name]), 0),
+        (plan(same), "200 OK", approved(7, here, &[]), 0),
+        (plan(same), "200 OK", approved(7, there, &[name]), 1),
+        (plan(same), "200 OK", approved(7, there, &[]), 1),
         (
-            same,
+            plan(same),
+            "200 OK",
+            approved(7, here, &["rds/eu-west-1/x"]),
+            1,
+        ),
+        // The new one is not what somebody accepted.
+        (plan(replaced), "200 OK", approved(7, here, &[name]), 1),
+        (server(true, [10, 20]), "200 OK", disk.clone(), 1),
+        (server(true, [10, 10]), "200 OK", disk.clone(), 0),
+        (server(false, [10, 10]), "200 OK", disk.clone(), 1),
+        (server(false, [10, 20]), "200 OK", disk, 1),
+        // The workspace asks for longer backups than these.
+        (plan(same), "200 OK", approved(14, here, &[name]), 1),
+        (plan(same), "200 OK", partial, 2),
+        (
+            plan(same),
             "403 Forbidden",
             serde_json::json!({"message": secret}),
             2,
         ),
         (
-            same,
+            plan(same),
             "307 Temporary Redirect\r\nLocation: /other",
             approved(7, here, &[]),
             2,
         ),
     ] {
-        fs::write(file.path(), plan(actions).to_string()).unwrap();
+        fs::write(file.path(), plan.to_string()).unwrap();
         let child = Command::new(executable)
             .env("OPEN_COMPLIANCE_URL", origin)
             .env("OPEN_COMPLIANCE_API_TOKEN", secret)

@@ -212,7 +212,7 @@ In the Action:
 
 - `oc` sends the token and nothing else: no plan, no code and no result.
 - An exception was approved for something that runs, so it covers only a resource that exists already and that this change does not replace. A new resource counts as broken, also when the exception accepts the whole test.
-- The account must be the same. `oc` reads the account and the ID of a resource from its ARN in the plan. S3 buckets do not state their account: an exception that names the bucket covers it, one for the whole test does not. A resource that `oc` cannot recognize, such as an `aws_security_group_rule`, stays broken.
+- The account must be the same. `oc` reads the account and the ID of a resource from its ARN in the plan. S3 buckets do not state their account: an exception that names the bucket covers it, one for the whole test does not. A resource that `oc` cannot recognize, such as an `aws_security_group_rule`, stays broken. So does a server when the plan changes one of its disks, unless the exception covers the whole test.
 - An exception that has ended, or whose fault was fixed on the account since, is no longer read.
 - The answer does not show the owner and the reason, because the log of a public repository is public. Look them up on the test's page. The account ID is not shown either.
 - If the server does not answer or refuses the token, nothing is checked and the status is 2. A pull request from a fork gets no secrets, so the example asks no server there: your own limit and exceptions then do not count.

@@ -232,6 +232,13 @@ impl<'a> Resource<'a> {
         let hidden = marked(&self.sensitive[name]) || marked(&self.before_sensitive[name]);
         (same && !hidden).then_some(value)
     }
+
+    /// Whether the plan says anything about a setting, before or after the change.
+    pub fn states(&self, name: &str) -> bool {
+        [self.before, self.values, self.unknown]
+            .iter()
+            .any(|one| !matches!(one.get(name), None | Some(Value::Null)))
+    }
 }
 
 /// A managed resource as it is before the plan, also one that this plan destroys. One the code

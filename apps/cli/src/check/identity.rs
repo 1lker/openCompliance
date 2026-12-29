@@ -109,13 +109,19 @@ impl Identity {
     }
 }
 
-/// The disks of a running server that are not encrypted. None when one of them has no ID.
+/// The disks of a running server that are not encrypted. None when one of them has no ID, or when
+/// this plan changes or hides one of the blocks: an exception for one disk must not cover another.
 fn plain_disks<'a>(resource: &Resource<'a>) -> Option<Vec<&'a str>> {
-    ["root_block_device", "ebs_block_device"]
-        .into_iter()
-        .filter_map(|block| resource.kept(block)?.as_array())
-        .flatten()
-        .filter(|disk| disk["encrypted"] != true)
-        .map(|disk| disk["volume_id"].as_str().filter(|id| !id.is_empty()))
-        .collect()
+    let mut plain = Vec::new();
+    for block in ["root_block_device", "ebs_block_device"] {
+        if !resource.states(block) {
+            continue;
+        }
+        for disk in resource.kept(block)?.as_array()? {
+            if disk["encrypted"] != true {
+                plain.push(disk["volume_id"].as_str().filter(|id| !id.is_empty())?);
+            }
+        }
+    }
+    Some(plain)
 }
