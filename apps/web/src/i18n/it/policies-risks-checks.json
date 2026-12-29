@@ -2426,6 +2426,8 @@
     "connection": "Connessione",
     "sourceDisconnected": "La fonte di questo test non è collegata",
     "sourceDisconnectedHint": "Collegala e attendi una raccolta per modificare il test.",
+    "sourceWaits": "La fonte di questo test non è stata letta da quando è collegata",
+    "sourceWaitsHint": "Il test viene eseguito dopo la prossima lettura, poi si può modificare.",
     "openConnectors": "Apri connettori",
     "sourcesFailed": "Impossibile caricare le fonti collegate.",
     "loadingSources": "Caricamento delle fonti collegate",

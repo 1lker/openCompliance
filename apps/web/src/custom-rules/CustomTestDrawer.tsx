@@ -9,10 +9,11 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { asSentence } from "../connectors/connectorText";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
-import { isAuthError } from "../shared/apiError";
+import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -233,6 +234,16 @@ function sourceStatus(choice: CustomTestSourceChoice) {
   );
 }
 
+/** Why there is no preview: a source is not connected, or not read since it was, or the request failed. */
+function PreviewProblem({ code }: { code: string | undefined }) {
+  const { t } = useTranslation("policies-risks-checks");
+  if (code === "source_not_read_yet") {
+    return <Notice status="warning" title={asSentence(t("customTests.sourceWaits"))} description={t("customTests.sourceWaitsHint")} />;
+  }
+  if (code === "not_found") return <Notice status="warning" title={asSentence(t("customTests.sourceDisconnected"))} />;
+  return <Notice status="error" title={t("customTests.previewFailed")} />;
+}
+
 /**
  * DESIGN.md pattern 2: the form that builds a test on connected data without code. It names a connected source, the
  * resources the test applies to and what each needs to pass, and previews the result on the data collected last before
@@ -254,6 +265,8 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
     queryKey: ["custom-test-sources", ...sessionScopeKey(access)],
     queryFn: ({ signal }) => readCustomTestSources(access, withRequestTimeout(signal)),
   });
+  const connected = sources.data?.sources;
+  const waiting = sources.data?.waiting ?? [];
   const [title, setTitle] = useState(rule?.title ?? "");
   const [source, setSource] = useState<CustomTestPlace | null>(rule?.conditions ?? null);
   const [appliesTo, setAppliesTo] = useState<Draft[]>(() => (rule?.conditions.appliesTo ?? []).map(draftOf));
@@ -280,7 +293,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
   const serverError = useServerError(error ?? "", null);
 
   const saved = rule?.conditions;
-  const offered = sources.data?.map((item) => {
+  const offered = connected?.map((item) => {
     const matchBy = saved?.comparedWith?.matchBy;
     if (saved && placeKey(item) === placeKey(saved)) return withSaved(item, [...saved.appliesTo, ...saved.passesWhen], matchBy);
     return saved?.comparedWith && placeKey(item) === placeKey(saved.comparedWith)
@@ -370,8 +383,9 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
   const matchKeys = chosen && compared ? sharedKeys(chosen, compared) : [];
 
   // An edit is judged at once, so it needs its source as much as a new test does.
-  const ready = sources.data !== undefined && (rule ? chosen !== undefined : sources.data.length > 0);
-  const hasForm = ready || !sources.data;
+  const ready = connected !== undefined && (rule ? chosen !== undefined : connected.length > 0);
+  const waits = rule !== undefined && waiting.includes(rule.conditions.source);
+  const hasForm = ready || !connected;
   return (
     <FormDrawer
       title={rule ? t("customTests.edit") : t("customTests.create")}
@@ -383,7 +397,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
       isSubmitDisabled={!ready || (Boolean(rule) && !isDirty)}
       disabledReason={rule && ready && !isDirty ? t("rules.noChanges") : undefined}
       error={serverError.shown || undefined} formRef={form}>
-      {!sources.data ? (
+      {!connected ? (
         <FormSection>
           {sources.isError && !sources.isFetching
             ? <PageFailure kind="load" title={t("customTests.sourcesFailed")} onRetry={() => void sources.refetch()} />
@@ -391,9 +405,9 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
         </FormSection>
       ) : !ready ? (
         <FormSection>
-          <EmptyState variant="first-use" hint={rule ? t("customTests.sourceDisconnectedHint") : t("customTests.noSourcesHint")}
+          <EmptyState variant="first-use" hint={!rule ? t("customTests.noSourcesHint") : waits ? t("customTests.sourceWaitsHint") : t("customTests.sourceDisconnectedHint")}
             action={<ActionLink isFlush href={workspaceHref("connectors")} label={t("customTests.openConnectors")} />}>
-            {rule ? t("customTests.sourceDisconnected") : t("customTests.noSources")}
+            {!rule ? t("customTests.noSources") : waits ? t("customTests.sourceWaits") : t("customTests.sourceDisconnected")}
           </EmptyState>
         </FormSection>
       ) : (
@@ -409,9 +423,9 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
               <TightStack>
                 <Selector label={t("customTests.compare.source")} placeholder={t("customTests.chooseSource")} isDisabled={busy}
                   value={source ? placeKey(source) : ""}
-                  options={sources.data.map((item) => ({ value: placeKey(item), label: sourceLabel(item) }))}
+                  options={connected.map((item) => ({ value: placeKey(item), label: sourceLabel(item) }))}
                   onChange={(value) => {
-                    const next = sources.data.find((item) => placeKey(item) === value);
+                    const next = connected.find((item) => placeKey(item) === value);
                     if (!next || next === chosen) return;
                     setSource(placeOf(next));
                     setAppliesTo([]);
@@ -463,7 +477,10 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                             const next = comparable.find((item) => placeKey(item) === value);
                             if (next && next !== compared) compareWith(next);
                           }}
-                          status={compared ? undefined : { type: "error", message: t("customTests.sourceRequired") }} />
+                          status={compared ? undefined : {
+                            type: "error",
+                            message: waiting.includes(comparison.source) ? asSentence(t("customTests.sourceWaits")) : t("customTests.sourceRequired"),
+                          }} />
                         {compared && sourceStatus(compared)}
                         {[conditions, comparison].some((place) => place?.source === "custom_list") && (
                           <Text type="supporting" color="secondary">{t("customTests.compare.sameOrigin")}</Text>
@@ -502,7 +519,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                   <Button label={t("customTests.runPreview")} variant="secondary" isLoading={preview.isPending} isDisabled={busy || preview.isPending}
                     onClick={() => { if (conditions && conditionsFit) preview.mutate(conditions); else refuse("preview"); }} />
                 )}>
-                {preview.isError && !preview.isPending && <Notice status="error" title={t("customTests.previewFailed")} />}
+                {preview.isError && !preview.isPending && <PreviewProblem code={apiErrorCode(preview.error)} />}
                 {preview.isIdle && <Text color="secondary">{t("customTests.previewHint")}</Text>}
                 {preview.data && <EvaluationSummary {...preview.data} conditions={preview.variables} />}
               </FormSection>

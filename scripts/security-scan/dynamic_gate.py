@@ -72,6 +72,8 @@ TOOL_ERRORS = re.compile(r"^=+ ERRORS =+$(.*?)(?=^=+ [A-Z]+ =+$|\Z)", re.MULTILI
 TOOL_ERROR_OPERATION = re.compile(r"^_+ ([A-Z]+ /\S*) _+$", re.MULTILINE)
 # GitHub cuts long alert texts; the start of an error is enough to repeat it.
 TOOL_ERROR_TEXT_MAX = 4_000
+# When operations share an alert, the start of the first error says what kind it is and leaves room for their names.
+SHARED_ERROR_TEXT_MAX = 300
 # Somebody has to close each of these alerts, so more operations than this share one.
 MOST_TOOL_ERROR_ALERTS = 20
 
@@ -235,7 +237,10 @@ def tool_error_findings(api, output):
     _, *parts = TOOL_ERROR_OPERATION.split(section[1] if section else "")
     texts = dict(zip(parts[::2], parts[1::2]))
     if not 0 < len(texts) <= MOST_TOOL_ERROR_ALERTS:
-        named = f"{len(texts)} operations: {', '.join(texts)}" if texts else "The text output names no operation"
+        named = "The text output names no operation"
+        if texts:
+            first = " ".join(next(iter(texts.values())).split())[:SHARED_ERROR_TEXT_MAX]
+            named = f"The first error: {first}. {len(texts)} operations: {', '.join(texts)}"
         return [{
             "rule": "tool-error",
             "detail": f"{kinds}. Schemathesis seed {api['seed']}. {named}",
