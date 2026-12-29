@@ -23808,7 +23808,7 @@ export interface components {
             results: components["schemas"]["CodeCheckResult"][];
             /**
              * Format: int64
-             * @description The number of the job's run. A report of an earlier run than the stored one is not stored.
+             * @description The number of the job's run. For a day, a report of an earlier run than the stored one is not stored.
              */
             run: number;
             /** @description The https address of the pull request, `https://<host>/<owner>/<repository>/pull/<number>`. */
@@ -52626,7 +52626,7 @@ export interface components {
             workspaceId: string;
         };
         StoredCodeCheckReport: {
-            /** @description False when the report of a later run is stored already. */
+            /** @description False when the report of a later run was stored less than a day ago. */
             stored: boolean;
         };
         /** @description A stored document version that evidence carries. */
@@ -139150,7 +139150,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The report replaced the earlier one of the same pull request and plan, unless that one comes from a later run (push_code_check_results). It is no evidence and changes no test's result */
+            /** @description The report replaced the earlier one of the same pull request and plan, unless that one comes from a later run and is less than a day old (push_code_check_results). It is no evidence and changes no test's result */
             200: {
                 headers: {
                     [name: string]: unknown;

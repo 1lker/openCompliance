@@ -231,7 +231,7 @@ The token needs **Send code check results** (`push_code_check_results`), beside 
 Outside the Action, give the name to the command: `oc check plan plan.json --report production`. It takes the pull request from the variables GitHub Actions sets.
 
 - **What is sent:** the address of the pull request, the number of the run, your name for the plan, and for each test the result, whether it is new, whether an exception covers it, how many resources do not pass and the addresses of the first three. No plan, no code, no value of a setting.
-- **It is not evidence.** A pull request can change the job that sends the result. It never changes the result of the test, and auditors do not see it.
+- **It is not evidence.** A pull request can change the job that sends the result. It never changes the result of the test, and auditors do not see it. A row that leads to another host than github.com names the host.
 - Each plan of a pull request needs its own name, such as `staging` and `production`. A new run replaces the result of the same name.
 - The page shows the last 90 days, also for pull requests that are merged or closed by now. A workspace keeps the newest 1,000 results.
 - A job that runs for no pull request, as after a merge, sends nothing and says so. If the server does not take the result, the status is 2, or 1 when a requirement is broken.

@@ -38,6 +38,9 @@ const RESOURCES_COUNTED: i32 = 1_000_000;
 const PULL_REQUEST_MAX: i32 = 999_999_999;
 /// How long a report is kept, in days.
 const KEPT_DAYS: i32 = 90;
+/// How long a report holds off one of an earlier run, in hours. A job may state any number, and a wrong
+/// one must not hold off the right ones for good.
+const RUN_HOLDS_HOURS: i32 = 24;
 /// The most reports a workspace keeps, newest first.
 const REPORTS_KEPT: i64 = 1000;
 /// The most pull requests a test's page lists.
@@ -62,7 +65,7 @@ pub struct CodeCheckReport {
     url: String,
     /// Which plan of the pull request it is, such as an environment. At most 64 characters.
     plan: String,
-    /// The number of the job's run. A report of an earlier run than the stored one is not stored.
+    /// The number of the job's run. For a day, a report of an earlier run than the stored one is not stored.
     #[schema(minimum = 1)]
     run: i64,
     /// One result for each test that had something to read.
@@ -88,7 +91,7 @@ struct CodeCheckResult {
 
 #[derive(Serialize, ToSchema)]
 pub struct StoredCodeCheckReport {
-    /// False when the report of a later run is stored already.
+    /// False when the report of a later run was stored less than a day ago.
     stored: bool,
 }
 
@@ -183,7 +186,7 @@ impl CodeCheckResult {
     post, path = "/api/v1/code-check-results", operation_id = "sendCodeCheckResults",
     request_body = CodeCheckReport,
     responses(
-        (status = 200, description = "The report replaced the earlier one of the same pull request and plan, unless that one comes from a later run (push_code_check_results). It is no evidence and changes no test's result", body = StoredCodeCheckReport),
+        (status = 200, description = "The report replaced the earlier one of the same pull request and plan, unless that one comes from a later run and is less than a day old (push_code_check_results). It is no evidence and changes no test's result", body = StoredCodeCheckReport),
         (status = 400, description = "Invalid report", body = ApiError),
         (status = 401, description = "Invalid token", body = ApiError),
         (status = 403, description = "Scope or program access denied", body = ApiError),
@@ -232,13 +235,15 @@ async fn store(
          ON CONFLICT (workspace_id, url, plan) DO UPDATE
          SET run = EXCLUDED.run, api_token_id = EXCLUDED.api_token_id,
              reported_at = EXCLUDED.reported_at
-         WHERE code_check_reports.run <= EXCLUDED.run",
+         WHERE code_check_reports.run <= EXCLUDED.run
+            OR code_check_reports.reported_at < statement_timestamp() - make_interval(hours => $6)",
     )
     .bind(workspace)
     .bind(&report.url)
     .bind(&report.plan)
     .bind(report.run)
     .bind(token.principal_id())
+    .bind(RUN_HOLDS_HOURS)
     .execute(&mut *connection)
     .await?;
     if replaced.rows_affected() == 0 {
