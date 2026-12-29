@@ -12,6 +12,8 @@ This connector reads your Hetzner Cloud projects and checks five things: SSH and
 
 Choose **Read**, not **Read & Write**. Hetzner does not tell Open Compliance which of the two a token has, so the connection cannot warn you about a token that may change things.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Hetzner Cloud projects with their own tokens, and no other workspace can see or use them.
+
 ## Several Hetzner projects
 
 A Hetzner token belongs to one project, and Hetzner sends neither the project's name nor its ID. That is why you enter the name yourself, and results show it beside each server, load balancer and certificate.

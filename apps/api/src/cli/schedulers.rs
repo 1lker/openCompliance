@@ -461,10 +461,8 @@ pub(super) async fn start_and_layer(
     let (clerk, clerk_schedule) = account_connector(state, oidc, "Clerk", clerk::Config::load);
     let (doppler, doppler_schedule) =
         account_connector(state, oidc, "Doppler", doppler::Config::load);
-    let hetzner = enabled_or_off("Hetzner", hetzner::Config::load(&state.access, oidc));
-    let hetzner_schedule = hetzner
-        .clone()
-        .map(|config| tokio::spawn(hetzner::schedule(state.pool.clone(), config)));
+    let (hetzner, hetzner_schedule) =
+        account_connector(state, oidc, "Hetzner", hetzner::Config::load);
     let terraform = enabled_or_off("Terraform", terraform::Config::load(&state.access, oidc));
     let terraform_schedule = terraform
         .clone()

@@ -16,8 +16,8 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    anthropic, azure_devops::rules::project_list_target, clerk, confluence, doppler, hetzner,
-    kubernetes, notion, oci, openai, posthog, sentry, terraform, zendesk,
+    anthropic, azure_devops::rules::project_list_target, clerk, confluence, doppler, kubernetes,
+    notion, oci, openai, posthog, sentry, terraform, zendesk,
 };
 use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket,
@@ -625,11 +625,9 @@ impl Configured {
             }
         }
         listed.push(one_account(doppler.as_deref()));
-        let mut hetzner_scopes = BTreeSet::new();
-        if let Some(config) = hetzner::routes::configured_for(&platforms.hetzner, workspace) {
-            hetzner_scopes.insert(config.target().to_owned());
-        }
-        listed.push((Provider::Hetzner, Listed::Only(hetzner_scopes)));
+        let hetzner =
+            token_account::configured_for(&platforms.hetzner, connection, workspace).await?;
+        listed.push(one_account(hetzner.as_deref()));
         let mut terraform_scopes = BTreeSet::new();
         let mut terraform_decided = BTreeSet::new();
         if let Some(config) = terraform::routes::configured_for(&platforms.terraform, workspace) {

@@ -73,6 +73,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Confluence,
     Provider::Digitalocean,
     Provider::Doppler,
+    Provider::Hetzner,
     Provider::Jumpcloud,
     Provider::Kandji,
     Provider::Knowbe4,
@@ -342,6 +343,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Cloudflare
         | Provider::Confluence
         | Provider::Doppler
+        | Provider::Hetzner
         | Provider::Kandji
         | Provider::Knowbe4
         | Provider::Netlify

@@ -6,6 +6,8 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 
 use std::{
     collections::BTreeSet,
@@ -17,6 +19,7 @@ use std::{
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::saved_settings::{self, Candidate, Change, Current, Source};
 use serde::{Deserialize, Serialize};
+use sqlx::{PgConnection, PgPool};
 use url::Url;
 use utoipa::ToSchema;
 
@@ -26,8 +29,8 @@ use self::{
     rules::{COUNT, Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, store_run},
 };
 use crate::{
     access,
@@ -37,6 +40,7 @@ use crate::{
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_HETZNER_WORKSPACE";
@@ -90,18 +94,24 @@ pub const TARGET: &str = "hetzner-cloud";
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "hetzner_collected";
 
-/// One project as configured: its name and where its token is read from.
+/// One project as configured: its name and the setting that holds its token.
 struct ProjectSettings {
     name: String,
     token_setting: &'static str,
-    token_file: PathBuf,
+    /// The token's file, for a further project of the installation's settings.
+    token_file: Option<PathBuf>,
 }
 
-/// The Hetzner connection settings of this installation. Each token is read from its file when
-/// each run starts, so a rotated token needs no restart; it never prints.
+/// The Hetzner Cloud projects that one workspace reads. Each token is read when each run starts, so
+/// a rotated token needs no restart; it never prints.
 pub struct Config {
     workspace: String,
+    /// The first project, which every connection has, and the further ones.
     projects: Vec<ProjectSettings>,
+    /// The names of the further projects as a workspace saved them, empty where there is none.
+    rest: Vec<String>,
+    /// Where the first project's token is read from.
+    token: TokenSource,
     hetzner: Hetzner,
 }
 
@@ -118,6 +128,102 @@ impl fmt::Debug for Config {
 /// A name an administrator can tell the project by: one short line.
 fn valid_project_name(name: &str) -> bool {
     !name.is_empty() && name.chars().count() <= PROJECT_NAME_MAX && !name.contains(char::is_control)
+}
+
+/// The Hetzner connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Hetzner;
+
+    const PROVIDER: Provider = Provider::Hetzner;
+    const ACCOUNT: &'static str = PROJECTS[0].0;
+    const TOKEN: &'static str = PROJECTS[0].1;
+    const REST: &'static [&'static str] =
+        &[PROJECTS[1].0, PROJECTS[2].0, PROJECTS[3].0, PROJECTS[4].0];
+    const OPTIONAL: &'static [&'static str] = Self::REST;
+    const ORIGIN: &'static str = API_ORIGIN;
+
+    fn client(origin: Url) -> Option<Hetzner> {
+        Hetzner::new(origin).ok()
+    }
+
+    fn valid_account(name: &str) -> bool {
+        valid_project_name(name.trim())
+    }
+
+    fn valid_rest(_: &str, name: &str) -> bool {
+        valid_project_name(name.trim())
+    }
+
+    fn new(workspace: String, name: String, token: TokenSource, hetzner: Hetzner) -> Self {
+        Self {
+            workspace,
+            projects: vec![ProjectSettings {
+                name,
+                token_setting: Self::TOKEN,
+                token_file: None,
+            }],
+            rest: Vec::new(),
+            token,
+            hetzner,
+        }
+    }
+
+    fn with_rest(mut self, rest: Vec<String>) -> Self {
+        let further = PROJECTS.into_iter().skip(1).zip(&rest);
+        self.projects
+            .extend(further.filter(|(_, name)| !name.is_empty()).map(
+                |((_, token_setting), name)| ProjectSettings {
+                    name: name.clone(),
+                    token_setting,
+                    token_file: None,
+                },
+            ));
+        self.rest = rest;
+        self
+    }
+
+    fn rest(&self) -> &[String] {
+        &self.rest
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    fn target(&self) -> &str {
+        TARGET
+    }
+
+    /// The first project's name.
+    fn account(&self) -> &str {
+        self.project_names().next().unwrap_or_default()
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
+/// Whether a workspace can connect with its own settings once `changes` are saved over `fields`:
+/// also each further project has both a name and a token, or neither.
+pub fn valid_setup(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    let set = |key| saved_settings::set_after(fields, changes, key);
+    token_account::valid_setup::<Config>(fields, changes)
+        && PROJECTS
+            .into_iter()
+            .skip(1)
+            .all(|(name, token)| set(name) == set(token))
 }
 
 /// Why an edit of a running connection is not saved.
@@ -178,32 +284,54 @@ impl Config {
         Ok(())
     }
 
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    pub fn target(&self) -> &str {
-        TARGET
-    }
-
     /// The names of the connected projects, in the order of the form.
     pub fn project_names(&self) -> impl Iterator<Item = &str> {
         self.projects.iter().map(|project| project.name.as_str())
     }
 
-    /// Where the first project's token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.projects
-            .first()
-            .map(|project| project.token_file.display().to_string())
-            .unwrap_or_default()
+    /// The file each project's token is read from; none where a workspace saved its tokens itself.
+    pub fn token_files(&self) -> impl Iterator<Item = &Path> {
+        let further = self.projects.iter();
+        self.token_file()
+            .into_iter()
+            .chain(further.filter_map(|project| project.token_file.as_deref()))
     }
 
-    /// The file each project's token is read from.
-    pub fn token_files(&self) -> impl Iterator<Item = &Path> {
-        self.projects
-            .iter()
-            .map(|project| project.token_file.as_path())
+    /// The token of `project` as it stands now, if it can be read.
+    async fn project_token(&self, project: &ProjectSettings) -> Option<AuthToken> {
+        let key = project.token_setting;
+        match &self.token {
+            TokenSource::File(first) => {
+                let file = project.token_file.as_ref().unwrap_or(first);
+                saved_settings::credential(Self::PROVIDER, key, file, AuthToken::parse).await
+            }
+            TokenSource::Saved { pool, secrets } => secrets
+                .read(pool, &self.workspace, Self::PROVIDER, key, AuthToken::parse)
+                .await
+                .ok()
+                .flatten(),
+        }
+    }
+
+    /// When the workspace's own settings last changed, and how many it has. Hetzner names no
+    /// project, so only this tells a run that a token was replaced by another project's while it
+    /// read. None for the installation's settings, which change with a reload.
+    async fn revision(
+        &self,
+        connection: &mut PgConnection,
+    ) -> Result<Option<(Option<DateTime<Utc>>, i64)>, sqlx::Error> {
+        match self.token {
+            TokenSource::File(_) => Ok(None),
+            TokenSource::Saved { .. } => sqlx::query_as(
+                "SELECT max(updated_at), count(*) FROM connector_settings
+                  WHERE workspace_id = $1 AND provider = $2",
+            )
+            .bind(&self.workspace)
+            .bind(Self::PROVIDER.as_str())
+            .fetch_one(connection)
+            .await
+            .map(Some),
+        }
     }
 
     /// Reads the settings at startup. `None` when no Hetzner setting is present. Refuses to start
@@ -257,20 +385,22 @@ impl Config {
                     "must name the file on the server with the project's API token",
                 )
             })?;
-            projects.push(ProjectSettings {
+            projects.push((name, token_setting, token_file));
+        }
+        let mut projects = projects.into_iter();
+        let (name, _, token_file) = projects
+            .next()
+            .ok_or_else(|| io::Error::other("Hetzner has no project"))?;
+        let token = TokenSource::File(token_file);
+        let mut config = Self::new(workspace, name, token, Self::production()?);
+        config.projects.extend(
+            projects.map(|(name, token_setting, token_file)| ProjectSettings {
                 name,
                 token_setting,
-                token_file,
-            });
-        }
-        let origin = Url::parse(API_ORIGIN).map_err(io::Error::other)?;
-        let hetzner =
-            Hetzner::new(origin).map_err(|_| io::Error::other("no HTTPS client for Hetzner"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            projects,
-            hetzner,
-        })))
+                token_file: Some(token_file),
+            }),
+        );
+        Ok(Some(Arc::new(config)))
     }
 
     /// Reads every project, one after the other. A project that cannot be read does not stop the
@@ -283,20 +413,9 @@ impl Config {
         let mut projects: Vec<Project> = Vec::new();
         let mut tokens: Vec<AuthToken> = Vec::new();
         let mut seen = BTreeSet::new();
-        for ProjectSettings {
-            name,
-            token_setting,
-            token_file,
-        } in &self.projects
-        {
-            let token = saved_settings::credential(
-                Provider::Hetzner,
-                token_setting,
-                token_file,
-                AuthToken::parse,
-            )
-            .await;
-            let Some(token) = token else {
+        for settings in &self.projects {
+            let name = &settings.name;
+            let Some(token) = self.project_token(settings).await else {
                 projects.push(Project::unread(name, SourceError::SecretUnreadable));
                 continue;
             };
