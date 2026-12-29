@@ -171,6 +171,12 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
         filtered_paths[p] = methods
         if "get" in methods and "{" not in p:
             get_paths.append(p)
+        # ZAP builds its requests from the parameters and bodies alone. It writes every schema out in full
+        # though, and with those of the answers its memory ran out and it dropped the import.
+        for operation in methods.values():
+            if isinstance(operation, dict):
+                for response in operation.get("responses", {}).values():
+                    response.pop("content", None)
     spec["paths"] = filtered_paths
     openapi_safe = os.path.join(tmp_dir, "openapi-target-safe.json")
     with open(openapi_safe, "w", encoding="utf-8") as fh:

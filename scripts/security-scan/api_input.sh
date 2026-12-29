@@ -45,8 +45,10 @@ cookie=$(curl --fail --silent --show-error --output /dev/null --dump-header - \
 # test slower, not wrong, so filter_too_much may not count as an error of the run.
 # Left out: routes that end this session, or shorten it to minutes (session-settings), or belong to
 # deployment modes the example does not run in.
+# The image's Python runs its threads without a lock, and then some of its own connects fail with "Resource
+# temporarily unavailable" although the kernel made the connection. PYTHON_GIL=1 brings the lock back.
 status=0
-docker run --rm --network host --volume "$root/apps/web/openapi.json:/openapi.json:ro" --volume "$out:/out" \
+docker run --rm --network host --env PYTHON_GIL=1 --volume "$root/apps/web/openapi.json:/openapi.json:ro" --volume "$out:/out" \
   "$SCHEMATHESIS_IMAGE" --config-file /out/schemathesis.toml run /openapi.json --url "$target" \
   --header "Cookie: $cookie" --header "Origin: $target" \
   --exclude-path-regex '^/api/(session|example|platform|sign-in|workspace-exports|workspace/session-settings|members/.*/(remove|revoke))' \
