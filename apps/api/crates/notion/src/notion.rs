@@ -7,29 +7,36 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use url::Url;
 use utoipa::ToSchema;
 
 use self::{
-    client::Notion,
+    client::{AuthToken, Notion},
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
+use open_compliance_connectors::saved_settings::Candidate;
+
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_NOTION_WORKSPACE";
@@ -42,12 +49,12 @@ pub const SETTINGS: [&str; 3] = [WORKSPACE, NAME, TOKEN_FILE];
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "notion_collected";
 
-/// The Notion connection settings of this installation. The integration token is read from its
-/// file when each run starts, so a rotated token needs no restart; it never prints.
+/// The Notion workspace that one workspace reads. The integration token is read when each run
+/// starts, so a rotated one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
-    token_file: PathBuf,
+    token: TokenSource,
     notion: Notion,
 }
 
@@ -70,19 +77,72 @@ pub(crate) fn workspace_name(value: &str) -> Option<String> {
         .then(|| name.to_owned())
 }
 
-impl Config {
-    pub fn workspace(&self) -> &str {
+/// The Notion connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Notion;
+
+    const PROVIDER: Provider = Provider::Notion;
+    const ACCOUNT: &'static str = NAME;
+    const TOKEN: &'static str = TOKEN_FILE;
+    const ORIGIN: &'static str = "https://api.notion.com/";
+
+    fn client(origin: Url) -> Option<Notion> {
+        Notion::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        workspace_name(account).is_some()
+    }
+
+    fn new(workspace: String, target: String, token: TokenSource, notion: Notion) -> Self {
+        Self {
+            workspace,
+            target,
+            token,
+            notion,
+        }
+    }
+
+    fn workspace(&self) -> &str {
         &self.workspace
     }
 
     /// The Notion workspace the connection reads, by the name the operator gave it.
-    pub fn target(&self) -> &str {
+    fn target(&self) -> &str {
         &self.target
     }
 
-    /// Where the integration token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    /// The ID of the Notion workspace the integration belongs to. The name alone does not say
+    /// whether another token opens the same one.
+    async fn named_by_provider(&self) -> Option<String> {
+        let token = self.read_token(AuthToken::new).await?;
+        self.notion.workspace_id(&token, deadline()).await
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
+impl Config {
+    /// Whether the proposed token belongs to the Notion workspace with the ID `expected`.
+    pub async fn accepts_replacement(&self, candidate: &Candidate<'_>, expected: &str) -> bool {
+        let Some(token) = candidate.get(TOKEN_FILE).and_then(AuthToken::new) else {
+            return false;
+        };
+        let id = self.notion.workspace_id(&token, deadline()).await;
+        id.as_deref() == Some(expected)
     }
 
     /// Reads the settings at startup. `None` when no Notion setting is present. Refuses to start
@@ -133,12 +193,11 @@ impl Config {
                     "must name the Notion integration token file on the server",
                 )
             })?;
-        let notion = Notion::new().map_err(|_| io::Error::other("no HTTPS client for Notion"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             target,
-            token_file,
-            notion,
+            token: TokenSource::File(token_file),
+            notion: Self::production()?,
         })))
     }
 }
@@ -234,7 +293,7 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = config.active_credential().await;
+    let token = config.read_token(AuthToken::new).await;
 
     let failure = match token {
         None => {

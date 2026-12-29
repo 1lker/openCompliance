@@ -1,9 +1,20 @@
 //! Best-effort provider metadata, kept out of health, evidence and browser responses.
 //! No connection is held while a provider is contacted.
 
-use crate::connector_contract::Provider;
+use std::{future::Future, time::Duration};
+
+use crate::{connector_contract::Provider, saved_settings};
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
+
+/// How long a provider may take to name the account.
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The condition that the request `a` waits for a worker and its connection still stands.
+const WAITING: &str = "a.pending AND NOT a.conflicted
+           AND (a.lease_until IS NULL OR a.lease_until < statement_timestamp())
+           AND NOT EXISTS(SELECT FROM connector_inventory i WHERE i.workspace_id=a.workspace_id AND i.provider=a.provider
+                          AND (i.disconnected_at IS NOT NULL OR i.connection_generation<>a.generation))";
 
 /// Claim only work visible to the currently loaded configuration. A crashed worker
 /// leaves a short lease. No secret material is part of the claim.
@@ -13,15 +24,46 @@ pub async fn claim(
     provider: Provider,
     loaded: DateTime<Utc>,
 ) -> Result<Option<i64>, sqlx::Error> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(AssertSqlSafe(format!(
         "UPDATE connector_account_identities a SET lease_until=statement_timestamp()+interval '60 seconds'
-         WHERE workspace_id=$1 AND provider=$2 AND pending AND NOT conflicted AND (settings_at IS NULL OR settings_at <= $3)
-           AND (lease_until IS NULL OR lease_until < statement_timestamp())
+         WHERE a.workspace_id=$1 AND a.provider=$2 AND {WAITING}
+           AND (a.settings_at IS NULL OR a.settings_at <= $3)
            AND NOT EXISTS(SELECT FROM connector_switches WHERE workspace_id IS NULL AND provider=$2)
-           AND NOT EXISTS(SELECT FROM connector_inventory WHERE workspace_id=$1 AND provider=$2
-                          AND (disconnected_at IS NOT NULL OR connection_generation<>a.generation))
-         RETURNING request_id")
+         RETURNING a.request_id")))
         .bind(workspace).bind(provider.as_str()).bind(loaded).fetch_optional(pool).await
+}
+
+/// [`claim`] for the workspaces that connect `provider` with settings of their own, the request
+/// waiting longest first. `token` is the setting that holds their secret. These settings are read
+/// after the claim, and [`finish`] refuses the answer if a save has replaced them since.
+pub async fn claim_own(
+    pool: &PgPool,
+    provider: Provider,
+    token: &'static str,
+) -> Result<Option<(String, i64)>, sqlx::Error> {
+    let in_use = saved_settings::in_use_sql("a.workspace_id", provider, token);
+    sqlx::query_as(AssertSqlSafe(format!(
+        "UPDATE connector_account_identities SET lease_until=statement_timestamp()+interval '60 seconds'
+         WHERE provider=$1 AND workspace_id=(
+             SELECT a.workspace_id FROM connector_account_identities a
+             WHERE a.provider=$1 AND {WAITING} AND {in_use}
+             ORDER BY a.request_id LIMIT 1 FOR UPDATE OF a SKIP LOCKED)
+         RETURNING workspace_id, request_id")))
+        .bind(provider.as_str()).fetch_optional(pool).await
+}
+
+/// Answers a claimed request with the account the provider names in time, if any.
+pub async fn look_up(
+    pool: &PgPool,
+    workspace: &str,
+    provider: Provider,
+    request: i64,
+    account: impl Future<Output = Option<String>>,
+) {
+    let account = tokio::time::timeout(LOOKUP_TIMEOUT, account).await;
+    let account = account.ok().flatten();
+    // A lookup that is not recorded leaves the account unverified, never the connection worse.
+    let _ = finish(pool, workspace, provider, request, account.as_deref()).await;
 }
 
 /// Do not infer an identity from a label or change accounts silently. A conflicting
@@ -55,7 +97,7 @@ pub async fn finish(
                 verified_at=CASE WHEN $4::text IS NULL THEN verified_at
                              WHEN account_id IS NULL OR account_id=$4 THEN statement_timestamp() END
           WHERE workspace_id=$1 AND provider=$2 AND request_id=$3 AND pending
-            AND settings_at IS NOT DISTINCT FROM (SELECT max(updated_at) FROM connector_settings WHERE workspace_id IS NULL AND provider=$2)
+            AND settings_at IS NOT DISTINCT FROM connector_identity_revision($1,$2)
             AND NOT EXISTS (SELECT FROM connector_switches WHERE workspace_id IS NULL AND provider=$2)
             AND NOT EXISTS (SELECT FROM connector_inventory WHERE workspace_id=$1 AND provider=$2
                             AND (disconnected_at IS NOT NULL OR connection_generation<>a.generation))
@@ -99,13 +141,13 @@ pub async fn verified(
                WHERE a.workspace_id=$1 AND a.provider=$2 AND NOT a.conflicted
                AND a.account_id IS NOT NULL AND a.verified_at IS NOT NULL
                AND i.disconnected_at IS NULL AND a.generation=coalesce(i.connection_generation,0)
-               AND a.settings_at IS NOT DISTINCT FROM (SELECT max(updated_at) FROM connector_settings WHERE workspace_id IS NULL AND provider=$2)";
+               AND a.settings_at IS NOT DISTINCT FROM connector_identity_revision($1,$2)";
     let query = if lock {
         format!("{sql} FOR UPDATE OF a")
     } else {
         sql.to_owned()
     };
-    sqlx::query_as(sqlx::AssertSqlSafe(query))
+    sqlx::query_as(AssertSqlSafe(query))
         .bind(workspace)
         .bind(provider.as_str())
         .fetch_optional(conn)

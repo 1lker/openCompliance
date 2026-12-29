@@ -18,6 +18,7 @@ use tokio::time::Instant;
 use url::Url;
 
 use crate::{
+    account_identity,
     connector_contract::{
         Provider,
         health::provider_display_name,
@@ -65,6 +66,12 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     fn target(&self) -> &str;
 
     fn token(&self) -> &TokenSource;
+
+    /// The account as the provider itself names it, for a connector whose [`Self::ACCOUNT`] does not
+    /// tell two accounts apart: a replacement token is held to it. See [`account_identity`].
+    fn named_by_provider(&self) -> impl Future<Output = Option<String>> + Send {
+        std::future::ready(None)
+    }
 
     /// Makes the scheduled run that `claim` stands for. Returns whether the database took what the
     /// run had to say.
@@ -224,6 +231,40 @@ impl<A: TokenAccount> Connector<A> {
                 }))
             }
         }
+    }
+
+    /// Asks the provider for the accounts whose names the database waits for, with the settings
+    /// this server loaded at `loaded` or those each workspace saved for itself.
+    pub async fn look_up_accounts(
+        &self,
+        pool: &PgPool,
+        loaded: DateTime<Utc>,
+    ) -> Result<(), sqlx::Error> {
+        let look_up = |account: Arc<A>, request| async move {
+            let named = Box::pin(account.named_by_provider());
+            account_identity::look_up(pool, account.workspace(), A::PROVIDER, request, named).await;
+        };
+        if let Self::Workspace(account) = self {
+            let workspace = account.workspace();
+            let request = account_identity::claim(pool, workspace, A::PROVIDER, loaded).await?;
+            if let Some(request) = request {
+                look_up(account.clone(), request).await;
+            }
+            return Ok(());
+        }
+        while let Some((workspace, request)) =
+            account_identity::claim_own(pool, A::PROVIDER, A::TOKEN).await?
+        {
+            let account = {
+                let mut connection = pool.acquire().await?;
+                self.for_workspace(&mut connection, &workspace).await?
+            };
+            // Removed or turned off since the claim, which lapses by itself.
+            if let Some(account) = account {
+                look_up(account, request).await;
+            }
+        }
+        Ok(())
     }
 }
 

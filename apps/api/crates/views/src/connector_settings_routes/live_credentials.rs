@@ -359,6 +359,16 @@ pub(super) async fn verify(
         check_edit(workspace, connection, policy, &fields, changes)?;
         return Ok(Some(fence));
     }
+    // The account of a connector without a connection of its own.
+    macro_rules! read_account {
+        ($name:ident) => {{
+            let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+            configured_for(&configs.$name, &mut conn, workspace)
+                .await
+                .map_err(errors::database_unavailable)?
+                .ok_or_else(changed)?
+        }};
+    }
     if let Some((_, account)) = &fence.identity {
         let proposed = Candidate(changes);
         macro_rules! same_account {
@@ -372,7 +382,10 @@ pub(super) async fn verify(
             Provider::Datadog => same_account!(datadog),
             Provider::TenableVm => same_account!(tenable_vm),
             Provider::QualysVmdr => same_account!(qualys_vmdr),
-            Provider::Notion => same_account!(notion),
+            Provider::Notion => {
+                let config = read_account!(notion);
+                Box::pin(config.accepts_replacement(&proposed, account)).await
+            }
             Provider::Deel => same_account!(deel),
             Provider::Rippling => same_account!(rippling),
             Provider::Knowbe4 => same_account!(knowbe4),

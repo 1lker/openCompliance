@@ -6,6 +6,8 @@ data through the last two releases to `main` and restores it onto a new server (
 backup taken before the update into a new install ([Backup, restore, and upgrade](docs/workspace-recovery.md)).
 
 ## Unreleased
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
+  workspace from Connectors. Migration `0728_own_account_identities`.
 - A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
   the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
 

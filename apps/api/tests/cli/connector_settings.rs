@@ -22,6 +22,7 @@ use open_compliance_connectors::token_account::{
 use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_doppler::doppler;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
+use open_compliance_notion::notion;
 use open_compliance_openai::openai;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
 use open_compliance_vercel::vercel::{self, test_support::FakeVercel};
@@ -336,7 +337,7 @@ async fn workspaces_keep_their_own_settings(pool: &sqlx::PgPool) {
             .unwrap()
             .value
     };
-    // Every row but acme's, and the account identity, which follows the installation's settings.
+    // Every row but acme's own.
     let others = || async {
         sqlx::query_scalar::<_, Value>(
             "SELECT jsonb_build_array(
@@ -344,7 +345,8 @@ async fn workspaces_keep_their_own_settings(pool: &sqlx::PgPool) {
                   WHERE workspace_id IS DISTINCT FROM 'acme'),
                 (SELECT jsonb_agg(t ORDER BY provider, workspace_id) FROM connector_switches t
                   WHERE workspace_id IS DISTINCT FROM 'acme'),
-                (SELECT jsonb_agg(a ORDER BY workspace_id) FROM connector_account_identities a))",
+                (SELECT jsonb_agg(a ORDER BY workspace_id) FROM connector_account_identities a
+                  WHERE workspace_id IS DISTINCT FROM 'acme'))",
         )
         .fetch_one(pool)
         .await
@@ -1564,7 +1566,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     accounts: OwnAccounts,
     second: Option<(&'static str, &'static str)>,
 ) {
-    use open_compliance_connectors::{connector_inventory, saved_settings};
+    use open_compliance_connectors::{account_identity, connector_inventory, saved_settings};
     use open_compliance_core::{access, server_secret::EncryptionSecret};
     use sqlx::AssertSqlSafe;
 
@@ -1644,6 +1646,15 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         .unwrap()
     };
 
+    // Where the setting is a name the administrator gave, the account is the one the provider
+    // names, and the name may hold a slash but no line break.
+    let named = account_identity::tracked(A::PROVIDER);
+    let unfit = if named {
+        "account\nnorth"
+    } else {
+        "account/north"
+    };
+
     // An account that cannot be one, or a token without an account, is not saved: no start of the
     // server would report it.
     let mut reloads = saved_settings::reloads();
@@ -1651,10 +1662,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     let missing = run_now("north", "nora").await;
     assert_eq!(missing.0, StatusCode::NOT_FOUND);
     let own = (token_setting, Some(north_token.as_str()));
-    for wrong in [
-        &[(account_setting, Some("account/north")), own][..],
-        &[own][..],
-    ] {
+    for wrong in [&[(account_setting, Some(unfit)), own][..], &[own][..]] {
         let (status, body) = north.save(wrong, false).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
@@ -1729,12 +1737,23 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     // A replacement has to open the same account.
     let (before, other) = (of("north").await, of("south").await);
     let next = (token_setting, Some(north_next.as_str()));
+    if named {
+        let loaded = chrono::Utc::now();
+        connector.look_up_accounts(pool, loaded).await.unwrap();
+    }
     let (refused, body) = north.save(&of_south[1..], true).await;
     assert_eq!(refused, StatusCode::CONFLICT, "{body}");
     assert!(of("north").await == before);
     let (status, replaced) = north.save(&[next], true).await;
     assert_eq!(status, StatusCode::OK, "{replaced}");
     assert!(of("north").await != before && of("south").await == other);
+    if named {
+        // The account stays known with the new token, without another lookup.
+        let (refused, body) = north.save(&of_south[1..], true).await;
+        assert_eq!(refused, StatusCode::CONFLICT, "{body}");
+        let (status, body) = north.save(&[next], true).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
     accounts.take_used();
     all_due().await;
     assert_eq!(collect().await, [run("north"), run("south")]);
@@ -2150,6 +2169,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     workspaces_read_with_their_own_token::<doppler::Config>(pool, &origin, accounts, Some(second))
         .await;
     a_gitlab_token_saved_in_the_app_stays_with_its_address(pool).await;
+    let accounts = OwnAccounts::named("notion-", "ntn_");
+    let origin = serve(accounts.clone(), notion::test_support::own_workspace).await;
+    workspaces_read_with_their_own_token::<notion::Config>(pool, &origin, accounts, None).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

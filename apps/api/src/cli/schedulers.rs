@@ -489,10 +489,7 @@ pub(super) async fn start_and_layer(
     let posthog_schedule = posthog
         .clone()
         .map(|config| tokio::spawn(posthog::schedule(state.pool.clone(), config)));
-    let notion = enabled_or_off("Notion", notion::Config::load(&state.access, oidc));
-    let notion_schedule = notion
-        .clone()
-        .map(|config| tokio::spawn(notion::schedule(state.pool.clone(), config)));
+    let (notion, notion_schedule) = account_connector(state, oidc, "Notion", notion::Config::load);
     let confluence = enabled_or_off("Confluence", confluence::Config::load(&state.access, oidc));
     let confluence_schedule = confluence
         .clone()
@@ -646,21 +643,9 @@ pub(super) async fn start_and_layer(
                         if let Ok(Some(request)) =
                             account_identity::claim(&pool, workspace, provider, loaded).await
                         {
-                            let account = tokio::time::timeout(
-                                Duration::from_secs(10),
-                                Box::pin(config.verified_account()),
-                            )
-                            .await
-                            .ok()
-                            .flatten();
-                            let _ = account_identity::finish(
-                                &pool,
-                                workspace,
-                                provider,
-                                request,
-                                account.as_deref(),
-                            )
-                            .await;
+                            let account = Box::pin(config.verified_account());
+                            account_identity::look_up(&pool, workspace, provider, request, account)
+                                .await;
                         }
                     }
                 };
@@ -673,7 +658,9 @@ pub(super) async fn start_and_layer(
                     check!(datadog, Datadog);
                     check!(tenable_vm, TenableVm);
                     check!(qualys_vmdr, QualysVmdr);
-                    check!(notion, Notion);
+                    if let Some(notion) = &notion {
+                        let _ = notion.look_up_accounts(&pool, loaded).await;
+                    }
                     check!(knowbe4, Knowbe4);
                     check!(pagerduty, Pagerduty);
                     check!(snyk, Snyk);

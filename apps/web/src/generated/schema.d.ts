@@ -40166,7 +40166,10 @@ export interface components {
         };
         NotionConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Notion workspace configured. */
+            /**
+             * @description Whether this workspace has a Notion workspace configured: in the deployment settings or, on
+             *     a server that hosts several workspaces, with the name and integration token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now

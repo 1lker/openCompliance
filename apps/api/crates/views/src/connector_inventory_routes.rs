@@ -34,7 +34,7 @@ use crate::{
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
-use crate::{confluence, hetzner, kubernetes, notion, oci, posthog, sentry, terraform, zendesk};
+use crate::{confluence, hetzner, kubernetes, oci, posthog, sentry, terraform, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_inventory::routes";
@@ -666,19 +666,7 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = notion::routes::configured_for(&platforms.notion, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Notion,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.notion, database, workspace).await?);
     if let Some(config) = confluence::routes::configured_for(&platforms.confluence, workspace) {
         items.push(Bootstrap {
             provider: Provider::Confluence,

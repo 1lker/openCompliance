@@ -15,9 +15,6 @@ use url::Url;
 
 use super::rules::{Member, SourceError};
 
-/// Where Notion's API answers.
-const ORIGIN: &str = "https://api.notion.com";
-
 /// The API version the connector asks for; the user listing has kept this shape since it.
 const NOTION_VERSION: &str = "2022-06-28";
 
@@ -128,6 +125,7 @@ fn valid_cursor(cursor: &str) -> bool {
 }
 
 /// Read-only HTTP client for the Notion API.
+#[derive(Clone)]
 pub struct Notion {
     client: Client,
     origin: Url,
@@ -143,49 +141,10 @@ impl fmt::Debug for Notion {
     }
 }
 
-impl super::Config {
-    /// Best-effort account metadata only. Provider responses and credentials stay local.
-    pub async fn verified_account(&self) -> Option<String> {
-        self.account_for(self.active_credential().await?).await
-    }
-
-    pub(super) async fn active_credential(&self) -> Option<AuthToken> {
-        open_compliance_connectors::saved_settings::credential(
-            open_compliance_connectors::connector_contract::Provider::Notion,
-            super::TOKEN_FILE,
-            &self.token_file,
-            AuthToken::new,
-        )
-        .await
-    }
-
-    pub async fn accepts_replacement(
-        &self,
-        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
-        expected: &str,
-    ) -> bool {
-        let Some(value) = candidate.get(super::TOKEN_FILE).and_then(AuthToken::new) else {
-            return false;
-        };
-        self.account_for(value).await.as_deref() == Some(expected)
-    }
-
-    async fn account_for(&self, token: AuthToken) -> Option<String> {
-        let until = super::deadline();
-        let mut url = self.notion.page_url(None);
-        url.set_path("/v1/users/me");
-        url.set_query(None);
-        let bytes = self.notion.fetch_page(url, &token, until).await.ok()?;
-        let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-        Some(data.pointer("/bot/workspace_id")?.as_str()?.to_owned())
-    }
-}
-
 impl Notion {
-    pub fn new() -> Result<Self, SourceError> {
-        let origin = Url::parse(ORIGIN).map_err(|_| SourceError::Unavailable)?;
+    pub fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()
-            .https_only(true)
+            .https_only(origin.scheme() == "https")
             .redirect(Policy::none())
             .timeout(REQUEST_TIMEOUT)
             .user_agent(open_compliance_core::http_defaults::USER_AGENT)
@@ -198,11 +157,23 @@ impl Notion {
         })
     }
 
+    /// The ID of the workspace the integration belongs to (`GET /v1/users/me`). None when Notion
+    /// does not say: the lookup needs a capability that collection does not.
+    pub(super) async fn workspace_id(
+        &self,
+        token: &AuthToken,
+        deadline: Instant,
+    ) -> Option<String> {
+        let mut url = self.origin.clone();
+        url.set_path("/v1/users/me");
+        let bytes = self.fetch_page(url, token, deadline).await.ok()?;
+        let me: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        Some(me.pointer("/bot/workspace_id")?.as_str()?.to_owned())
+    }
+
     fn page_url(&self, cursor: Option<&str>) -> Url {
         let mut url = self.origin.clone();
         url.set_path("/v1/users");
-        url.set_query(None);
-        url.set_fragment(None);
         {
             let mut query = url.query_pairs_mut();
             query.append_pair("page_size", &PAGE_SIZE.to_string());

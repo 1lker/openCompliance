@@ -83,7 +83,7 @@ pub(crate) type TerraformConfig = Option<Extension<Arc<terraform::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
-pub(crate) type NotionConfig = Option<Extension<Arc<notion::Config>>>;
+pub(crate) type NotionConfig = Option<Extension<Arc<notion::Connector>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Config>>>;
 pub(crate) type ZendeskConfig = Option<Extension<Arc<zendesk::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
@@ -332,7 +332,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             notion: parts
                 .extensions
-                .get::<Arc<notion::Config>>()
+                .get::<Arc<notion::Connector>>()
                 .cloned()
                 .map(Extension),
             confluence: parts
@@ -1035,14 +1035,8 @@ pub(crate) async fn sources(
         "posthog_check_schedules",
     )
     .await?;
-    let (notion, notion_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Notion,
-        notion::routes::configured_for(&platforms.notion, workspace).is_some(),
-        "notion_check_schedules",
-    )
-    .await?;
+    let (notion, notion_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.notion).await?;
     let (confluence, confluence_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,

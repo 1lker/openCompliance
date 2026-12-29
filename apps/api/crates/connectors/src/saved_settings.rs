@@ -74,6 +74,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Jumpcloud,
     Provider::MongodbAtlas,
     Provider::Netlify,
+    Provider::Notion,
     Provider::Openai,
     Provider::Render,
     Provider::Supabase,
@@ -311,6 +312,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Cloudflare
         | Provider::Doppler
         | Provider::Netlify
+        | Provider::Notion
         | Provider::Openai
         | Provider::Supabase
         | Provider::Vercel => {
@@ -1686,8 +1688,7 @@ pub async fn save(
     if scope == Scope::Installation {
         remove_leftovers(&mut *tx, &[connection]).await?;
     }
-    // Account identities still follow the installation's settings alone.
-    if scope == Scope::Installation && crate::account_identity::tracked(connection.provider) {
+    if crate::account_identity::tracked(connection.provider) {
         sqlx::query("SELECT request_connector_identity($1,$2,true)")
             .bind(workspace_id)
             .bind(connection.provider.as_str())
