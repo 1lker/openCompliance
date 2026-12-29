@@ -16,6 +16,8 @@ This connector reads one organization and one project. It checks two-factor auth
 
 A finite query window means PostHog reports a positive number of months during which events are queryable. It does not prove deletion. The recording check reads the project switch, not user consent or client-side masking. The default access check excludes individual and role overrides. Unavailable, incomplete or unrecognized evidence cannot pass.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own PostHog project with its own key, and no other workspace can see or use them. The address of a self-hosted PostHog cannot name a port there.
+
 ## PostHog settings
 
 For server configuration, use the following settings instead of entering the key in the form.

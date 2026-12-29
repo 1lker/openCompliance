@@ -367,7 +367,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::posthog::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::posthog::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid

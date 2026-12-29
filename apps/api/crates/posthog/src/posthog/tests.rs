@@ -82,26 +82,17 @@ async fn posthog_isolates_credentials_and_replays_partial_sources() {
         std::process::id(),
         Utc::now().timestamp_micros()
     );
-    let config = Arc::new(Config {
-        workspace: workspace.clone(),
-        target: format!("us.posthog.com/{org}/42"),
-        organization: org.into(),
-        project: 42,
-        token_file,
-        posthog: Posthog { origin },
-    });
-    assert!(routes::configured_for(&Some(axum::Extension(config.clone())), "another").is_none());
-    // A name that leads into the server's own network is refused by name, before any request.
-    let own_network = Config {
-        workspace: workspace.clone(),
-        target: config.target.clone(),
-        organization: config.organization.clone(),
-        project: config.project,
-        token_file: config.token_file.clone(),
-        posthog: Posthog {
-            origin: Url::parse("https://localhost").unwrap(),
-        },
+    // Read at PostHog's own address in the United States, which is this server here.
+    let configured = |origin: Url| {
+        let token = TokenSource::File(token_file.clone());
+        Config::new(workspace.clone(), org.into(), token, Posthog { origin })
+            .with_rest(vec![String::new(), "42".into()])
     };
+    let config = configured(origin);
+    assert_eq!(config.target(), format!("us.posthog.com/{org}/42"));
+    // A name that leads into the server's own network is refused by name, before any request.
+    let mut own_network = configured(Url::parse("https://localhost").unwrap());
+    own_network.posthog = own_network.posthog.at("localhost");
     let refused = observe(&own_network, deadline()).await;
     assert_eq!(refused.failure, Some(Failure::Unavailable));
     assert!(

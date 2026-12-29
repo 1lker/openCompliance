@@ -5,12 +5,15 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::http_support::https_host_origin;
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -19,13 +22,17 @@ use self::{
     rules::{RULES, Receipt, Source, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
-    connector_contract::health::{HealthChange, HealthState},
+    connector_contract::{
+        Provider,
+        health::{HealthChange, HealthState},
+    },
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_POSTHOG_WORKSPACE";
@@ -43,14 +50,17 @@ pub const SETTINGS: [&str; 5] = [WORKSPACE, API_URL, ORGANIZATION, AUTH_TOKEN_FI
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "posthog_collected";
 
-/// The PostHog connection settings of this installation. The auth token is read from its file
-/// when each run starts, so a rotated token needs no restart; it never prints.
+/// The PostHog project that one workspace reads. The auth token is read when each run starts, so a
+/// rotated token needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
     organization: String,
     project: u64,
-    token_file: PathBuf,
+    /// The address and the project ID, as the settings hold them: no address for PostHog's own
+    /// service in the United States.
+    rest: Vec<String>,
+    token: TokenSource,
     posthog: Posthog,
 }
 
@@ -117,6 +127,109 @@ fn uuid(value: &str) -> Option<String> {
         }))
     .then(|| value.to_ascii_lowercase())
 }
+
+/// Whether a workspace of a shared installation may name this address: a public HTTPS server at the
+/// usual port. A run connects to no address of the installation's network, whatever the name leads to.
+fn own_address(value: &str) -> bool {
+    api_origin(value).is_some_and(|origin| origin.port().is_none())
+}
+
+/// The PostHog connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Posthog;
+
+    const PROVIDER: Provider = Provider::Posthog;
+    const ACCOUNT: &'static str = ORGANIZATION;
+    const TOKEN: &'static str = AUTH_TOKEN_FILE;
+    const REST: &'static [&'static str] = &[API_URL, PROJECT];
+    const OPTIONAL: &'static [&'static str] = &[API_URL];
+    const ORIGIN: &'static str = DEFAULT_API_URL;
+
+    fn client(origin: Url) -> Option<Posthog> {
+        Some(Posthog { origin })
+    }
+
+    fn valid_account(organization: &str) -> bool {
+        uuid(organization).is_some()
+    }
+
+    fn valid_rest(key: &str, value: &str) -> bool {
+        match key {
+            PROJECT => project_id(value).is_some(),
+            _ => own_address(value),
+        }
+    }
+
+    fn named(organization: String) -> Option<String> {
+        uuid(&organization)
+    }
+
+    fn new(workspace: String, organization: String, token: TokenSource, posthog: Posthog) -> Self {
+        Self {
+            workspace,
+            target: String::new(),
+            organization,
+            project: 0,
+            rest: Vec::new(),
+            token,
+            posthog,
+        }
+    }
+
+    fn with_rest(mut self, rest: Vec<String>) -> Self {
+        // Neither a save nor a start of the server takes values that are no address or project ID.
+        if let [address, project] = rest.as_slice() {
+            let named = Some(address.as_str()).filter(|address| !address.is_empty());
+            self.project = project_id(project).unwrap_or_default();
+            if let Some(origin) = api_origin(named.unwrap_or(DEFAULT_API_URL)) {
+                let host = origin.host_str().unwrap_or_default();
+                let port = origin.port().map(|port| format!(":{port}"));
+                self.target = format!(
+                    "{host}{}/{}/{}",
+                    port.unwrap_or_default(),
+                    self.organization,
+                    self.project
+                );
+                self.posthog = self.posthog.at(host);
+            }
+        }
+        self.rest = rest;
+        self
+    }
+
+    fn rest(&self) -> &[String] {
+        &self.rest
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The project the connection reads, as host, organization ID and project ID.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn account(&self) -> &str {
+        &self.organization
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Probe the fixed origin and require both organization and project ownership.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
@@ -130,23 +243,9 @@ impl Config {
             .all(|source| matches!(source.error, None | Some(SourceError::Unsupported)))
     }
 
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The organization the connection reads, as host, organization ID and project ID.
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
     /// The organization UUID.
     pub fn organization(&self) -> &str {
         &self.organization
-    }
-
-    /// Where the auth token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no PostHog setting is present. Refuses to start
@@ -178,8 +277,9 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
+        let address = read(API_URL);
         let origin =
-            api_origin(read(API_URL).as_deref().unwrap_or(DEFAULT_API_URL)).ok_or_else(|| {
+            api_origin(address.as_deref().unwrap_or(DEFAULT_API_URL)).ok_or_else(|| {
                 invalid_setting(
                     API_URL,
                     "must be the https:// address of PostHog, with a DNS name and no path",
@@ -195,8 +295,7 @@ impl Config {
                 )
             })?;
         let project = read(PROJECT)
-            .as_deref()
-            .and_then(project_id)
+            .filter(|project| project_id(project).is_some())
             .ok_or_else(|| invalid_setting(PROJECT, "must be a positive numeric project ID"))?;
         let token_file = read(AUTH_TOKEN_FILE)
             .map(|file| file.trim().to_owned())
@@ -208,20 +307,15 @@ impl Config {
                     "must name the PostHog auth token file on the server",
                 )
             })?;
-        let host = match origin.port() {
-            Some(port) => format!("{}:{port}", origin.host_str().unwrap_or_default()),
-            None => origin.host_str().unwrap_or_default().to_owned(),
-        }
-        .to_ascii_lowercase();
-        let posthog = Posthog { origin };
-        Ok(Some(Arc::new(Self {
+        let config = Self::new(
             workspace,
-            target: format!("{host}/{organization}/{project}"),
-            project,
             organization,
-            token_file,
-            posthog,
-        })))
+            TokenSource::File(token_file),
+            Posthog { origin },
+        );
+        Ok(Some(Arc::new(
+            config.with_rest(vec![address.unwrap_or_default(), project]),
+        )))
     }
 }
 
@@ -268,13 +362,7 @@ pub struct Collected {
 
 pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collected {
     let started_at = Utc::now();
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Posthog,
-        AUTH_TOKEN_FILE,
-        &config.token_file,
-        AuthToken::new,
-    )
-    .await;
+    let token = config.read_token(AuthToken::new).await;
     let sources = match token {
         Some(key) => {
             config

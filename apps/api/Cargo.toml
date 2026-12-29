@@ -175,6 +175,7 @@ open-compliance-jira = { workspace = true, features = ["test-support"] }
 open-compliance-linear = { workspace = true, features = ["test-support"] }
 open-compliance-snyk = { workspace = true, features = ["test-support"] }
 open-compliance-sophos-central = { workspace = true, features = ["test-support"] }
+open-compliance-posthog = { workspace = true, features = ["test-support"] }
 open-compliance-sentry = { workspace = true, features = ["test-support"] }
 open-compliance-snowflake = { workspace = true, features = ["test-support"] }
 open-compliance-tenable-vm = { workspace = true, features = ["test-support"] }

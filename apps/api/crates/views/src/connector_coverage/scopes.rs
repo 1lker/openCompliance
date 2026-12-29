@@ -669,13 +669,13 @@ impl Configured {
             }
         }
         listed.push(one_account(sentry.as_deref()));
-        let mut posthog_scopes = BTreeSet::new();
         let mut posthog_decided = BTreeSet::new();
-        if let Some(config) = posthog::routes::configured_for(&platforms.posthog, workspace) {
-            posthog_scopes.insert(config.target().to_owned());
+        let posthog =
+            token_account::configured_for(&platforms.posthog, connection, workspace).await?;
+        if posthog.is_some() {
             posthog_decided.extend(posthog::rules::RULES.map(|rule| rule.id));
         }
-        listed.push((Provider::Posthog, Listed::Only(posthog_scopes)));
+        listed.push(one_account(posthog.as_deref()));
         let mut notion_decided = BTreeSet::new();
         let notion =
             token_account::configured_for(&platforms.notion, connection, workspace).await?;

@@ -474,10 +474,8 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(kubernetes::schedule(state.pool.clone(), config)));
     let (sentry, sentry_schedule) = account_connector(state, oidc, "Sentry", sentry::Config::load);
-    let posthog = enabled_or_off("PostHog", posthog::Config::load(&state.access, oidc));
-    let posthog_schedule = posthog
-        .clone()
-        .map(|config| tokio::spawn(posthog::schedule(state.pool.clone(), config)));
+    let (posthog, posthog_schedule) =
+        account_connector(state, oidc, "PostHog", posthog::Config::load);
     let (notion, notion_schedule) = account_connector(state, oidc, "Notion", notion::Config::load);
     let (confluence, confluence_schedule) =
         account_connector(state, oidc, "Confluence", confluence::Config::load);
