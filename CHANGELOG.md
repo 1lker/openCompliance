@@ -12,6 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Connectors.
 - Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
   now also takes its devices off the Devices list and out of endpoint security tests.
+- A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
+  the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
 
 - A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
   the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
@@ -19,6 +21,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   apply, and the chosen level goes on. Lists, evidence requests, My work and new applicability statements go by the
   edition in use, also for a custom framework that was published again in the editor. Migration
   `0667_framework_edition_moves`.
+- A workspace that moved to a later edition of a shipped framework and then switched every shipped framework off counts
+  every test again. The earlier edition still left out the tests that belong to a framework. Migration
+  `0729_replaced_editions_ask_no_test`.
 
 ## 0.6.0 (2026-12-28)
 
