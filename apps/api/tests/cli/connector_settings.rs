@@ -15,12 +15,14 @@ use axum::http::StatusCode;
 use open_compliance_anthropic::anthropic;
 use open_compliance_clerk::clerk;
 use open_compliance_cloudflare::cloudflare::{self, test_support::FakeCloudflare};
+use open_compliance_confluence::confluence;
 use open_compliance_connectors::token_account::{
     Connector, TokenAccount,
     test_support::{OwnAccounts, run_due_once, serve},
 };
 use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_doppler::doppler;
+use open_compliance_kandji::kandji;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
 use open_compliance_notion::notion;
 use open_compliance_openai::openai;
@@ -1566,7 +1568,9 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     accounts: OwnAccounts,
     second: Option<(&'static str, &'static str)>,
 ) {
-    use open_compliance_connectors::{account_identity, connector_inventory, saved_settings};
+    use open_compliance_connectors::{
+        account_identity, connector_inventory, device_roster, saved_settings,
+    };
     use open_compliance_core::{access, server_secret::EncryptionSecret};
     use sqlx::AssertSqlSafe;
 
@@ -1578,13 +1582,38 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
             .layer(axum::Extension(secret.clone()))
     });
     let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
-    let [north_account, south_account, moved_account] =
-        ["north", "south", "moved"].map(|name| accounts.id(name));
+    // Where the provider serves each account at an address of its own, the setting is the address
+    // and the account its host name.
+    let [north_account, south_account, moved_account] = ["north", "south", "moved"].map(|name| {
+        let id = accounts.id(name);
+        if A::valid_account(&id) {
+            id
+        } else {
+            format!("https://{id}")
+        }
+    });
+    let target = if provider == "kandji" {
+        ("api_host", "apiHost")
+    } else {
+        ("target", "target")
+    };
+    // The other settings that go with an account's token, such as an email address.
+    let rest = |name: &str| {
+        let value = format!("admin@{name}.example");
+        A::REST.iter().map(move |key| (*key, value.clone()))
+    };
+    let [north_rest, south_rest, moved_rest] =
+        ["north", "south", "moved"].map(|name| rest(name).collect::<Vec<_>>());
+    fn set<'a>(
+        rest: &'a [(&'static str, String)],
+    ) -> impl Iterator<Item = (&'static str, Option<&'a str>)> {
+        rest.iter().map(|(key, value)| (*key, Some(value.as_str())))
+    }
     let [north_token, north_next, south_token, moved_token] =
         ["north", "north", "south", "moved"].map(|name| accounts.open(name));
     let second = second.map(|(setting, prefix)| {
         let token = format!("{prefix}{}", access::random_token().unwrap());
-        accounts.add(&token, &north_account);
+        accounts.add(&token, &accounts.id("north"));
         (setting, token)
     });
     let north = Admin::sign_in(pool, app, provider, "north", "nora").await;
@@ -1614,8 +1643,9 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         .unwrap();
         while run_due_once(pool, &connector).await.unwrap() {}
         sqlx::query_as::<_, (String, String)>(AssertSqlSafe(format!(
-            "SELECT workspace_id, target FROM {provider}_runs
+            "SELECT workspace_id, {} FROM {provider}_runs
               WHERE id > $1 AND trigger = 'scheduled' AND failure IS NULL ORDER BY workspace_id",
+            target.0,
         )))
         .bind(last)
         .fetch_all(pool)
@@ -1647,12 +1677,12 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     };
 
     // Where the setting is a name the administrator gave, the account is the one the provider
-    // names, and the name may hold a slash but no line break.
+    // names, and the name may hold a space or a slash but no line break.
     let named = account_identity::tracked(A::PROVIDER);
     let unfit = if named {
         "account\nnorth"
     } else {
-        "account/north"
+        "account /north"
     };
 
     // An account that cannot be one, or a token without an account, is not saved: no start of the
@@ -1662,8 +1692,17 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     let missing = run_now("north", "nora").await;
     assert_eq!(missing.0, StatusCode::NOT_FOUND);
     let own = (token_setting, Some(north_token.as_str()));
-    for wrong in [&[(account_setting, Some(unfit)), own][..], &[own][..]] {
-        let (status, body) = north.save(wrong, false).await;
+    let mut all_wrong = vec![vec![(account_setting, Some(unfit)), own], vec![own]];
+    all_wrong[0].extend(set(&north_rest));
+    for (missing, _) in &north_rest {
+        for value in [None, Some("no address")] {
+            let mut wrong = vec![(account_setting, Some(&*north_account)), own];
+            wrong.extend(value.map(|value| (*missing, Some(value))));
+            all_wrong.push(wrong);
+        }
+    }
+    for wrong in all_wrong {
+        let (status, body) = north.save(&wrong, false).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
     assert!(of("north").await == json!([null, null]));
@@ -1671,6 +1710,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     // A workspace that saved its account is read at once. One that did not has no connector,
     // whatever another one saved.
     let mut changes = vec![(account_setting, Some(&*north_account)), own];
+    changes.extend(set(&north_rest));
     changes.extend(
         second
             .iter()
@@ -1680,8 +1720,8 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(status, StatusCode::OK, "{saved}");
     let shown = north.read().await;
     assert_eq!(
-        (&shown["configured"], &shown["target"]),
-        (&json!(true), &json!(north_account))
+        (&shown["configured"], &shown[target.1]),
+        (&json!(true), &json!(accounts.id("north")))
     );
     // Access reviews list it only when it reads accounts.
     let reads_accounts = connector_inventory::accounts::provider(provider).is_some();
@@ -1690,10 +1730,9 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(south.read().await["configured"], false);
     assert_eq!(run_now("south", "sam").await, missing);
     assert_eq!(collect().await, [run("north")]);
-    let of_south = [
-        (account_setting, Some(&*south_account)),
-        (token_setting, Some(south_token.as_str())),
-    ];
+    let token_of_south = (token_setting, Some(south_token.as_str()));
+    let mut of_south = vec![(account_setting, Some(&*south_account)), token_of_south];
+    of_south.extend(set(&south_rest));
     assert_eq!(south.save(&of_south, false).await.0, StatusCode::OK);
     let (_, inventory) = south.call("GET", "inventory", json!({})).await;
     let listed = inventory["connectors"].as_array().unwrap();
@@ -1711,7 +1750,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(south.read().await["configured"], false);
     assert_eq!(run_now("south", "sam").await, missing);
     all_due().await;
-    let (arrived, release) = accounts.hold(&north_account);
+    let (arrived, release) = accounts.hold(&accounts.id("north"));
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
         north.switch(false).await;
@@ -1741,7 +1780,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         let loaded = chrono::Utc::now();
         connector.look_up_accounts(pool, loaded).await.unwrap();
     }
-    let (refused, body) = north.save(&of_south[1..], true).await;
+    let (refused, body) = north.save(&[token_of_south], true).await;
     assert_eq!(refused, StatusCode::CONFLICT, "{body}");
     assert!(of("north").await == before);
     let (status, replaced) = north.save(&[next], true).await;
@@ -1749,7 +1788,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     assert!(of("north").await != before && of("south").await == other);
     if named {
         // The account stays known with the new token, without another lookup.
-        let (refused, body) = north.save(&of_south[1..], true).await;
+        let (refused, body) = north.save(&[token_of_south], true).await;
         assert_eq!(refused, StatusCode::CONFLICT, "{body}");
         let (status, body) = north.save(&[next], true).await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -1761,12 +1800,18 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
 
     // Another account is saved in place, here while a run reads the earlier one: that run is not
     // recorded, the new account is read at once, and the other workspace keeps its own.
-    let moved = [
+    let mut moved = vec![
         (account_setting, Some(moved_account.as_str())),
         (token_setting, Some(moved_token.as_str())),
     ];
+    moved.extend(set(&moved_rest));
+    let earlier = {
+        let mut connection = pool.acquire().await.unwrap();
+        connector.for_workspace(&mut connection, "north").await
+    };
+    let earlier = earlier.unwrap().unwrap();
     all_due().await;
-    let (arrived, release) = accounts.hold(&north_account);
+    let (arrived, release) = accounts.hold(&accounts.id("north"));
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
         let (status, body) = north.save(&moved, true).await;
@@ -1775,15 +1820,19 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     });
     assert_eq!(
         runs,
-        [("north".to_owned(), moved_account.clone()), run("south")]
+        [("north".to_owned(), accounts.id("moved")), run("south")]
     );
+    // What was set up for the earlier account never gets the token of the new one.
+    let token = earlier.read_token(|token| Some(token.to_owned())).await;
+    assert!(token.is_none(), "a token goes only to its own account");
 
     // A run whose workspace removes its settings while the account is being read is not recorded.
-    let removal = [(account_setting, None), (token_setting, None)];
-    let mut whole = removal.to_vec();
+    let mut removal = vec![(account_setting, None), (token_setting, None)];
+    removal.extend(A::REST.iter().map(|key| (*key, None)));
+    let mut whole = removal.clone();
     whole.extend(second.iter().map(|(setting, _)| (*setting, None)));
     all_due().await;
-    let (arrived, release) = accounts.hold(&moved_account);
+    let (arrived, release) = accounts.hold(&accounts.id("moved"));
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
         let (status, body) = north.save(&whole, false).await;
@@ -1792,6 +1841,20 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     });
     assert_eq!(runs, [run("south")]);
     assert_eq!(run_now("north", "nora").await, missing);
+    // The devices that a device manager listed leave with its settings.
+    let listing: Vec<String> = sqlx::query_scalar(
+        "SELECT workspace_id FROM device_rosters WHERE provider = $1 ORDER BY workspace_id",
+    )
+    .bind(provider)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let south_only: &[&str] = if device_roster::is_provider(A::PROVIDER) {
+        &["south"]
+    } else {
+        &[]
+    };
+    assert_eq!(listing, south_only);
     all_due().await;
     assert_eq!(collect().await, [run("south")]);
     assert_eq!(south.save(&removal, false).await.0, StatusCode::OK);
@@ -2172,6 +2235,12 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::named("notion-", "ntn_");
     let origin = serve(accounts.clone(), notion::test_support::own_workspace).await;
     workspaces_read_with_their_own_token::<notion::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::under(".atlassian.net", "ATATT-");
+    let origin = serve(accounts.clone(), confluence::test_support::own_site).await;
+    workspaces_read_with_their_own_token::<confluence::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::under(".api.kandji.io", "");
+    let origin = serve(accounts.clone(), kandji::test_support::own_tenant).await;
+    workspaces_read_with_their_own_token::<kandji::Config>(pool, &origin, accounts, None).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

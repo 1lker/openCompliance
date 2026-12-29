@@ -494,7 +494,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         assert!(claim_due::<crate::vercel::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         assert!(claim_due::<crate::cloudflare::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         assert!(claim_due::<crate::netlify::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
-        assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(claim_due::<crate::kandji::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         let kandji_due_while_paused: DateTime<Utc> = sqlx::query_scalar(
             "SELECT next_due_at FROM kandji_check_schedules WHERE workspace_id = $1",
         )
@@ -734,7 +734,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         assert_eq!(body["identity"]["confirmedBy"], "admin");
 
         assert!(!crate::github_schedule::run_once(&state, &catch_up).await.unwrap());
-        assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(claim_due::<crate::kandji::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         let (status, body) = send(
             &app,
             Method::POST,
@@ -850,8 +850,8 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         assert!(requests.load(Ordering::SeqCst) > 0);
 
         // Resuming production lets due Kandji schedules claim again without double-claiming.
-        assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_some());
-        assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(claim_due::<crate::kandji::Config>(&pool, Some(&*workspace)).await.unwrap().is_some());
+        assert!(claim_due::<crate::kandji::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
 
         source_task.abort();
     })

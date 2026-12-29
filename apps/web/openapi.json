@@ -140065,7 +140065,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Confluence site configured."
+            "description": "Whether this workspace has a Confluence site configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the site, email address and API token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -183504,7 +183504,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Kandji (Iru) tenant configured in deployment settings."
+            "description": "Whether this workspace has a Kandji (Iru) tenant configured: in the deployment settings or, on\na server that hosts several workspaces, with the address and API token it saved."
           },
           "disconnected": {
             "type": "boolean",

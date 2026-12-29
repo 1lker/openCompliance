@@ -9,10 +9,12 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::http_support::deserialize_optional_timestamp;
+use open_compliance_connectors::http_support::{
+    build_accounts_client, deserialize_optional_timestamp,
+};
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
@@ -255,6 +257,7 @@ pub(crate) fn ratelimit_reset(value: &str, now_unix: i64) -> Option<Duration> {
 }
 
 /// Read-only HTTP client for one Kandji (Iru) tenant API origin.
+#[derive(Clone)]
 pub struct Kandji {
     client: Client,
     origin: Url,
@@ -273,12 +276,7 @@ impl fmt::Debug for Kandji {
 
 impl Kandji {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+        let client = build_accounts_client(&origin, REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
@@ -286,6 +284,13 @@ impl Kandji {
             page_limit: MAX_PAGE_LIMIT,
             backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    /// The same client for the tenant at `host`, which `api_origin` made.
+    pub(super) fn at(mut self, host: &str) -> Self {
+        // It is a host name, so this never fails.
+        let _ = self.origin.set_host(Some(host));
+        self
     }
 
     #[cfg(any(test, feature = "test-support"))]

@@ -8,6 +8,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
   workspace from Connectors. Migration `0728_own_account_identities`.
+- Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from
+  Connectors.
+- Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
+  now also takes its devices off the Devices list and out of endpoint security tests.
 - A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
   the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
 

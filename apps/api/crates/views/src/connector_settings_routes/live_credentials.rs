@@ -530,7 +530,7 @@ pub(super) async fn verify(
             Provider::Netlify => verify_account!(netlify),
             Provider::Sentry => verify!(sentry),
             Provider::Auth0 => verify!(auth0),
-            Provider::Confluence => verify!(confluence),
+            Provider::Confluence => verify_account!(confluence),
             Provider::Zendesk => {
                 let config = crate::zendesk::routes::configured_for(&configs.zendesk, workspace)
                     .ok_or_else(changed)?;
@@ -542,7 +542,7 @@ pub(super) async fn verify(
             Provider::Anthropic => verify_account!(anthropic),
             Provider::Openai => verify_account!(openai),
             Provider::Onepassword => verify!(onepassword),
-            Provider::Kandji => verify!(kandji),
+            Provider::Kandji => verify_account!(kandji),
             Provider::Personio => verify!(personio),
             Provider::Hibob => verify!(hibob),
             Provider::Tailscale => verify!(tailscale),

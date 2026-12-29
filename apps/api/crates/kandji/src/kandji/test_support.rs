@@ -16,6 +16,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{Duration, Utc};
+use open_compliance_connectors::token_account::test_support::asks_host;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
@@ -50,6 +51,13 @@ pub const APPLE_TV: &str = "dev-apple-tv";
 
 pub const EXCLUDED_BLUEPRINT_ID: &str = "bp-lab-excluded-99";
 pub const STANDARD_BLUEPRINT_ID: &str = "bp-standard-01";
+
+/// What Kandji answers a token of the tenant at `host`, such as `north.api.kandji.io`, when it is
+/// asked there: a tenant without devices.
+pub fn own_tenant(host: &str, uri: &Uri, headers: &HeaderMap) -> Option<Value> {
+    let page = [DEVICE_INFORMATION_PATH, FILEVAULT_PATH].contains(&uri.path());
+    (page && asks_host(headers, host)).then(|| json!({"data": [], "total": 0}))
+}
 
 /// One canned HTTP response for a fixture endpoint & offset.
 #[derive(Clone)]

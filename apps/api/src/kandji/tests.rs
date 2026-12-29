@@ -12,14 +12,15 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header},
 };
 use chrono::Utc;
-use open_compliance_connectors::test_settings::{
-    self, Change as SettingChange, Value as SettingValue,
+use open_compliance_connectors::{
+    test_settings::{self, Change as SettingChange, Value as SettingValue},
+    token_account::{claim_due, claim_now},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config, RunError, Trigger, claim_due, claim_now, deadline,
+    Config, Connector, RunError, Trigger, deadline,
     routes::{configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{
@@ -80,7 +81,7 @@ async fn session(pool: &PgPool, workspace: &str, member: &str, role: Role) -> He
 }
 
 type Answer = Result<(StatusCode, Value), (StatusCode, Value)>;
-type KandjiConfig = Option<Arc<Config>>;
+type KandjiConfig = Option<Arc<Connector>>;
 
 fn body<T: serde::Serialize>(value: T) -> Value {
     serde_json::to_value(value).unwrap()
@@ -246,11 +247,12 @@ async fn kandji_routes_enforce_boundaries_schedule_run_replay_and_zero_secret_le
     let fake = FakeKandji::start().await;
     fake.all_passing();
     let (_dir, path) = token_file();
-    let kandji = Some(Config::with_origin_for_test(
+    let api_host = fake.origin.host_str().unwrap();
+    let kandji = Some(Connector::of(Config::with_origin_for_test(
         &workspace,
         fake.origin.clone(),
         path,
-    ));
+    )));
 
     // Unconfigured workspace and cross-workspace config answer byte-identical 404 on writes.
     let unconfigured_run = started(&state, &None, &operator, &workspace, "priya")
@@ -289,14 +291,9 @@ async fn kandji_routes_enforce_boundaries_schedule_run_replay_and_zero_secret_le
     {
         let mut conn = pool.acquire().await.unwrap();
         assert!(
-            !rule_scope_decided(
-                &mut conn,
-                &workspace,
-                kandji.as_ref().unwrap().api_host(),
-                FILEVAULT_RULE.id,
-            )
-            .await
-            .unwrap()
+            !rule_scope_decided(&mut conn, &workspace, api_host, FILEVAULT_RULE.id)
+                .await
+                .unwrap()
         );
     }
 
@@ -333,14 +330,9 @@ async fn kandji_routes_enforce_boundaries_schedule_run_replay_and_zero_secret_le
     {
         let mut conn_db = pool.acquire().await.unwrap();
         assert!(
-            rule_scope_decided(
-                &mut conn_db,
-                &workspace,
-                kandji.as_ref().unwrap().api_host(),
-                FILEVAULT_RULE.id,
-            )
-            .await
-            .unwrap()
+            rule_scope_decided(&mut conn_db, &workspace, api_host, FILEVAULT_RULE.id)
+                .await
+                .unwrap()
         );
     }
 
@@ -362,7 +354,7 @@ async fn kandji_routes_enforce_boundaries_schedule_run_replay_and_zero_secret_le
 
     // Holding a manual claim returns 409 kandji_run_in_progress on a concurrent run_now.
     let mut tx = pool.begin().await.unwrap();
-    let claim = claim_now(&mut tx, &workspace).await.unwrap();
+    let claim = claim_now::<Config>(&mut tx, &workspace).await.unwrap();
     assert!(claim.is_some());
     tx.commit().await.unwrap();
     let (conflict_status, conflict_body) = started(&state, &kandji, &operator, &workspace, "priya")
@@ -372,7 +364,12 @@ async fn kandji_routes_enforce_boundaries_schedule_run_replay_and_zero_secret_le
     assert_eq!(conflict_body["error"], "kandji_run_in_progress");
 
     // Verify claim_due returns None while lease is held.
-    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+    assert!(
+        claim_due::<Config>(&pool, Some(&workspace))
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     // Disconnect via inventory router blocks Run now with 409 connector_disconnected.
     let deployment = app(&pool, None).layer(Extension(kandji.clone().unwrap()));
@@ -412,7 +409,10 @@ async fn kandji_superseded_claim_records_nothing_and_preserves_newer_lease() {
 
     // Worker 1 takes claim_fence = 1, then its lease expires before it finishes.
     let mut tx = pool.begin().await.unwrap();
-    let first_claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+    let first_claim = claim_now::<Config>(&mut tx, &workspace)
+        .await
+        .unwrap()
+        .unwrap();
     tx.commit().await.unwrap();
 
     sqlx::query(
@@ -427,7 +427,10 @@ async fn kandji_superseded_claim_records_nothing_and_preserves_newer_lease() {
 
     // Worker 2 supersedes the expired lease with claim_fence = 2.
     let mut tx = pool.begin().await.unwrap();
-    let second_claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+    let second_claim = claim_now::<Config>(&mut tx, &workspace)
+        .await
+        .unwrap()
+        .unwrap();
     tx.commit().await.unwrap();
 
     let (fence_before, lease_before): (i64, Option<chrono::DateTime<Utc>>) = sqlx::query_as(

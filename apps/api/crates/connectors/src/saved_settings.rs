@@ -23,7 +23,7 @@ use open_compliance_core::{
 use sqlx::PgExecutor;
 use tokio::sync::watch;
 
-use crate::{connector_contract::Provider, startup};
+use crate::{connector_contract::Provider, device_roster, startup};
 
 pub use registry::{CONNECTIONS, Connection, Field, connection};
 
@@ -69,9 +69,11 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Anthropic,
     Provider::Clerk,
     Provider::Cloudflare,
+    Provider::Confluence,
     Provider::Digitalocean,
     Provider::Doppler,
     Provider::Jumpcloud,
+    Provider::Kandji,
     Provider::MongodbAtlas,
     Provider::Netlify,
     Provider::Notion,
@@ -253,6 +255,26 @@ pub async fn own_value<'e>(
     Ok(value.flatten())
 }
 
+/// [`own_value`] for each of `keys`, all as they were at one moment.
+pub async fn own_values<'e>(
+    executor: impl PgExecutor<'e>,
+    workspace: &str,
+    provider: Provider,
+    keys: &[&str],
+) -> Result<Vec<Option<String>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT own.value FROM unnest($3::text[]) WITH ORDINALITY asked (setting, position)
+           LEFT JOIN connector_settings own ON own.workspace_id = $1 AND own.provider = $2
+                 AND own.setting = asked.setting
+          ORDER BY asked.position",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(keys)
+    .fetch_all(executor)
+    .await
+}
+
 /// When the installation's `key` was last saved in the app, or `None` when the app holds none or
 /// the environment sets it.
 pub async fn saved_at<'e>(
@@ -310,7 +332,9 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         Provider::Anthropic
         | Provider::Clerk
         | Provider::Cloudflare
+        | Provider::Confluence
         | Provider::Doppler
+        | Provider::Kandji
         | Provider::Netlify
         | Provider::Notion
         | Provider::Openai
@@ -1124,7 +1148,7 @@ fn configured_where(fields: &[Current], set: impl Fn(&Current) -> bool) -> bool 
 /// With `left`, the account is left: a member removed the connection itself, or gave it a secret
 /// nothing ties to the account read before. What it read counts no more, also when the server's
 /// environment supplies the settings from now on. The same holds when the settings now name another
-/// account.
+/// account. The devices a device manager listed go too: the caller holds its [`device_roster::lock`].
 /// True when this save took them away: the connector has them no more.
 pub async fn record_removal(
     tx: &mut sqlx::PgConnection,
@@ -1158,8 +1182,11 @@ pub async fn record_removal(
         .bind(provider)
         .bind(member_id)
         .bind(after.configured)
-        .execute(tx)
+        .execute(&mut *tx)
         .await?;
+        if device_roster::is_provider(connection.provider) {
+            device_roster::remove(tx, workspace, connection.provider).await?;
+        }
     }
     Ok(before.configured && !after.configured)
 }

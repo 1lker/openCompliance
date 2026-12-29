@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, Trigger,
+    Config, Connector, Failure, Trigger,
     rules::{
         self, FILEVAULT_PARAMETERS, FileVaultAssessment, FileVaultParameters, Outcome, Receipt,
     },
@@ -29,6 +29,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState, ConnectedFence},
     errors, test_settings,
+    token_account::{self, TokenAccount, configured_for},
 };
 
 /// Each Kandji (Iru) read-only API token permission the connector requires and why.
@@ -106,7 +107,8 @@ pub struct Run {
 #[schema(as = KandjiConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has a Kandji (Iru) tenant configured in deployment settings.
+    /// Whether this workspace has a Kandji (Iru) tenant configured: in the deployment settings or, on
+    /// a server that hosts several workspaces, with the address and API token it saved.
     configured: bool,
     /// The Kandji (Iru) tenant API hostname, such as `northwind.api.kandji.io`.
     #[schema(required = true)]
@@ -133,15 +135,7 @@ pub struct Connection {
     latest_run: Option<Run>,
 }
 
-type Kandji = Option<Extension<Arc<Config>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(kandji: &Kandji, workspace: &str) -> Option<Arc<Config>> {
-    kandji
-        .as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+type Kandji = Option<Extension<Arc<Connector>>>;
 
 /// The request names the signed-in member; one naming anyone else is refused.
 fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
@@ -236,7 +230,7 @@ async fn read_connection(
             == CollectionState::Disconnected;
     let fv_settings = test_settings::resolve(tx, &workspace, &FILEVAULT_PARAMETERS).await?;
     let parameters = FileVaultParameters::from_settings(&fv_settings);
-    let latest = latest_receipt(tx, &workspace, config.api_host()).await?;
+    let latest = latest_receipt(tx, &workspace, config.target()).await?;
     let mut permissions = unread_permissions();
     let mut health_reason = None;
     let latest_run = latest.map(
@@ -276,7 +270,7 @@ async fn read_connection(
     Ok(Connection {
         access: member,
         configured: true,
-        api_host: Some(config.api_host().to_owned()),
+        api_host: Some(config.target().to_owned()),
         health,
         health_reason,
         disconnected,
@@ -306,7 +300,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&kandji, &member.workspace_id);
+    let config = configured_for(&kandji, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -339,16 +335,19 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&kandji, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&kandji, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::connected_fence(&mut tx, &member.workspace_id, Provider::Kandji)
-            .await
-            .map_err(errors::database_unavailable)?
-    else {
+    if connector_inventory::connected_fence(&mut tx, &member.workspace_id, Provider::Kandji)
+        .await
+        .map_err(errors::database_unavailable)?
+        == ConnectedFence::Disconnected
+    {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
-    };
-    let claim = super::store::claim_now_with_fence(&mut tx, &member.workspace_id, inventory_fence)
+    }
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::KandjiRunInProgress))?;
@@ -397,7 +396,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&kandji, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&kandji, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

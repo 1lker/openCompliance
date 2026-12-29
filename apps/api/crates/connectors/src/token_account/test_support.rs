@@ -3,6 +3,7 @@
 
 use std::{
     collections::{BTreeSet, HashMap},
+    net::{Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex},
 };
 
@@ -13,7 +14,9 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use open_compliance_core::access;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use serde_json::Value;
 use tokio::{net::TcpListener, sync::Notify};
 
@@ -22,8 +25,9 @@ use super::{Connector, EncryptionSecret, PgPool, TokenAccount, Url};
 /// The accounts a synthetic provider has besides its usual one.
 #[derive(Clone)]
 pub struct OwnAccounts {
-    /// What the provider starts its account IDs and its tokens with.
-    account: &'static str,
+    /// What the provider starts its account IDs with, and what it ends them with.
+    account: (&'static str, &'static str),
+    /// What the provider starts its tokens with.
     token: &'static str,
     inner: Arc<Mutex<Inner>>,
 }
@@ -47,7 +51,17 @@ impl OwnAccounts {
     /// `token`.
     pub fn named(account: &'static str, token: &'static str) -> Self {
         Self {
-            account,
+            account: (account, ""),
+            token,
+            inner: Arc::default(),
+        }
+    }
+
+    /// None yet, for a provider that serves each account at a host name of its own that ends with
+    /// `domain`.
+    pub fn under(domain: &'static str, token: &'static str) -> Self {
+        Self {
+            account: ("", domain),
             token,
             inner: Arc::default(),
         }
@@ -55,7 +69,8 @@ impl OwnAccounts {
 
     /// The ID of the account that a test calls `name`.
     pub fn id(&self, name: &str) -> String {
-        format!("{}{name}", self.account)
+        let (start, end) = self.account;
+        format!("{start}{name}{end}")
     }
 
     /// A new token that opens the account a test calls `name` and no other.
@@ -87,14 +102,15 @@ impl OwnAccounts {
 
     /// The account the token of a request opens; none for the provider's usual token.
     pub async fn opened_by(&self, headers: &HeaderMap) -> Option<String> {
-        let token = match headers.get(header::AUTHORIZATION) {
-            Some(value) => value.to_str().ok()?.strip_prefix("Bearer ")?,
-            None => headers.get("x-api-key")?.to_str().ok()?,
+        let token = match (basic(headers), headers.get(header::AUTHORIZATION)) {
+            (Some((_, token)), _) => token,
+            (None, Some(value)) => value.to_str().ok()?.strip_prefix("Bearer ")?.to_owned(),
+            (None, None) => headers.get("x-api-key")?.to_str().ok()?.to_owned(),
         };
         let (account, gate) = {
             let mut inner = self.inner.lock().unwrap();
-            let account = inner.accounts.get(token)?.clone();
-            inner.used.insert(token.to_owned());
+            let account = inner.accounts.get(&token)?.clone();
+            inner.used.insert(token);
             let gate = inner.held.remove(&account);
             (account, gate)
         };
@@ -103,6 +119,40 @@ impl OwnAccounts {
             release.notified().await;
         }
         Some(account)
+    }
+}
+
+fn basic(headers: &HeaderMap) -> Option<(String, String)> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let pair = STANDARD.decode(value.strip_prefix("Basic ")?).ok()?;
+    let pair = String::from_utf8(pair).ok()?;
+    let (user, token) = pair.split_once(':')?;
+    Some((user.to_owned(), token.to_owned()))
+}
+
+/// The user a request names together with its token.
+pub fn basic_user(headers: &HeaderMap) -> Option<String> {
+    basic(headers).map(|(user, _)| user)
+}
+
+/// Whether a request was sent to `host`, at whatever port.
+pub fn asks_host(headers: &HeaderMap, host: &str) -> bool {
+    let asked = headers
+        .get(header::HOST)
+        .and_then(|asked| asked.to_str().ok());
+    asked.and_then(|asked| asked.split(':').next()) == Some(host)
+}
+
+/// Finds every host name on this machine, so that one synthetic provider can stand for the host
+/// names of all its accounts.
+pub struct LocalNames;
+
+impl Resolve for LocalNames {
+    fn resolve(&self, _: Name) -> Resolving {
+        // The client puts the port of the URL in place of this one.
+        let here = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let found: Addrs = Box::new(std::iter::once(here));
+        Box::pin(std::future::ready(Ok(found)))
     }
 }
 
