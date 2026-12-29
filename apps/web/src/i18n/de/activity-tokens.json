@@ -964,6 +964,8 @@
   "manageFrameworksHint": "Nur Regelwerke aktivieren oder deaktivieren.",
   "pushRecords": "Datensätze an Ihre Listen senden",
   "pushRecordsHint": "Nur an die unten gewählten Listen; liest nichts.",
+  "readCodeCheckSettings": "Einstellungen der Codeprüfung lesen",
+  "readCodeCheckSettingsHint": "Die Testgrenzwerte und genehmigten Ausnahmen, die oc check plan anwendet. Keine Ergebnisse oder anderen Datensätze.",
   "ownLists": "Ihre Listen",
   "ownList": "Liste",
   "chooseList": "Wählen Sie mindestens eine Liste.",

@@ -5,6 +5,7 @@
 use chrono::{DateTime, Utc};
 use open_compliance_posture::database::{Backups, DEFAULT_RETENTION_DAYS, backups};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sqlx::PgConnection;
 
 use super::{
     essential_eight_settings::JudgedPayload,
@@ -83,6 +84,15 @@ pub(crate) const RDS_BACKUPS_PARAMS: RuleParameters = RuleParameters {
     rule_id: RDS_BACKUPS.id,
     parameters: &[MIN_RETENTION_DAYS],
 };
+
+/// The fewest days the workspace asks RDS to keep automated backups, the default when it chose none.
+pub async fn workspace_backup_days(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<u32>, sqlx::Error> {
+    let settings = test_settings::resolve(connection, workspace, &RDS_BACKUPS_PARAMS).await?;
+    Ok(min_retention(&settings))
+}
 
 pub(crate) const ACCESS_KEYS_PARAMS: RuleParameters = RuleParameters {
     rule_id: ACCESS_KEYS_ROTATED.id,

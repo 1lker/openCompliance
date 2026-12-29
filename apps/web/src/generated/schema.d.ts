@@ -15743,6 +15743,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/code-check-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCodeCheckSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connector-runs": {
         parameters: {
             query?: never;
@@ -19678,7 +19694,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "push_records" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks" | "embed_sign_in" | "manage_webhooks";
+        ApiTokenScope: "read_status" | "push_results" | "push_records" | "upload_evidence" | "record_changes" | "read_records" | "read_code_check_settings" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks" | "embed_sign_in" | "manage_webhooks";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -23724,6 +23740,29 @@ export interface components {
             intervalHours: number;
             memberId: string;
             workspaceId: string;
+        };
+        /** @description An approved exception in force for one test on one AWS account. */
+        CodeCheckException: {
+            /** @description The AWS account the test ran on. */
+            account: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Exception ID. */
+            id: string;
+            /** @description The resources it accepts, named as the connector's results name them. */
+            resources: string[];
+            /** @description The test's rule ID. */
+            test: string;
+            /** @description Whether it accepts every failure of the test on this account. `resources` is empty then. */
+            wholeTest: boolean;
+        };
+        CodeCheckSettings: {
+            /**
+             * Format: int32
+             * @description The fewest days a database must keep its automated backups.
+             */
+            backupDays: number | null;
+            exceptions: components["schemas"]["CodeCheckException"][];
         };
         /**
          * @description Where source code lives.
@@ -139006,6 +139045,62 @@ export interface operations {
             };
             /** @description Change could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCodeCheckSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Limits and approved exceptions for the check of infrastructure code (read_code_check_settings) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeCheckSettings"];
+                };
+            };
+            /** @description Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope or program access denied; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Settings unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

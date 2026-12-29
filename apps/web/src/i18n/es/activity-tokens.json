@@ -972,6 +972,8 @@
   "manageFrameworksHint": "Solo activa o desactiva marcos.",
   "pushRecords": "Enviar registros a sus listas",
   "pushRecordsHint": "Solo a las listas elegidas abajo; no lee nada.",
+  "readCodeCheckSettings": "Leer ajustes del control de código",
+  "readCodeCheckSettingsHint": "Los límites de las pruebas y las excepciones aprobadas que aplica oc check plan. Ningún resultado ni otro registro.",
   "ownLists": "Sus listas",
   "ownList": "Lista",
   "chooseList": "Seleccione al menos una lista.",

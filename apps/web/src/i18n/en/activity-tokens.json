@@ -964,6 +964,8 @@
   "manageFrameworksHint": "Turns frameworks on or off only.",
   "pushRecords": "Send records to your lists",
   "pushRecordsHint": "Only to the lists chosen below; reads nothing.",
+  "readCodeCheckSettings": "Read code check settings",
+  "readCodeCheckSettingsHint": "The test limits and approved exceptions that oc check plan applies. No results or other records.",
   "ownLists": "Your lists",
   "ownList": "List",
   "chooseList": "Choose at least one list.",

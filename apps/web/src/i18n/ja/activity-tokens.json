@@ -964,6 +964,8 @@
   "manageFrameworksHint": "フレームワークの有効化と無効化のみ。",
   "pushRecords": "自社のリストにレコードを送信",
   "pushRecordsHint": "下で選択したリストのみ。何も読み取りません。",
+  "readCodeCheckSettings": "コードチェックの設定を読み取る",
+  "readCodeCheckSettingsHint": "oc check planが適用するテストの制限値と承認済みの例外。結果やその他の記録は読み取りません。",
   "ownLists": "自社のリスト",
   "ownList": "リスト",
   "chooseList": "リストを 1 件以上選択してください。",

@@ -4055,6 +4055,7 @@ dependencies = [
  "open-compliance-parsers",
  "open-compliance-personio",
  "open-compliance-posthog",
+ "open-compliance-posture",
  "open-compliance-qualys-vmdr",
  "open-compliance-render",
  "open-compliance-sentinelone",

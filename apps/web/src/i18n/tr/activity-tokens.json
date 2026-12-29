@@ -964,6 +964,8 @@
   "manageFrameworksHint": "Yalnızca çerçeveleri etkinleştirir veya devre dışı bırakır.",
   "pushRecords": "Listelerinize kayıt gönder",
   "pushRecordsHint": "Yalnızca aşağıda seçilen listelere; hiçbir şey okumaz.",
+  "readCodeCheckSettings": "Kod denetimi ayarlarını oku",
+  "readCodeCheckSettingsHint": "oc check plan komutunun uyguladığı test sınırları ve onaylı istisnalar. Sonuçları veya başka kayıtları okumaz.",
   "ownLists": "Listeleriniz",
   "ownList": "Liste",
   "chooseList": "En az bir liste seçin.",

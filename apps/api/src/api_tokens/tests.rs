@@ -1661,6 +1661,11 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             Method::PUT,
             "/api/v1/frameworks/aicpa-soc2",
         ),
+        (
+            "read_code_check_settings",
+            Method::GET,
+            "/api/v1/code-check-settings",
+        ),
     ];
     let mut values = Vec::new();
     for (scope, _, _) in &routes {

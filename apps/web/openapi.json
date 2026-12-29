@@ -101621,6 +101621,72 @@
         "x-required-capability": "api_token:record_changes"
       }
     },
+    "/api/v1/code-check-settings": {
+      "get": {
+        "tags": [
+          "check_review::exceptions::code_check"
+        ],
+        "operationId": "getCodeCheckSettings",
+        "responses": {
+          "200": {
+            "description": "Limits and approved exceptions for the check of infrastructure code (read_code_check_settings)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeCheckSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or program access denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Settings unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:read_code_check_settings"
+      }
+    },
     "/api/v1/connector-runs": {
       "post": {
         "tags": [
@@ -125283,6 +125349,7 @@
           "upload_evidence",
           "record_changes",
           "read_records",
+          "read_code_check_settings",
           "create_evidence",
           "run_connector_check",
           "export_audit_handoff",
@@ -139106,6 +139173,71 @@
           }
         },
         "additionalProperties": false
+      },
+      "CodeCheckException": {
+        "type": "object",
+        "description": "An approved exception in force for one test on one AWS account.",
+        "required": [
+          "id",
+          "test",
+          "account",
+          "wholeTest",
+          "resources",
+          "expiresAt"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The AWS account the test ran on."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "description": "Exception ID."
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The resources it accepts, named as the connector's results name them."
+          },
+          "test": {
+            "type": "string",
+            "description": "The test's rule ID."
+          },
+          "wholeTest": {
+            "type": "boolean",
+            "description": "Whether it accepts every failure of the test on this account. `resources` is empty then."
+          }
+        }
+      },
+      "CodeCheckSettings": {
+        "type": "object",
+        "required": [
+          "backupDays",
+          "exceptions"
+        ],
+        "properties": {
+          "backupDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The fewest days a database must keep its automated backups.",
+            "minimum": 0
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeCheckException"
+            }
+          }
+        }
       },
       "CodeHost": {
         "type": "string",

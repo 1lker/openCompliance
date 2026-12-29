@@ -1,6 +1,6 @@
 # Check infrastructure code before it goes live
 
-`oc check plan` reads the plan of a Terraform or OpenTofu change and says which framework requirements it would break, before it is applied. It needs no server and no token, sends nothing, and never runs Terraform. A GitHub Action shows the answer in the pull request.
+`oc check plan` reads the plan of a Terraform or OpenTofu change and says which framework requirements it would break, before it is applied. It needs no server and no token, sends nothing about the plan, and never runs Terraform. A GitHub Action shows the answer in the pull request.
 
 It asks 15 of the tests that the [AWS connector](connectors/aws-account-setup.md) runs on an account, and judges the settings the same way. AWS is the only cloud it reads today. The connector for [HCP Terraform](connectors/terraform-setup.md) is something else: it checks who may apply changes there.
 
@@ -57,7 +57,7 @@ The 15 tests ask that:
 - no security group opens SSH or RDP, or another high-risk port, to the internet
 - no database instance is publicly accessible
 - databases are encrypted at rest
-- databases keep automated backups for at least 7 days
+- databases keep automated backups for at least 7 days, or [your own limit](#settings-and-exceptions)
 - no custom IAM policy allows every action on every resource
 - no SQS queue or SNS topic policy lets everyone in
 - EC2 instances and launch templates require IMDSv2
@@ -78,7 +78,7 @@ Each result is one of three:
 | --- | --- |
 | 0 | No requirement is broken. Some results may be undecided. |
 | 1 | A requirement is broken. With `--strict`, also when a result is undecided. With `--only-new`, only when this change brings it. |
-| 2 | Nothing was checked: the file is not a plan, the plan failed or covers only some resources, as with `-target`, or no test supports a requirement of a chosen framework. |
+| 2 | Nothing was checked: the file is not a plan, the plan failed or covers only some resources, as with `-target`, or no test supports a requirement of a chosen framework, or the server did not answer with `--server`. |
 
 With `--strict`, tell the two causes of status 1 apart with `broken` and `undecided` in the JSON.
 
@@ -184,6 +184,39 @@ ends = 2027-03-31
 - An exception that covers nothing any more is listed, so you can delete it. One whose address is not in the plan is listed as well: it may be misspelt, or belong to another plan of the repository.
 - A file with an unknown word or a wrong date ends with status 2. A typing error never loosens the check.
 - Whoever changes the code can change this file in the same pull request. Ask for a second pair of eyes with this line in `CODEOWNERS`, which matches the file in every folder: `open-compliance.toml @your-org/security`. Or pass the file of your main branch with `--settings`.
+
+## Use the settings of your workspace
+
+If you run Open Compliance, the check can use what your workspace has decided already. This needs a server and an `oc` newer than 0.6.0. `--server` reads two things:
+
+- **The backup limit** of the test "RDS databases have automated backups". If the settings file asks for more days, the file wins.
+- **The approved exceptions** in force for the tests of the AWS connector. A result they cover still says that a requirement is broken, does not fail the check, and names the exception by its number.
+
+In **Settings → API tokens**, create a token that has only **Read code check settings** (`read_code_check_settings`). It takes an administrator who may manage the program. The token reads no results, evidence or other records.
+
+```sh
+export OPEN_COMPLIANCE_URL=https://compliance.example.com
+export OPEN_COMPLIANCE_API_TOKEN=oct_…
+oc check plan plan.json --server
+```
+
+In the Action:
+
+```yaml
+        with:
+          plan: infra/plan.json
+          source: infra
+          server: ${{ github.event.pull_request.head.repo.fork == false && 'https://compliance.example.com' || '' }}
+          token: ${{ secrets.OPEN_COMPLIANCE_CHECK_TOKEN }}
+```
+
+- `oc` sends the token and nothing else: no plan, no code and no result.
+- An exception was approved for something that runs, so it covers only a resource that exists already and that this change does not replace. A new resource counts as broken, also when the exception accepts the whole test.
+- The account must be the same. `oc` reads the account and the ID of a resource from its ARN in the plan. S3 buckets do not state their account: an exception that names the bucket covers it, one for the whole test does not. A resource that `oc` cannot recognize, such as an `aws_security_group_rule`, stays broken. So does a server when the plan changes one of its disks, unless the exception covers the whole test.
+- An exception that has ended, or whose fault was fixed on the account since, is no longer read.
+- The answer does not show the owner and the reason, because the log of a public repository is public. Look them up on the test's page. The account ID is not shown either.
+- If the server does not answer or refuses the token, nothing is checked and the status is 2. A pull request from a fork gets no secrets, so the example asks no server there: your own limit and exceptions then do not count.
+- Frameworks are not read from the server; name them with `--framework` or in the settings file. Resources that somebody left out of the tests on the server are not left out here.
 
 ## What it can and cannot see
 

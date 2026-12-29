@@ -263,6 +263,7 @@ impl Call {
             | Scope::ReadStatus
             | Scope::PushResults
             | Scope::PushRecords
+            | Scope::ReadCodeCheckSettings
             | Scope::UploadEvidence
             | Scope::RecordChanges
             | Scope::ReadRecords
