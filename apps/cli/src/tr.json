@@ -58,7 +58,7 @@
   "whyBackupsShort": "Yedekler çok kısa süre saklanıyor. Ayarlanan gün: {days}. Testin istediği gün: {least}.",
   "whyAccountBlock": "Hesabın kendi Block Public Access ayarı yine de bunu durdurabilir. Plan bu ayarı bu sağlayıcı için göstermiyor.",
   "whyNotBlocked": "Kod bu bucket için Block Public Access'i açmıyor.",
-  "checkUsage": "oc [--json] check plan PLAN.json|- [--source KLASÖR] [--framework ANAHTAR]... [--settings DOSYA] [--strict] [--only-new] [--summary DOSYA] [--sarif DOSYA] [--annotations] [--server]\n\nPlanı şöyle oluşturun: terraform show -json PLAN_DOSYASI > plan.json\nBu komut sunucu ve erişim anahtarı istemez. --server verilirse OPEN_COMPLIANCE_URL adresindeki çalışma alanının yedek sınırını ve onaylı istisnalarını da OPEN_COMPLIANCE_API_TOKEN ile okur. Plan hakkında hiçbir şey göndermez.",
+  "checkUsage": "oc [--json] check plan PLAN.json|- [--source KLASÖR] [--framework ANAHTAR]... [--settings DOSYA] [--strict] [--only-new] [--summary DOSYA] [--sarif DOSYA] [--annotations] [--server] [--report AD]\n\nPlanı şöyle oluşturun: terraform show -json PLAN_DOSYASI > plan.json\nBu komut sunucu ve erişim anahtarı istemez. --server verilirse OPEN_COMPLIANCE_URL adresindeki çalışma alanının yedek sınırını ve onaylı istisnalarını da OPEN_COMPLIANCE_API_TOKEN ile okur. Plan hakkında hiçbir şey göndermez. Yalnızca --report ile, bir çekme isteğinin işi her testin sonucunu ve geçmeyen ilk kaynakların adreslerini gönderir.",
   "checkNoTest": "Hiçbir şey denetlenmedi. Seçilen çerçevelerden birinin gereksinimlerini destekleyen bir kod testi henüz yok. O çerçeveyi çıkarın.",
   "checkTest": "Test: {title} ({test})",
   "checkMayBePartial": "Bu Terraform ya da OpenTofu sürümü planın her şeyi kapsayıp kapsamadığını yazmıyor. Plan -target ile alındıysa geri kalanı denetlenmedi.",
@@ -127,5 +127,11 @@
   "fixHttp": "Tarayıcılar yönlendirmeyi izler, ama düz HTTP ile veri gönderen bir istemci hata alabilir.",
   "fixTemplate": "Bu, şablonun yeni bir sürümünü oluşturur. Sonuç bundan sonra karar verilemiyor olur, çünkü eski sürümü ya da varsayılanı kullananlar onunla devam eder.",
   "fixEvery": "Bu, kodun bu bölümünün oluşturduğu her bucket'ı engeller. Herkesin okuması istenen bir bucket varsa onu dışarıda bırakın.",
-  "fixModule": "Bunu bucket'ı oluşturan modülün içine, aynı sağlayıcı için yazın."
+  "fixModule": "Bunu bucket'ı oluşturan modülün içine, aynı sağlayıcı için yazın.",
+  "checkSent": "Sonuç Open Compliance'a gönderildi. Her testin sayfası onu bu çekme isteğiyle gösterir.",
+  "checkSentLater": "Sunucuda daha yeni bir çalıştırmanın sonucu var, bu yüzden bu sonuç kaydedilmedi.",
+  "checkNoPullRequest": "Sonuç gönderilmedi: bu iş bir çekme isteği için çalışmıyor.",
+  "checkUnsent": "Sonuç Open Compliance'a gönderilemedi: sunucu kabul etmedi.",
+  "checkUnsentRefused": "Sonuç Open Compliance'a gönderilemedi. Anahtarın push_code_check_results izni olmalı ve süresi dolmamış olmalı.",
+  "checkPlanName": "--report'tan sonraki ad tek satır ve 1 ile 64 karakter arasında olmalı, örneğin production."
 }

@@ -18,6 +18,9 @@ for switch in "only-new=$INPUT_ONLY_NEW" "strict=$INPUT_STRICT"; do
 done
 
 # Without its token the check would leave out the limit of the workspace unnoticed.
+if [[ -n "$INPUT_REPORT" && -z "$INPUT_SERVER" ]]; then
+  echo "The input server is empty, so no result is sent."
+fi
 if [[ -n "$INPUT_SERVER" && -z "$INPUT_TOKEN" ]]; then
   fail "The input server is set and token is empty. A pull request from a fork gets no secrets: leave server empty there."
 fi
@@ -85,6 +88,7 @@ args=(--source "$INPUT_SOURCE" --annotations --summary "$GITHUB_STEP_SUMMARY" --
 [[ -z "$INPUT_SETTINGS" ]] || args+=(--settings "$INPUT_SETTINGS")
 if [[ -n "$INPUT_SERVER" ]]; then
   args+=(--server)
+  [[ -z "$INPUT_REPORT" ]] || args+=(--report "$INPUT_REPORT")
   export OPEN_COMPLIANCE_URL="$INPUT_SERVER" OPEN_COMPLIANCE_API_TOKEN="$token"
 fi
 read -r -d '' -a frameworks <<< "$INPUT_FRAMEWORKS" || true
@@ -95,5 +99,5 @@ status=0
 [[ ! -f "$sarif" ]] || echo "sarif=$sarif" >> "$GITHUB_OUTPUT"
 case "$status" in
   0 | 1) exit "$status" ;;
-  *) fail "Nothing was checked. The log says why." ;;
+  *) fail "The check did not finish. The log says why." ;;
 esac

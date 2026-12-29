@@ -1,6 +1,6 @@
 # Check infrastructure code before it goes live
 
-`oc check plan` reads the plan of a Terraform or OpenTofu change and says which framework requirements it would break, before it is applied. It needs no server and no token, sends nothing about the plan, and never runs Terraform. A GitHub Action shows the answer in the pull request.
+`oc check plan` reads the plan of a Terraform or OpenTofu change and says which framework requirements it would break, before it is applied. It needs no server and no token, sends nothing about the plan unless you ask for it, and never runs Terraform. A GitHub Action shows the answer in the pull request.
 
 It asks 15 of the tests that the [AWS connector](connectors/aws-account-setup.md) runs on an account, and judges the settings the same way. AWS is the only cloud it reads today. The connector for [HCP Terraform](connectors/terraform-setup.md) is something else: it checks who may apply changes there.
 
@@ -78,7 +78,7 @@ Each result is one of three:
 | --- | --- |
 | 0 | No requirement is broken. Some results may be undecided. |
 | 1 | A requirement is broken. With `--strict`, also when a result is undecided. With `--only-new`, only when this change brings it. |
-| 2 | Nothing was checked: the file is not a plan, the plan failed or covers only some resources, as with `-target`, or no test supports a requirement of a chosen framework, or the server did not answer with `--server`. |
+| 2 | Nothing was checked: the file is not a plan, the plan failed or covers only some resources, as with `-target`, or no test supports a requirement of a chosen framework, or the server did not answer with `--server`. Also when the answer did not reach the server with `--report`. |
 
 With `--strict`, tell the two causes of status 1 apart with `broken` and `undecided` in the JSON.
 
@@ -210,13 +210,32 @@ In the Action:
           token: ${{ secrets.OPEN_COMPLIANCE_CHECK_TOKEN }}
 ```
 
-- `oc` sends the token and nothing else: no plan, no code and no result.
+- `--server` alone sends the token and nothing else: no plan, no code and no result.
 - An exception was approved for something that runs, so it covers only a resource that exists already and that this change does not replace. A new resource counts as broken, also when the exception accepts the whole test.
 - The account must be the same. `oc` reads the account and the ID of a resource from its ARN in the plan. S3 buckets do not state their account: an exception that names the bucket covers it, one for the whole test does not. A resource that `oc` cannot recognize, such as an `aws_security_group_rule`, stays broken. So does a server when the plan changes one of its disks, unless the exception covers the whole test.
 - An exception that has ended, or whose fault was fixed on the account since, is no longer read.
 - The answer does not show the owner and the reason, because the log of a public repository is public. Look them up on the test's page. The account ID is not shown either.
 - If the server does not answer or refuses the token, nothing is checked and the status is 2. A pull request from a fork gets no secrets, so the example asks no server there: your own limit and exceptions then do not count.
 - Frameworks are not read from the server; name them with `--framework` or in the settings file. Resources that somebody left out of the tests on the server are not left out here.
+
+## Show the result on the test's page
+
+With `--report` a pull request's job also sends its answer to your workspace. The page of each AWS test then lists, under **In pull requests**, which pull requests would leave the test failed, before they are merged. This needs a server and an `oc` newer than 0.6.0.
+
+The token needs **Send code check results** (`push_code_check_results`), beside **Read code check settings** when you use both. In the Action, add a name for the plan:
+
+```yaml
+          report: production
+```
+
+Outside the Action, give the name to the command: `oc check plan plan.json --report production`. It takes the pull request from the variables GitHub Actions sets.
+
+- **What is sent:** the address of the pull request, the number of the run, your name for the plan, and for each test the result, whether it is new, whether an exception covers it, how many resources do not pass and the addresses of the first three. No plan, no code, no value of a setting.
+- **It is not evidence.** A pull request can change the job that sends the result. It never changes the result of the test, and auditors do not see it.
+- Each plan of a pull request needs its own name, such as `staging` and `production`. A new run replaces the result of the same name.
+- The page shows the last 90 days, also for pull requests that are merged or closed by now. A workspace keeps the newest 1,000 results.
+- A job that runs for no pull request, as after a merge, sends nothing and says so. If the server does not take the result, the status is 2, or 1 when a requirement is broken.
+- A pull request from a fork gets no secrets, so nothing is sent for it.
 
 ## What it can and cannot see
 

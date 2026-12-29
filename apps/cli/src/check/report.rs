@@ -45,6 +45,11 @@ impl Line {
         Some(&self.fix).filter(|fix| !self.is_excepted() && !fix.is_empty())
     }
 
+    /// Whether the change brings the result or makes it worse.
+    pub fn is_new(&self) -> bool {
+        self.verdict != Verdict::InOrder && self.since == Since::New
+    }
+
     /// Whether the change brings the result an exception covers, or makes it worse.
     fn outgrew_exception(&self) -> bool {
         self.is_excepted() && self.since == Since::New

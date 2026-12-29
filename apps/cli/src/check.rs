@@ -1,6 +1,6 @@
 //! `oc check plan`: which framework requirements an infrastructure change would break, read from
-//! the JSON of its plan. It needs no server and no token, sends nothing of the plan, and never runs
-//! Terraform. An answer about code is no evidence about the running account.
+//! the JSON of its plan. It needs no server and no token, sends nothing unless `--report` asks for
+//! it, and never runs Terraform. An answer about code is no evidence about the running account.
 
 mod fix;
 mod github;
@@ -31,17 +31,20 @@ use fix::Fix;
 use identity::Identity;
 use plan::Plan;
 use report::{Excepted, Idle, Line, Repaired, Report};
-use server::Approved;
+use server::{Approved, PullRequest};
 use settings::{Exception, Settings};
 use source::Sources;
 use verdict::{Finding, Since, Verdict};
 
 /// The largest plan read. A plan of a few thousand resources stays below it.
 const MAX_PLAN_BYTES: u64 = 256 * 1024 * 1024;
+/// Longest name of a plan with `--report`, as the server takes it.
+const PLAN_NAME_CHARS: usize = 64;
 /// The exit status when a requirement is broken, or when `--strict` was given and something
 /// could not be decided.
 const EXIT_BROKEN: u8 = 1;
-/// The exit status when nothing could be checked: a job must not take that for a clean plan.
+/// The exit status when nothing could be checked, or when the answer did not reach the server that
+/// `--report` asks for: a job must not take that for a clean plan.
 pub const EXIT_NOT_CHECKED: u8 = 2;
 
 const TITLES_EN: &str = include_str!("../../web/src/i18n/en/test-titles.json");
@@ -91,6 +94,8 @@ struct Options<'a> {
     annotations: bool,
     /// Whether to read the limits and approved exceptions of a workspace.
     server: bool,
+    /// Under which name to send the answer to that workspace, for the page of each test.
+    report: Option<&'a str>,
 }
 
 fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
@@ -106,6 +111,7 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
         sarif: None,
         annotations: false,
         server: false,
+        report: None,
     };
     let mut rest = args
         .strip_prefix(&["plan"])
@@ -122,6 +128,14 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
             "--sarif" => options.sarif = Some(Path::new(rest.next().ok_or("checkUsage")?)),
             "--annotations" => options.annotations = true,
             "--server" => options.server = true,
+            "--report" => {
+                let plan = rest.next().ok_or("checkUsage")?;
+                let is_name = plan.trim() == plan
+                    && (1..=PLAN_NAME_CHARS).contains(&plan.chars().count())
+                    && !plan.chars().any(char::is_control);
+                options.report = Some(plan).filter(|_| is_name);
+                options.report.ok_or("checkPlanName")?;
+            }
             "--framework" => {
                 let key = rest.next().ok_or("checkUsage")?;
                 settings::framework(key)?;
@@ -365,12 +379,34 @@ pub async fn run(
         fs::write(file, report.sarif(&texts).to_string())
             .map_err(|_| Refused::with("checkOutput", file.display().to_string()))?;
     }
+    let pull_request = options.report.and_then(|_| PullRequest::of_job());
+    let sent = match (options.report, &pull_request) {
+        (Some(plan), Some(pull_request)) => {
+            Some(server::send(pull_request, plan, &report.lines).await)
+        }
+        _ => None,
+    };
+    let note = match &sent {
+        Some(Ok(true)) => Some(texts.text("checkSent")),
+        Some(Ok(false)) => Some(texts.text("checkSentLater")),
+        Some(Err(problem)) => Some(problem.text(messages)),
+        // A job after the merge has nothing to say about a pull request.
+        None => options.report.map(|_| texts.text("checkNoPullRequest")),
+    };
     let mut text = if as_json {
+        let mut answer = report.json(&texts);
+        if options.report.is_some() {
+            answer["sent"] = matches!(sent, Some(Ok(true))).into();
+            answer["sendingNote"] = note.as_deref().into();
+        }
         // The same text in JSON. A log would take the plain one for a command.
-        report.json(&texts).to_string().replace("##[", "##\\u005b")
+        answer.to_string().replace("##[", "##\\u005b")
     } else {
         report::printed(&report.text(&texts))
     };
+    if let Some(note) = note.filter(|_| !as_json) {
+        text = text + "\n" + &note;
+    }
     if options.annotations {
         text = text + "\n" + &report.annotations(&texts);
     }
@@ -378,6 +414,9 @@ pub async fn run(
         text,
         if failed {
             ExitCode::from(EXIT_BROKEN)
+        } else if matches!(sent, Some(Err(_))) {
+            // The workspace would go on showing the answer about an earlier commit.
+            ExitCode::from(EXIT_NOT_CHECKED)
         } else {
             ExitCode::SUCCESS
         },

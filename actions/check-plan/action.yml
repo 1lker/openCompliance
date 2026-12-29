@@ -20,10 +20,13 @@ inputs:
     description: Whether to fail also when a result cannot be decided, true or false.
     default: "false"
   server:
-    description: The address of your Open Compliance server, to use the backup limit and the approved exceptions of the workspace. Nothing about the plan is sent. No server is asked when empty.
+    description: The address of your Open Compliance server, to use the backup limit and the approved exceptions of the workspace. Nothing about the plan is sent without report. No server is asked when empty.
     default: ""
   token:
-    description: An API token of that workspace that may only read the settings for the infrastructure code check. Keep it in a secret.
+    description: An API token of that workspace that may only read the settings for the infrastructure code check, and send its results when report is set. Keep it in a secret.
+    default: ""
+  report:
+    description: A name for this plan, such as production, to send the result of each test and the first resources that do not pass to the server. Each plan of a pull request needs its own name. Nothing is sent when empty.
     default: ""
   oc:
     description: The path of an oc command that is already there. When empty, the one of this release is downloaded and its signature checked.
@@ -49,5 +52,6 @@ runs:
         INPUT_STRICT: ${{ inputs.strict }}
         INPUT_SERVER: ${{ inputs.server }}
         INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_REPORT: ${{ inputs.report }}
         INPUT_OC: ${{ inputs.oc }}
       run: '"$GITHUB_ACTION_PATH/run.sh"'
