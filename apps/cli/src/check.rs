@@ -1,15 +1,17 @@
 //! `oc check plan`: which framework requirements an infrastructure change would break, read from
-//! the JSON of its plan. It needs no server and no token, sends nothing, and never runs
+//! the JSON of its plan. It needs no server and no token, sends nothing of the plan, and never runs
 //! Terraform. An answer about code is no evidence about the running account.
 
 mod fix;
 mod github;
 mod hcl;
+mod identity;
 mod links;
 mod plan;
 mod report;
 mod requirements;
 mod rules;
+mod server;
 mod settings;
 mod source;
 mod verdict;
@@ -26,8 +28,10 @@ use std::{
 use serde_json::Value;
 
 use fix::Fix;
+use identity::Identity;
 use plan::Plan;
 use report::{Excepted, Idle, Line, Repaired, Report};
+use server::Approved;
 use settings::{Exception, Settings};
 use source::Sources;
 use verdict::{Finding, Since, Verdict};
@@ -85,6 +89,8 @@ struct Options<'a> {
     sarif: Option<&'a Path>,
     /// Whether to print the workflow commands that annotate the code of a pull request.
     annotations: bool,
+    /// Whether to read the limits and approved exceptions of a workspace.
+    server: bool,
 }
 
 fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
@@ -99,6 +105,7 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
         summary: None,
         sarif: None,
         annotations: false,
+        server: false,
     };
     let mut rest = args
         .strip_prefix(&["plan"])
@@ -114,6 +121,7 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
             "--summary" => options.summary = Some(Path::new(rest.next().ok_or("checkUsage")?)),
             "--sarif" => options.sarif = Some(Path::new(rest.next().ok_or("checkUsage")?)),
             "--annotations" => options.annotations = true,
+            "--server" => options.server = true,
             "--framework" => {
                 let key = rest.next().ok_or("checkUsage")?;
                 settings::framework(key)?;
@@ -128,7 +136,7 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
 }
 
 /// Checks the plan the arguments name. Gives the text to print and the exit status.
-pub fn run(
+pub async fn run(
     args: &[&str],
     as_json: bool,
     turkish: bool,
@@ -148,7 +156,7 @@ pub fn run(
         Some(named) => Some(named.to_owned()),
         None => found.next(),
     };
-    let settings = match &file {
+    let mut settings = match &file {
         Some(file) if options.settings.is_none() && !sources.hold(file) => {
             return Err(Refused::with("checkSettings", sources.inside(file)));
         }
@@ -161,6 +169,15 @@ pub fn run(
         let files = format!("{}, {}", sources.inside(file), sources.inside(unused));
         return Err(Refused::with("checkTwoSettings", files));
     }
+    let workspace = if options.server {
+        Some(server::read().await?)
+    } else {
+        None
+    };
+    if let Some(workspace) = &workspace {
+        settings.limits.meet(workspace.backup_days);
+    }
+    let approved = workspace.as_ref().map(|one| &one.exceptions[..]);
     let frameworks = if options.frameworks.is_empty() {
         settings.frameworks.iter().map(String::as_str).collect()
     } else {
@@ -217,7 +234,21 @@ pub fn run(
                     && one.resource == resource.address
             };
             let exception = settings.exceptions.iter().filter(covers);
-            let exception = exception.max_by_key(|one| one.ends());
+            let in_file = exception.max_by_key(|one| one.ends());
+            let running = approved.and_then(|_| Identity::of(resource, finding.rule));
+            let covers = |one: &&Approved| {
+                verdict != Verdict::InOrder
+                    && one.test == finding.rule
+                    && running.as_ref().is_some_and(|running| one.covers(running))
+            };
+            let on_server = approved.unwrap_or_default().iter().filter(covers);
+            let on_server = on_server.max_by_key(|one| one.ends());
+            // One that has ended in the file does not end what the workspace approved.
+            let exception = match (in_file, on_server) {
+                (Some(one), None) => Some(Excepted::new(one, today)),
+                (Some(one), _) if !one.ended(today) => Some(Excepted::new(one, today)),
+                (_, one) => one.map(Excepted::from),
+            };
             Line {
                 rule: finding.rule,
                 title: title(finding.rule),
@@ -226,7 +257,7 @@ pub fn run(
                 changes: resource.changes,
                 verdict,
                 since,
-                exception: exception.map(|one| Excepted::new(one, today)),
+                exception,
                 // An open question beside a fault is as old as the fault, unless something changed.
                 besides: if verdict == Verdict::Broken
                     && (since == Since::New || !changed.own.is_empty())
@@ -236,7 +267,11 @@ pub fn run(
                     Vec::new()
                 },
                 requirements: requirements[finding.rule].clone(),
-                fix: Fix::of(resource, &finding.seen.broken, settings.limits.backup_days),
+                fix: Fix::of(
+                    resource,
+                    &finding.seen.broken,
+                    settings.limits.backup_days(),
+                ),
                 reasons: match verdict {
                     Verdict::Broken => finding.seen.broken,
                     _ => finding.seen.unclear,
@@ -276,13 +311,16 @@ pub fn run(
     let idle = |one: &&Exception| {
         !requirements[&*one.test].is_empty()
             && !lines.iter().any(|line| {
-                line.exception.is_some() && line.rule == one.test && line.address == one.resource
+                line.verdict != Verdict::InOrder
+                    && line.rule == one.test
+                    && line.address == one.resource
             })
     };
     let report = Report {
         only_new,
         strict,
-        backup_days: settings.limits.backup_days,
+        backup_days: settings.limits.backup_days(),
+        server_exceptions: approved.map(<[_]>::len),
         frameworks: frameworks.iter().map(|key| (*key).to_owned()).collect(),
         idle_exceptions: settings
             .exceptions

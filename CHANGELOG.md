@@ -6,6 +6,10 @@ data through the last two releases to `main` and restores it onto a new server (
 backup taken before the update into a new install ([Backup, restore, and upgrade](docs/workspace-recovery.md)).
 
 ## Unreleased
+- `oc check plan --server` applies the backup limit and the approved exceptions of your workspace to infrastructure
+  code, also in the GitHub Action (`server` and `token`). It sends nothing about the plan. The new token scope
+  `read_code_check_settings` reads only these settings. Migration `0730_code_check_settings_scope`. See
+  [Check infrastructure code](docs/infrastructure-code.md#use-the-settings-of-your-workspace).
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
   workspace from Connectors. Migration `0728_own_account_identities`.
 - Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from

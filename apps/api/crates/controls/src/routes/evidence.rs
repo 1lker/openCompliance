@@ -297,6 +297,13 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/v1/code-check-settings",
+            route_guard::get(
+                Token(Scope::ReadCodeCheckSettings),
+                check_review::exceptions::code_check::read,
+            ),
+        )
+        .route(
             "/v1/frameworks",
             route_guard::get(Token(Scope::ReadRecords), framework_packs::packs::tokens::list),
         )

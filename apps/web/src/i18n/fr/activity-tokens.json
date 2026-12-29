@@ -972,6 +972,8 @@
   "manageFrameworksHint": "Active ou désactive les référentiels, rien d’autre.",
   "pushRecords": "Envoyer des enregistrements à vos listes",
   "pushRecordsHint": "Uniquement aux listes choisies ci-dessous ; ne lit rien.",
+  "readCodeCheckSettings": "Lire les réglages du contrôle du code",
+  "readCodeCheckSettingsHint": "Les limites des tests et les exceptions approuvées qu’applique oc check plan. Aucun résultat ni autre enregistrement.",
   "ownLists": "Vos listes",
   "ownList": "Liste",
   "chooseList": "Choisissez au moins une liste.",

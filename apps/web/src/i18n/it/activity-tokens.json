@@ -972,6 +972,8 @@
   "manageFrameworksHint": "Attiva o disattiva i framework, nient’altro.",
   "pushRecords": "Invia record ai vostri elenchi",
   "pushRecordsHint": "Solo agli elenchi scelti di seguito; non legge nulla.",
+  "readCodeCheckSettings": "Leggi impostazioni controllo codice",
+  "readCodeCheckSettingsHint": "I limiti dei test e le eccezioni approvate che oc check plan applica. Nessun risultato né altri record.",
   "ownLists": "I vostri elenchi",
   "ownList": "Elenco",
   "chooseList": "Scegliere almeno un elenco.",

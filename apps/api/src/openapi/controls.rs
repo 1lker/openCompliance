@@ -246,6 +246,7 @@ define_openapi! {
         framework_packs::editor::write,
         framework_packs::editions::comparison,
         framework_packs::editions::move_edition,
+        check_review::exceptions::code_check::read,
         framework_packs::packs::tokens::list,
         framework_packs::packs::tokens::set,
         framework_packs::packs::list,

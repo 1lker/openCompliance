@@ -224,6 +224,16 @@ pub struct Resource<'a> {
     reads: Rc<Reads>,
 }
 
+impl<'a> Resource<'a> {
+    /// A setting that the running resource has and this plan does not change, such as its ID.
+    pub fn kept(&self, name: &str) -> Option<&'a Value> {
+        let value = self.before.get(name)?;
+        let same = self.values.get(name) == Some(value) && !marked(&self.unknown[name]);
+        let hidden = marked(&self.sensitive[name]) || marked(&self.before_sensitive[name]);
+        (same && !hidden).then_some(value)
+    }
+}
+
 /// A managed resource as it is before the plan, also one that this plan destroys. One the code
 /// only lets go of is left out: what it gave another resource stays.
 #[derive(Clone)]

@@ -206,6 +206,8 @@ fn the_cli_keeps_secrets_and_never_passes_what_a_plan_leaves_open() {
         assert!(!String::from_utf8_lossy(&output.stderr).contains(&secret));
     }
     a_plan_is_judged_without_a_token(executable, &secret);
+    listener.set_nonblocking(false).unwrap();
+    only_what_the_server_approved_passes(executable, &listener, &origin, &secret);
 }
 
 /// Runs `oc check plan` on `plan` with no server and no token: the exit status and the findings.
@@ -690,4 +692,102 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
         .0,
         2
     );
+}
+
+/// With `--server`, an exception approved for a running account covers that account's resource
+/// alone, and an answer that is not whole stops the check.
+fn only_what_the_server_approved_passes(
+    executable: &str,
+    listener: &TcpListener,
+    origin: &str,
+    secret: &str,
+) {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let running = serde_json::json!({
+        "arn": "arn:aws:rds:eu-central-1:111122223333:db:main", "identifier": "main",
+        "engine": "postgres", "publicly_accessible": true, "storage_encrypted": true,
+        "backup_retention_period": 7,
+    });
+    let plan = |actions: &[&str]| {
+        serde_json::json!({
+            "format_version": "1.2", "complete": true, "planned_values": {},
+            "configuration": {"root_module": {"resources": []}},
+            "resource_changes": [{
+                "address": "aws_db_instance.main", "mode": "managed", "type": "aws_db_instance",
+                "name": "main", "change": {
+                    "actions": actions, "before": running, "after": running, "after_unknown": {},
+                },
+            }],
+        })
+    };
+    let name = "rds/eu-central-1/DB instance main (postgres)";
+    let approved = |days: u8, account: &str, resources: &[&str]| {
+        serde_json::json!({"backupDays": days, "exceptions": [{
+            "id": "7", "test": "aws-rds-not-public", "account": account,
+            "wholeTest": resources.is_empty(), "resources": resources,
+            "expiresAt": "2999-01-01T00:00:00Z",
+        }]})
+    };
+    let (here, there) = ("111122223333", "444455556666");
+    let mut partial = approved(7, here, &[]);
+    let one = partial["exceptions"][0].as_object_mut().unwrap();
+    one.remove("wholeTest");
+    let (same, replaced) = (&["no-op"][..], &["delete", "create"][..]);
+    for (actions, http, answer, status) in [
+        (same, "200 OK", approved(7, here, &[name]), 0),
+        (same, "200 OK", approved(7, here, &[]), 0),
+        (same, "200 OK", approved(7, there, &[name]), 1),
+        (same, "200 OK", approved(7, there, &[]), 1),
+        (same, "200 OK", approved(7, here, &["rds/eu-west-1/x"]), 1),
+        // The new one is not what somebody accepted.
+        (replaced, "200 OK", approved(7, here, &[name]), 1),
+        // The workspace asks for longer backups than these.
+        (same, "200 OK", approved(14, here, &[name]), 1),
+        (same, "200 OK", partial, 2),
+        (
+            same,
+            "403 Forbidden",
+            serde_json::json!({"message": secret}),
+            2,
+        ),
+        (
+            same,
+            "307 Temporary Redirect\r\nLocation: /other",
+            approved(7, here, &[]),
+            2,
+        ),
+    ] {
+        fs::write(file.path(), plan(actions).to_string()).unwrap();
+        let child = Command::new(executable)
+            .env("OPEN_COMPLIANCE_URL", origin)
+            .env("OPEN_COMPLIANCE_API_TOKEN", secret)
+            .args(["check", "plan", "--server"])
+            .arg(file.path())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (mut stream, _) = listener.accept().unwrap();
+        let headers: Vec<String> = BufReader::new(&stream)
+            .lines()
+            .map(Result::unwrap)
+            .take_while(|line| !line.is_empty())
+            .collect();
+        assert_eq!(headers[0], "GET /api/v1/code-check-settings HTTP/1.1");
+        let body = answer.to_string();
+        write!(
+            stream,
+            "HTTP/1.1 {http}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let output = child.wait_with_output().unwrap();
+        let printed = [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap());
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{http} {body} {printed:?}"
+        );
+        assert!(!printed.concat().contains(secret));
+    }
 }

@@ -964,6 +964,8 @@
   "manageFrameworksHint": "Alleen normenkaders in- of uitschakelen.",
   "pushRecords": "Records naar uw lijsten sturen",
   "pushRecordsHint": "Alleen naar de hieronder gekozen lijsten; leest niets.",
+  "readCodeCheckSettings": "Instellingen codecontrole lezen",
+  "readCodeCheckSettingsHint": "De testlimieten en goedgekeurde uitzonderingen die oc check plan toepast. Geen resultaten of andere records.",
   "ownLists": "Uw lijsten",
   "ownList": "Lijst",
   "chooseList": "Kies minstens één lijst.",

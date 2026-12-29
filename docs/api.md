@@ -51,6 +51,10 @@ A workspace administrator can grant `embed_sign_in` to a dedicated service accou
 
 The whole exchange must finish within 60 seconds. Activity attributes issuance, redemption and refused link requests to the authenticated token or service account. Revocation and sign-in policy are checked again before creating the browser session.
 
+## Read the settings for the infrastructure code check
+
+`GET /api/v1/code-check-settings` with `read_code_check_settings` and program management access returns what [`oc check plan --server`](infrastructure-code.md#use-the-settings-of-your-workspace) applies. `backupDays` is the fewest days a database must keep its backups. `exceptions` lists the approved exceptions in force for the AWS tests that `oc` knows: `id`, `test`, `account`, `wholeTest`, `resources` and `expiresAt`. An exception whose fault was fixed since, or that was approved for an earlier version of the test, is left out. The scope reads nothing else.
+
 ## List and select frameworks
 
 Use `GET /api/v1/frameworks` with `read_records` and program management access. The response lists shipped packs and the workspace's available custom editions in `frameworks`. Pass `nextBefore` as `?before=…` until it is null. Each entry has an `id`, `name`, `edition`, `origin` and `enabled` flag. Use the returned ID unchanged.
