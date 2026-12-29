@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
     process::Command,
     time::Duration,
@@ -817,5 +817,82 @@ fn only_what_the_server_approved_passes(
             "{http} {body} {printed:?}"
         );
         assert!(!printed.concat().contains(secret));
+    }
+
+    // With `--report` the pull request's job sends the result and the address, nothing else of the
+    // plan. An answer that did not arrive never ends as a clean check.
+    let mut in_order = plan(same);
+    in_order["resource_changes"][0]["change"]["before"]["publicly_accessible"] = false.into();
+    in_order["resource_changes"][0]["change"]["after"]["publicly_accessible"] = false.into();
+    for (plan, git_ref, http, status) in [
+        (&in_order, "refs/pull/7/merge", Some("200 OK"), 0),
+        (
+            &in_order,
+            "refs/pull/7/merge",
+            Some("503 Service Unavailable"),
+            2,
+        ),
+        (&plan(same), "refs/pull/7/merge", Some("200 OK"), 1),
+        (&in_order, "refs/heads/main", None, 0),
+    ] {
+        fs::write(file.path(), plan.to_string()).unwrap();
+        let child = Command::new(executable)
+            .env("OPEN_COMPLIANCE_URL", origin)
+            .env("OPEN_COMPLIANCE_API_TOKEN", secret)
+            .env("GITHUB_SERVER_URL", "https://github.com")
+            .env("GITHUB_REPOSITORY", "acme/infra")
+            .env("GITHUB_RUN_ID", "20")
+            .env("GITHUB_REF", git_ref)
+            .args(["check", "plan", "--report", "production"])
+            .arg(file.path())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        if let Some(http) = http {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let sent: Value = serde_json::from_slice(&body).unwrap();
+            let failed = status == 1;
+            let of = |test: &str, failed: bool| {
+                serde_json::json!({
+                    "test": test, "result": if failed { "failed" } else { "passed" },
+                    "isNew": false, "isExcepted": false, "resourceCount": u8::from(failed),
+                    "resources": if failed { vec!["aws_db_instance.main"] } else { vec![] },
+                })
+            };
+            let results = [
+                of("aws-rds-backups-enabled", false),
+                of("aws-rds-encrypted", false),
+                of("aws-rds-not-public", failed),
+            ];
+            let expected = serde_json::json!({
+                "url": "https://github.com/acme/infra/pull/7", "plan": "production", "run": 20,
+                "results": results,
+            });
+            assert_eq!(sent, expected);
+            let body = r#"{"stored":true}"#;
+            write!(
+                stream,
+                "HTTP/1.1 {http}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(status), "{http:?} {output:?}");
     }
 }

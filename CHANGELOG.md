@@ -10,6 +10,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   code, also in the GitHub Action (`server` and `token`). It sends nothing about the plan. The new token scope
   `read_code_check_settings` reads only these settings. Migration `0730_code_check_settings_scope`. See
   [Check infrastructure code](docs/infrastructure-code.md#use-the-settings-of-your-workspace).
+- The page of an AWS test lists which pull requests of infrastructure code would leave it failed, when their jobs run
+  `oc check plan --report` or the GitHub Action with `report`. The results are no evidence and never change the test's
+  own result. New token scope `push_code_check_results`. Migration `0731_code_check_results`. See
+  [Check infrastructure code](docs/infrastructure-code.md#show-the-result-on-the-tests-page).
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
   workspace from Connectors. Migration `0728_own_account_identities`.
 - Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from

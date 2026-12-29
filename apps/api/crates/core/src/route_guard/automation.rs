@@ -43,6 +43,7 @@ impl Call {
             | Scope::PushResults
             | Scope::PushRecords
             | Scope::ReadCodeCheckSettings
+            | Scope::PushCodeCheckResults
             | Scope::UploadEvidence
             | Scope::RecordChanges
             | Scope::AiAssistant

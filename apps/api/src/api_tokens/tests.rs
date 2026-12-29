@@ -1666,6 +1666,11 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             Method::GET,
             "/api/v1/code-check-settings",
         ),
+        (
+            "push_code_check_results",
+            Method::POST,
+            "/api/v1/code-check-results",
+        ),
     ];
     let mut values = Vec::new();
     for (scope, _, _) in &routes {
@@ -1778,6 +1783,62 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     .await;
     assert_eq!(hidden.status, StatusCode::NOT_FOUND);
     assert_eq!(hidden.text, missing.text);
+    // What the check of infrastructure code sends replaces the earlier report of the same plan alone,
+    // and no other workspace reads it.
+    let sender = Credentials::Token(values.last().unwrap());
+    let report = |plan: &str, run: i64, tests: &[&str]| {
+        let results = tests.iter().map(|test| {
+            json!({"test": test, "result": "failed", "isNew": true, "isExcepted": false,
+                   "resources": ["aws_db_instance.main"], "resourceCount": 2})
+        });
+        json!({"url": "https://github.com/acme/infra/pull/7", "plan": plan, "run": run,
+               "results": results.collect::<Vec<_>>()})
+    };
+    let (public, backups) = ("aws-rds-not-public", "aws-rds-backups-enabled");
+    for (body, stored) in [
+        (report("production", 20, &[public, backups]), true),
+        (report("staging", 20, &[public]), true),
+        // An earlier run that ends later, then a later one with nothing left to say on the backups.
+        (report("production", 19, &[backups]), false),
+        (report("production", 21, &[public]), true),
+    ] {
+        let sent = send(
+            &app,
+            Method::POST,
+            "/api/v1/code-check-results",
+            sender,
+            Some(body),
+        )
+        .await;
+        assert_eq!(sent.status, StatusCode::OK, "{}", sent.text);
+        assert_eq!(sent.body["stored"], stored);
+    }
+    let mut script = report("production", 22, &[public]);
+    script["url"] = "javascript://github.com/acme/infra/pull/7".into();
+    for body in [script, report("production", 22, &["unknown"])] {
+        let refused = send(
+            &app,
+            Method::POST,
+            "/api/v1/code-check-results",
+            sender,
+            Some(body),
+        )
+        .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
+    }
+    for (cookie, test, plans) in [
+        (&cookie, public, json!(["production", "staging"])),
+        (&cookie, backups, json!([])),
+        (&other_cookie, public, json!([])),
+    ] {
+        let path = format!("/api/test-catalog/{test}");
+        let page = send(&app, Method::GET, &path, Credentials::Session(cookie), None).await;
+        assert_eq!(page.status, StatusCode::OK, "{}", page.text);
+        let checks = page.body["codeChecks"].as_array().unwrap();
+        let read: Vec<_> = checks.iter().map(|check| check["plan"].clone()).collect();
+        assert_eq!(json!(read), plans, "{test}");
+        assert_eq!(page.body["runs"], json!([]));
+    }
     let audit_id = "d71a3302-e213-489c-af6d-4260d53f401a";
     let hidden = send(
         &app,

@@ -30,6 +30,7 @@ pub(super) async fn register(
                 Capability::ProgramManagement => {
                     has(Scope::ReadRecords)
                         || has(Scope::ReadCodeCheckSettings)
+                        || has(Scope::PushCodeCheckResults)
                         || has(Scope::ManageFrameworks)
                         || has(Scope::RecordChanges)
                         || has(Scope::WriteControls)

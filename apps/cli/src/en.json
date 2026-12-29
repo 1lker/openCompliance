@@ -1,5 +1,5 @@
 {
-  "usage": "Set OPEN_COMPLIANCE_URL and OPEN_COMPLIANCE_API_TOKEN.\n\noc [--json|--table] list KIND [--page N | --after CURSOR] [--checked-at TIME] [--limit N] [--all]\noc [--json|--table] list tasks [--scope mine|everyone|no_owner] [--limit N]\noc [--json|--table] list evidence --control ID [--after CURSOR] [--all]\noc [--json|--table] list evidence-requests [--control ID] [--page N | --after CURSOR] [--all]\noc [--json|--table] show KIND ID\noc [--json|--table] show evidence-requests CONTROL_ID ID\noc [--json|--table] get KIND ID\noc [--json|--table] create controls|risks|policies|vendors|tasks FILE.json|- --idempotency-key KEY\noc [--json|--table] create evidence FILE.json|-\noc [--json|--table] create-evidence FILE.json|-\noc [--json|--table] upload controls|evidence-requests ID FILE DATE TITLE KEY CLASS [FROM TO]\noc [--json|--table] run github|aws|azure|slack\noc [--json|--table] export AUDIT_ID OUTPUT.zip\noc [--json|--table] check plan PLAN.json|- [--source DIR] [--framework KEY]... [--strict] [--only-new] [--summary FILE] [--sarif FILE] [--annotations] [--server]\n\nKIND: controls, checks, risks, policies, vendors, audits, incidents, vulnerabilities, access-reviews, corrective-actions, tasks, documents",
+  "usage": "Set OPEN_COMPLIANCE_URL and OPEN_COMPLIANCE_API_TOKEN.\n\noc [--json|--table] list KIND [--page N | --after CURSOR] [--checked-at TIME] [--limit N] [--all]\noc [--json|--table] list tasks [--scope mine|everyone|no_owner] [--limit N]\noc [--json|--table] list evidence --control ID [--after CURSOR] [--all]\noc [--json|--table] list evidence-requests [--control ID] [--page N | --after CURSOR] [--all]\noc [--json|--table] show KIND ID\noc [--json|--table] show evidence-requests CONTROL_ID ID\noc [--json|--table] get KIND ID\noc [--json|--table] create controls|risks|policies|vendors|tasks FILE.json|- --idempotency-key KEY\noc [--json|--table] create evidence FILE.json|-\noc [--json|--table] create-evidence FILE.json|-\noc [--json|--table] upload controls|evidence-requests ID FILE DATE TITLE KEY CLASS [FROM TO]\noc [--json|--table] run github|aws|azure|slack\noc [--json|--table] export AUDIT_ID OUTPUT.zip\noc [--json|--table] check plan PLAN.json|- [--source DIR] [--framework KEY]... [--strict] [--only-new] [--summary FILE] [--sarif FILE] [--annotations] [--server] [--report NAME]\n\nKIND: controls, checks, risks, policies, vendors, audits, incidents, vulnerabilities, access-reviews, corrective-actions, tasks, documents",
   "command": "That command or one of its options is not valid.",
   "url": "Set OPEN_COMPLIANCE_URL to an HTTPS origin or a loopback HTTP origin.",
   "token": "Set OPEN_COMPLIANCE_API_TOKEN.",
@@ -58,7 +58,7 @@
   "whyBackupsShort": "Backups are kept for too short a time. Days set: {days}. Days the test asks for: {least}.",
   "whyAccountBlock": "The account's own Block Public Access could still stop it. The plan does not show that setting for this provider.",
   "whyNotBlocked": "The code does not turn on Block Public Access for the bucket.",
-  "checkUsage": "oc [--json] check plan PLAN.json|- [--source DIR] [--framework KEY]... [--settings FILE] [--strict] [--only-new] [--summary FILE] [--sarif FILE] [--annotations] [--server]\n\nWrite the plan with: terraform show -json PLAN_FILE > plan.json\nThis command needs no server and no token. With --server it also reads the backup limit and the approved exceptions of the workspace at OPEN_COMPLIANCE_URL, with OPEN_COMPLIANCE_API_TOKEN. It sends nothing about the plan.",
+  "checkUsage": "oc [--json] check plan PLAN.json|- [--source DIR] [--framework KEY]... [--settings FILE] [--strict] [--only-new] [--summary FILE] [--sarif FILE] [--annotations] [--server] [--report NAME]\n\nWrite the plan with: terraform show -json PLAN_FILE > plan.json\nThis command needs no server and no token. With --server it also reads the backup limit and the approved exceptions of the workspace at OPEN_COMPLIANCE_URL, with OPEN_COMPLIANCE_API_TOKEN. It sends nothing about the plan, unless --report names it: then a job of a pull request sends the result of each test and the addresses of the first resources that do not pass.",
   "checkNoTest": "Nothing was checked. No test of code supports a requirement of a chosen framework yet. Leave that framework out.",
   "checkTest": "Test: {title} ({test})",
   "checkMayBePartial": "This version of Terraform or OpenTofu does not write whether the plan covers everything. If it was made with -target, the rest was not checked.",
@@ -129,5 +129,11 @@
   "fixHttp": "Browsers follow the redirect, but a client that sends data over plain HTTP may fail.",
   "fixTemplate": "This makes a new version of the template. The result is then undecided, because whatever names an older version, or the default one, goes on with that.",
   "fixEvery": "This blocks every bucket that this part of the code makes. Leave out one that everyone is meant to read.",
-  "fixModule": "Write it in the module that makes the bucket, for the same provider."
+  "fixModule": "Write it in the module that makes the bucket, for the same provider.",
+  "checkSent": "The result was sent to Open Compliance. The page of each test shows it under this pull request.",
+  "checkSentLater": "The server already holds the result of a later run, so this one was not stored.",
+  "checkNoPullRequest": "The result was not sent: this job does not run for a pull request.",
+  "checkUnsent": "The result was not sent to Open Compliance: the server did not take it.",
+  "checkUnsentRefused": "The result was not sent to Open Compliance. The token needs the scope push_code_check_results, and must not have ended.",
+  "checkPlanName": "The name after --report must be one line of 1 to 64 characters, such as production."
 }

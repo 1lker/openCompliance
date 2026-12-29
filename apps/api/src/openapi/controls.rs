@@ -7,6 +7,7 @@ use crate::{
     security_questionnaires, training, vulnerabilities,
 };
 use open_compliance_controls::check_basis;
+use open_compliance_controls::code_checks;
 use open_compliance_controls::custom_lists;
 use open_compliance_controls::custom_tests;
 use open_compliance_controls::evidence_forms;
@@ -247,6 +248,7 @@ define_openapi! {
         framework_packs::editions::comparison,
         framework_packs::editions::move_edition,
         check_review::exceptions::code_check::read,
+        code_checks::send,
         framework_packs::packs::tokens::list,
         framework_packs::packs::tokens::set,
         framework_packs::packs::list,
