@@ -13,13 +13,20 @@ use axum::{
     extract::State,
     handler::Handler,
     http::{HeaderMap, Method, StatusCode, Uri},
+    response::{IntoResponse, Response},
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
+use open_compliance_connectors::token_account::test_support::{
+    OwnAccounts, SigningKeys, asks_host,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
+
+use super::client::rsa_spki_fingerprint_b64;
 
 pub const ACCOUNT: &str = "ACME-PROD";
 pub const USER: &str = "OPEN_COMPLIANCE_READER";
@@ -402,4 +409,59 @@ pub fn user_row(
         json!(if has_password { "true" } else { "false" }),
         last_login.map_or(Value::Null, |ts| json!(ts.to_rfc3339())),
     ]
+}
+
+/// Snowflake names a key pair by the fingerprint of its public key, which every token signed with it
+/// carries.
+pub const KEYS: SigningKeys = SigningKeys {
+    name: rsa_spki_fingerprint_b64,
+    signer: |jwt| {
+        let claims = URL_SAFE_NO_PAD.decode(jwt.split('.').nth(1)?).ok()?;
+        let claims: Value = serde_json::from_slice(&claims).ok()?;
+        let (_, fingerprint) = claims["iss"].as_str()?.split_once(".SHA256:")?;
+        Some(fingerprint.to_owned())
+    },
+};
+
+/// Starts a synthetic Snowflake that has `accounts` only, each at the host name of its own and none
+/// with a user yet. Returns its origin.
+pub async fn serve_own(accounts: OwnAccounts) -> Url {
+    async fn answer(
+        State(accounts): State<OwnAccounts>,
+        headers: HeaderMap,
+        statement: String,
+    ) -> Response {
+        let Some(account) = accounts.opened_by(&headers).await else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
+        let host = format!("{}.snowflakecomputing.com", account.to_ascii_lowercase());
+        if !asks_host(&headers, &host) {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        let table = if statement.contains("IS_DATABASE_ROLE_IN_SESSION") {
+            ScriptedResult::ok_table(&["SECURITY_VIEWER"], vec![vec![json!("true")]])
+        } else {
+            // What the connector needs of its three views.
+            let columns = [
+                "NAME",
+                "HAS_MFA",
+                "DISABLED",
+                "HAS_PASSWORD",
+                "ROLE",
+                "GRANTEE_NAME",
+                "USER_NAME",
+                "EVENT_TIMESTAMP",
+            ];
+            ScriptedResult::ok_table(&columns, Vec::new())
+        };
+        Json(table.body).into_response()
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, answer.with_state(accounts).into_make_service())
+            .await
+            .unwrap();
+    });
+    origin
 }

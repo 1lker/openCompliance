@@ -14,7 +14,7 @@ use sqlx::{FromRow, Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, Trigger,
+    Config, Connector, Failure, Trigger,
     model::{PRIVILEGE_WAREHOUSE_USAGE, ROLE_SECURITY_VIEWER, SourceError},
     rules::{
         self, AdminHolder, EvaluatedUser, LEAVER_GRACE_DAYS, MAX_ROSTER_AGE_DAYS, Outcome, Receipt,
@@ -30,8 +30,9 @@ use crate::{
         leavers as shared_leavers,
         schedule::INTERVAL_HOURS,
     },
-    connector_inventory::{self, CollectionState, ConnectedFence},
+    connector_inventory::{self, CollectionState},
     errors,
+    token_account::{self, configured_for},
 };
 
 /// Static non-secret display hint; never exposes host paths, private keys, or JWTs.
@@ -180,14 +181,7 @@ pub struct Connection {
     pub latest_run: Option<Run>,
 }
 
-pub type Snowflake = Option<Extension<Arc<Config>>>;
-
-pub fn configured_for(snowflake: &Snowflake, workspace: &str) -> Option<Arc<Config>> {
-    snowflake
-        .as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+pub type Snowflake = Option<Extension<Arc<Connector>>>;
 
 fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
     if member.workspace_id != workspace || member.member_id != member_id {
@@ -495,7 +489,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&snowflake, &member.workspace_id);
+    let config = configured_for(&snowflake, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -528,19 +524,17 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&snowflake, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&snowflake, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) = connector_inventory::lock_connected_fence(
-        &mut tx,
-        &member.workspace_id,
-        Provider::Snowflake,
-    )
-    .await
-    .map_err(errors::database_unavailable)?
-    else {
-        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
-    };
-    let claim = super::store::claim_now_with_fence(&mut tx, &member.workspace_id, inventory_fence)
+    connector_inventory::lock_provider(&mut tx, &member.workspace_id, Provider::Snowflake)
+        .await
+        .map_err(errors::database_unavailable)?;
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Snowflake)
+        .await?;
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::SnowflakeRunInProgress))?;
@@ -589,7 +583,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&snowflake, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&snowflake, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

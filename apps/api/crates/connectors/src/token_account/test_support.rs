@@ -16,7 +16,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use open_compliance_core::access;
+use open_compliance_core::{access, test_support::generate_rsa_private_key_pem};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use serde_json::{Value, json};
 use tokio::{net::TcpListener, sync::Notify};
@@ -33,7 +33,18 @@ pub struct OwnAccounts {
     length: Option<usize>,
     /// What the provider starts its tokens with.
     token: &'static str,
+    keys: Option<SigningKeys>,
     inner: Arc<Mutex<Inner>>,
+}
+
+/// How a provider tells private keys apart that it never sees: a token is a key, and a request holds
+/// only what the key signed.
+#[derive(Clone, Copy)]
+pub struct SigningKeys {
+    /// The name of a private key.
+    pub name: fn(key: &str) -> Option<String>,
+    /// The name of the key that signed a request.
+    pub signer: fn(signed: &str) -> Option<String>,
 }
 
 impl Default for OwnAccounts {
@@ -46,6 +57,8 @@ impl Default for OwnAccounts {
 struct Inner {
     /// Each account by a token that opens it.
     accounts: HashMap<String, String>,
+    /// Each private key by its name.
+    keys: HashMap<String, String>,
     used: BTreeSet<String>,
     held: HashMap<String, (Arc<Notify>, Arc<Notify>)>,
 }
@@ -58,6 +71,7 @@ impl OwnAccounts {
             account: (account, ""),
             length: None,
             token,
+            keys: None,
             inner: Arc::default(),
         }
     }
@@ -69,6 +83,7 @@ impl OwnAccounts {
             account: ("", domain),
             length: None,
             token,
+            keys: None,
             inner: Arc::default(),
         }
     }
@@ -78,6 +93,14 @@ impl OwnAccounts {
         Self {
             length: Some(length),
             ..Self::named("", token)
+        }
+    }
+
+    /// The same accounts, each opened by the private keys that `keys` names.
+    pub fn signing(self, keys: SigningKeys) -> Self {
+        Self {
+            keys: Some(keys),
+            ..self
         }
     }
 
@@ -92,7 +115,10 @@ impl OwnAccounts {
 
     /// A new token that opens the account a test calls `name` and no other.
     pub fn open(&self, name: &str) -> String {
-        let token = format!("{}{}", self.token, access::random_token().unwrap());
+        let token = match self.keys {
+            Some(_) => String::from_utf8(generate_rsa_private_key_pem()).unwrap(),
+            None => format!("{}{}", self.token, access::random_token().unwrap()),
+        };
         self.add(&token, &self.id(name));
         token
     }
@@ -101,6 +127,10 @@ impl OwnAccounts {
     pub fn add(&self, token: &str, account: &str) {
         let mut inner = self.inner.lock().unwrap();
         inner.accounts.insert(token.to_owned(), account.to_owned());
+        if let Some(keys) = self.keys {
+            let name = (keys.name)(token).unwrap();
+            inner.keys.insert(name, token.to_owned());
+        }
     }
 
     /// The tokens used since the last call.
@@ -140,6 +170,10 @@ impl OwnAccounts {
         };
         let (account, gate) = {
             let mut inner = self.inner.lock().unwrap();
+            let token = match self.keys {
+                Some(keys) => inner.keys.get(&(keys.signer)(&token)?)?.clone(),
+                None => token,
+            };
             let account = inner.accounts.get(&token)?.clone();
             inner.used.insert(token);
             let gate = inner.held.remove(&account);

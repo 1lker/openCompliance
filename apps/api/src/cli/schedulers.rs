@@ -588,10 +588,8 @@ pub(super) async fn start_and_layer(
     let sophos_central_schedule = sophos_central
         .clone()
         .map(|config| tokio::spawn(sophos_central::schedule(state.pool.clone(), config)));
-    let snowflake = enabled_or_off("Snowflake", snowflake::Config::load(&state.access, oidc));
-    let snowflake_schedule = snowflake
-        .clone()
-        .map(|config| tokio::spawn(snowflake::schedule(state.pool.clone(), config)));
+    let (snowflake, snowflake_schedule) =
+        account_connector(state, oidc, "Snowflake", snowflake::Config::load);
     let tenable_vm = enabled_or_off("Tenable VM", tenable_vm::Config::load(&state.access, oidc));
     let tenable_vm_schedule = tenable_vm
         .clone()

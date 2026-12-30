@@ -186,7 +186,8 @@ pub async fn utc_today(pool: &PgPool) -> NaiveDate {
     }
 }
 
-fn generate_rsa_private_key_pem() -> Vec<u8> {
+/// A new 2048-bit RSA PKCS#8 private key PEM, for a test that needs more than the two below.
+pub fn generate_rsa_private_key_pem() -> Vec<u8> {
     let output = Command::new("openssl")
         .args([
             "genpkey",

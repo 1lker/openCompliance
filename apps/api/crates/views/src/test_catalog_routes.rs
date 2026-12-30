@@ -102,7 +102,7 @@ pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 pub(crate) type SnykConfig = Option<Extension<Arc<snyk::Config>>>;
 pub(crate) type SophosCentralConfig = Option<Extension<Arc<sophos_central::Config>>>;
-pub(crate) type SnowflakeConfig = Option<Extension<Arc<snowflake::Config>>>;
+pub(crate) type SnowflakeConfig = Option<Extension<Arc<snowflake::Connector>>>;
 pub(crate) type TenableVmConfig = Option<Extension<Arc<tenable_vm::Config>>>;
 pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 
@@ -427,7 +427,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             snowflake: parts
                 .extensions
-                .get::<Arc<snowflake::Config>>()
+                .get::<Arc<snowflake::Connector>>()
                 .cloned()
                 .map(Extension),
             tenable_vm: parts
@@ -1417,34 +1417,8 @@ pub(crate) async fn sources(
         } else {
             (HealthState::NotConfigured, None)
         };
-    let snowflake_configured =
-        crate::snowflake::routes::configured_for(&platforms.snowflake, workspace).is_some();
-    let snowflake = if snowflake_configured {
-        match connector_inventory::collection_state(tx, workspace, Provider::Snowflake, true)
-            .await
-            .map_err(errors::database_unavailable)?
-        {
-            CollectionState::Connected => match health::current(tx, workspace, Provider::Snowflake)
-                .await
-                .map_err(errors::database_unavailable)?
-            {
-                HealthState::NotConfigured => HealthState::Configured,
-                recorded => recorded,
-            },
-            CollectionState::NotConfigured | CollectionState::Disconnected => {
-                HealthState::NotConfigured
-            }
-        }
-    } else {
-        HealthState::NotConfigured
-    };
-    let snowflake_interval_hours = if snowflake != HealthState::NotConfigured {
-        crate::snowflake::interval_hours(tx, workspace)
-            .await
-            .map_err(errors::database_unavailable)?
-    } else {
-        None
-    };
+    let (snowflake, snowflake_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.snowflake).await?;
     let people_joins = open_compliance_hr::people_joins::store::health_state(tx, workspace)
         .await
         .map_err(errors::database_unavailable)?;
