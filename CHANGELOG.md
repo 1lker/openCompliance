@@ -33,6 +33,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A workspace that moved to a later edition of a shipped framework and then switched every shipped framework off counts
   every test again. The earlier edition still left out the tests that belong to a framework. Migration
   `0729_replaced_editions_ask_no_test`.
+- Training records that KnowBe4 delivered no longer count in the annual training check, the people list and new-hire
+  steps once KnowBe4 is turned off, its saved settings are removed or another console is entered. They count again from
+  its next run, and nothing stored is deleted.
 
 ## 0.6.0 (2026-12-28)
 
