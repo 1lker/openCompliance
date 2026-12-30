@@ -10,7 +10,7 @@ export default guide({
   eyebrow: "Cyber Resilience Act",
   h1: "What the Cyber Resilience Act requires of manufacturers",
   lead: "",
-  updated: "2026-12-16",
+  updated: "2026-12-29",
   facts: [
     ["Law", "Regulation (EU) 2024/2847, in force since 10 December 2024"],
     ["11 June 2026", "Chapter IV applies to the notification of conformity assessment bodies"],
@@ -49,6 +49,7 @@ export default guide({
     intro: `<p>The Cyber Resilience Act pack lists 116 requirements across roles and product classes.</p>`,
     points: [
       "Map applicable requirements to your release and vulnerability handling controls.",
+      "See which open vulnerabilities are on the CISA list of known exploited ones, and how likely each is to be exploited.",
       "Keep test reports with the controls they support and assign follow-up work.",
     ],
   },

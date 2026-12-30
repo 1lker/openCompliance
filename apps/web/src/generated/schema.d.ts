@@ -15743,6 +15743,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/code-check-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendCodeCheckResults"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/code-check-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCodeCheckSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connector-runs": {
         parameters: {
             query?: never;
@@ -19678,7 +19710,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "push_records" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks" | "embed_sign_in" | "manage_webhooks";
+        ApiTokenScope: "read_status" | "push_results" | "push_records" | "upload_evidence" | "record_changes" | "read_records" | "read_code_check_settings" | "push_code_check_results" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks" | "embed_sign_in" | "manage_webhooks";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -23727,6 +23759,87 @@ export interface components {
             intervalHours: number;
             memberId: string;
             workspaceId: string;
+        };
+        /** @description What the check of infrastructure code said about one plan of a pull request. */
+        CodeCheck: {
+            /** @description Whether exceptions cover every resource that does not pass. */
+            isExcepted: boolean;
+            /** @description Whether the change brings this result or makes it worse. */
+            isNew: boolean;
+            /** @description Which plan of the pull request it is. */
+            plan: string;
+            /** Format: int32 */
+            pullRequest: number;
+            /** Format: date-time */
+            reportedAt: string;
+            /** @description The repository's owner and name. */
+            repository: string;
+            /**
+             * Format: int32
+             * @description How many resources do not pass.
+             */
+            resourceCount: number;
+            /** @description The first resources that do not pass. */
+            resources: string[];
+            result: components["schemas"]["CodeCheckOutcome"];
+            url: string;
+        };
+        /** @description An approved exception in force for one test on one AWS account. */
+        CodeCheckException: {
+            /** @description The AWS account the test ran on. */
+            account: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Exception ID. */
+            id: string;
+            /** @description The resources it accepts, named as the connector's results name them. */
+            resources: string[];
+            /** @description The test's rule ID. */
+            test: string;
+            /** @description Whether it accepts every failure of the test on this account. `resources` is empty then. */
+            wholeTest: boolean;
+        };
+        /**
+         * @description What the check said about one test.
+         * @enum {string}
+         */
+        CodeCheckOutcome: "failed" | "insufficient_evidence" | "passed";
+        CodeCheckReport: {
+            /** @description Which plan of the pull request it is, such as an environment. At most 64 characters. */
+            plan: string;
+            /** @description One result for each test that had something to read. */
+            results: components["schemas"]["CodeCheckResult"][];
+            /**
+             * Format: int64
+             * @description The number of the job's run. For a day, a report of an earlier run than the stored one is not stored.
+             */
+            run: number;
+            /** @description The https address of the pull request, `https://<host>/<owner>/<repository>/pull/<number>`. */
+            url: string;
+        };
+        CodeCheckResult: {
+            /** @description Whether exceptions cover every resource that does not pass. False when the test passes. */
+            isExcepted: boolean;
+            /** @description Whether the change brings this result or makes it worse. False when the test passes. */
+            isNew: boolean;
+            /**
+             * Format: int32
+             * @description How many resources do not pass.
+             */
+            resourceCount: number;
+            /** @description The first resources that do not pass, by their address in the plan. At most 3. */
+            resources: string[];
+            result: components["schemas"]["CodeCheckOutcome"];
+            /** @description The test's rule ID. */
+            test: string;
+        };
+        CodeCheckSettings: {
+            /**
+             * Format: int32
+             * @description The fewest days a database must keep its automated backups.
+             */
+            backupDays: number | null;
+            exceptions: components["schemas"]["CodeCheckException"][];
         };
         /**
          * @description Where source code lives.
@@ -52521,6 +52634,10 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        StoredCodeCheckReport: {
+            /** @description False when the report of a later run was stored less than a day ago. */
+            stored: boolean;
+        };
         /** @description A stored document version that evidence carries. */
         StoredEvidenceFile: {
             contentType: string;
@@ -53892,6 +54009,11 @@ export interface components {
             access?: components["schemas"]["Member"] | null;
             /** @description What members decided about whether the test applies to the workspace. */
             applicability: components["schemas"]["TestApplicability"];
+            /**
+             * @description What the check of infrastructure code said about the latest pull requests, for 90 days. No
+             *     evidence, and no part of the test's result. Empty for a reviewer.
+             */
+            codeChecks: components["schemas"]["CodeCheck"][];
             /** @description Controls that pin one of the rule's checks as evidence. */
             controls: components["schemas"]["TestPinnedControl"][];
             /**
@@ -139018,6 +139140,140 @@ export interface operations {
             };
             /** @description Change could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendCodeCheckResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeCheckReport"];
+            };
+        };
+        responses: {
+            /** @description The report replaced the earlier one of the same pull request and plan, unless that one comes from a later run and is less than a day old (push_code_check_results). It is no evidence and changes no test's result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredCodeCheckReport"];
+                };
+            };
+            /** @description Invalid report */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope or program access denied; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The body is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The report could not be stored */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCodeCheckSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Limits and approved exceptions for the check of infrastructure code (read_code_check_settings) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeCheckSettings"];
+                };
+            };
+            /** @description Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope or program access denied; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Settings unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

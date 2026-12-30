@@ -59,6 +59,14 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description?
     get label() { return i18n.t("automation.read_records.label"); },
     get description() { return i18n.t("automation.read_records.description"); },
   },
+  read_code_check_settings: {
+    get label() { return translate("readCodeCheckSettings"); },
+    get description() { return translate("readCodeCheckSettingsHint"); },
+  },
+  push_code_check_results: {
+    get label() { return translate("pushCodeCheckResults"); },
+    get description() { return translate("pushCodeCheckResultsHint"); },
+  },
   create_evidence: {
     get label() { return i18n.t("automation.create_evidence.label"); },
     get description() { return i18n.t("automation.create_evidence.description"); },

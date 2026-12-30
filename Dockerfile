@@ -1,4 +1,4 @@
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS web
 WORKDIR /workspace/apps/web
 # Node 25 and later no longer ship corepack, so install it first, from a lockfile checked by hash.
 COPY deploy/docker/corepack/package.json deploy/docker/corepack/package-lock.json /opt/corepack/
@@ -11,7 +11,7 @@ RUN npm ci --prefix /opt/corepack --ignore-scripts --no-audit --no-fund \
 COPY apps/web/ ./
 RUN pnpm build
 
-FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS rust
+FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS rust
 WORKDIR /workspace
 
 # The manifests of every workspace member with an empty source file each, enough for cargo to build
@@ -63,7 +63,7 @@ COPY deploy/docker/licenses/ deploy/docker/licenses/
 COPY deploy/docker/bundle-rust-licenses.sh deploy/docker/
 RUN deploy/docker/bundle-rust-licenses.sh licenses
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 # Apply Debian security updates published after the base digest and install CA roots
 # so the AWS SDK verifies AWS TLS certificates against the system trust store.
 RUN apt-get update \

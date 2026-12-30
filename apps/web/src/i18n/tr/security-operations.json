@@ -2821,5 +2821,14 @@
     "listConfirmed": "Elle tutuluyor ve onaylandı",
     "leftOut": "Bu testin dışında bırakılanlar",
     "leftOutHint": "Hiçbiri geçti sayılmaz."
+  },
+  "codeChecks": {
+    "title": "Çekme isteklerinde",
+    "hint": "Uygulanmadan önce plandan okunur. Bu testin sonucu sayılmaz.",
+    "failed": "Başarısız olur",
+    "insufficient_evidence": "Karar verilemiyor",
+    "passed": "Başarılı olur",
+    "before": "Önceden de başarısızdı",
+    "excepted": "İstisna kapsamında"
   }
 }

@@ -81,6 +81,7 @@ import {
 import { ConnectionFact } from "./ConnectionFact";
 import { failureFix } from "./PeekGuidance";
 import { hasUnanswerableGap, type Applicability } from "./applicability";
+import { CodeChecks } from "./CodeChecks";
 import { LeftOutResources } from "./LeftOutResources";
 import { MarkNotApplicable, TestApplicability } from "./TestApplicability";
 import { TestOutcome, TestTargets } from "./TestOutcome";
@@ -848,6 +849,7 @@ export default function TestRecord({
           {why && <RecordText label={t("tests.peekWhy")}><WrittenText>{why}</WrittenText></RecordText>}
         </RecordTexts>
       )}
+      {activeTab === "runs" && <CodeChecks checks={loaded.codeChecks} />}
       {activeTab === "runs" && (
         <Region
           title={t("tests.runs")}

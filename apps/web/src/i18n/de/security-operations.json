@@ -2821,5 +2821,14 @@
     "listConfirmed": "Von Hand geführt und bestätigt",
     "leftOut": "Von diesem Test ausgenommen",
     "leftOutHint": "Keines davon gilt als bestanden."
+  },
+  "codeChecks": {
+    "title": "In Pull Requests",
+    "hint": "Aus dem Plan, vor der Anwendung. Nie das Ergebnis dieses Tests.",
+    "failed": "Würde fehlschlagen",
+    "insufficient_evidence": "Nicht entscheidbar",
+    "passed": "Würde bestehen",
+    "before": "Schlug schon fehl",
+    "excepted": "Durch Ausnahme abgedeckt"
   }
 }
