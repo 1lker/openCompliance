@@ -2426,6 +2426,8 @@
     "connection": "Conexión",
     "sourceDisconnected": "La fuente de esta prueba no está conectada",
     "sourceDisconnectedHint": "Conéctela y espere a que recopile una vez para editar la prueba.",
+    "sourceWaits": "La fuente de esta prueba no se ha leído desde que se conectó",
+    "sourceWaitsHint": "La prueba se ejecuta después de la próxima lectura y entonces se puede editar.",
     "openConnectors": "Abrir conectores",
     "sourcesFailed": "No se pudieron cargar las fuentes conectadas.",
     "loadingSources": "Cargando fuentes conectadas",

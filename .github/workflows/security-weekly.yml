@@ -176,8 +176,9 @@ jobs:
           )
           # Playwright specs never ship and build regexes and HTML strings from fixtures on purpose;
           # here they only re-raise reviewed false positives. scripts/security-scan.sh still scans them.
+          # The example of `oc check plan` is wrong on purpose and never applied; Trivy leaves it out too.
           pipx run "semgrep==${SEMGREP_VERSION}" scan --metrics=off --disable-version-check \
-            --exclude apps/web/tests \
+            --exclude apps/web/tests --exclude actions/check-plan/example \
             --jobs 4 "${args[@]}" --sarif --output semgrep.sarif .
           # Semgrep keeps findings silenced with a reviewed `nosemgrep` comment in the SARIF, marked as
           # suppressed; code scanning would still open them as alerts, so leave them out of the upload.

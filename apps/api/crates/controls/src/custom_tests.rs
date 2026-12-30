@@ -114,6 +114,9 @@ pub struct CustomTestSources {
     /// Only sources whose connector is connected and has collected resources at least once, and the
     /// lists the workspace sent at least once.
     sources: Vec<SourceChoice>,
+    /// The sources left out of `sources` although they are connected: they were not read since. A
+    /// test on one runs after its next read.
+    waiting: Vec<Source>,
 }
 
 #[utoipa::path(
@@ -131,6 +134,7 @@ pub async fn sources(
 ) -> Result<Json<CustomTestSources>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut sources = Vec::new();
+    let mut waiting = Vec::new();
     for source in SOURCES {
         if source == Source::CustomList {
             sources.extend(list_choices(&mut tx, &member.workspace_id).await?);
@@ -141,6 +145,12 @@ pub async fn sources(
             .await
             .map_err(database_unavailable)?
         else {
+            if evaluate::awaits_read(&mut tx, &member.workspace_id, source)
+                .await
+                .map_err(database_unavailable)?
+            {
+                waiting.push(source);
+            }
             continue;
         };
         sources.push(SourceChoice {
@@ -159,6 +169,7 @@ pub async fn sources(
     Ok(Json(CustomTestSources {
         access: member,
         sources,
+        waiting,
     }))
 }
 
@@ -246,7 +257,8 @@ pub struct CustomTestPreview {
         (status = 200, description = "What the conditions find in the data collected last. Nothing is recorded", body = CustomTestPreview),
         (status = 400, description = "Conditions the source cannot answer", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
-        (status = 404, description = "The source is not connected or was never collected, or unavailable in the public demo", body = ApiError),
+        (status = 404, description = "The source is not connected, or unavailable in the public demo", body = ApiError),
+        (status = 409, description = "source_not_read_yet: the source is connected but was not read since", body = ApiError),
         (status = 500, description = "The preview could not be read", body = ApiError)
     )
 )]
@@ -261,11 +273,13 @@ pub async fn preview(
         .await?
         .normalized()
         .ok_or_else(invalid)?;
-    let read = evaluate::read(&mut tx, &member.workspace_id, &conditions)
+    let Some(read) = evaluate::read(&mut tx, &member.workspace_id, &conditions)
         .await
         .map_err(database_unavailable)?
         .filter(evaluate::Read::has_every_source)
-        .ok_or_else(not_found)?;
+    else {
+        return Err(source_missing(&mut tx, &member.workspace_id, &conditions).await?);
+    };
     let judged = evaluate::judge(&mut tx, &member.workspace_id, &conditions, read)
         .await
         .map_err(database_unavailable)?;
@@ -275,6 +289,30 @@ pub async fn preview(
         result: evaluate::status(judged.outcome),
         evaluation: judged.evaluation,
     }))
+}
+
+/// Why `conditions` cannot be judged while a source they name has no collection: it only waits for
+/// its next read, or it is not connected. With two sources, one that is not connected is said first.
+async fn source_missing(
+    connection: &mut PgConnection,
+    workspace: &str,
+    conditions: &Conditions,
+) -> Result<AppError, AppError> {
+    let compared = conditions.compared_with.as_ref().map(|with| with.place());
+    for place in std::iter::once(conditions.place()).chain(compared) {
+        let is_read = evaluate::collected(connection, workspace, place)
+            .await
+            .map_err(database_unavailable)?
+            .is_some();
+        if !is_read
+            && !evaluate::awaits_read(connection, workspace, place.source)
+                .await
+                .map_err(database_unavailable)?
+        {
+            return Ok(not_found());
+        }
+    }
+    Ok(conflict(ErrorCode::SourceNotReadYet))
 }
 
 #[derive(Deserialize, ToSchema)]

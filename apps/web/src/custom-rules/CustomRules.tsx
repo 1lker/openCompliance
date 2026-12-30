@@ -59,11 +59,11 @@ const WORST_FIRST = [
 ] as const;
 
 /**
- * Whether a test's source is disconnected and its last result decided nothing that still stands: a failure or
- * insufficient evidence stays shown, but nothing can confirm a pass any more, so it reads as disabled.
+ * Whether a test's source is disconnected, or not read since it was connected again, and its last result decided
+ * nothing that still stands: a failure or insufficient evidence stays shown, but nothing confirms a pass any more.
  */
 export function hidesOldPass({ state, results }: CustomCatalogEntry): boolean {
-  return state === "source_disconnected" && results.failed === 0 && results.insufficientEvidence === 0;
+  return (state === "source_disconnected" || state === "source_waiting") && results.failed === 0 && results.insufficientEvidence === 0;
 }
 
 /**
@@ -103,8 +103,12 @@ function sourceFact({ rule }: CustomCatalogEntry): string {
   return isConnectedTest(rule) ? sourcesLabel(rule.conditions) : translate("rules.selfReported");
 }
 
-/** Why a test on connected data is disabled, or its last result stays old: its source is not connected. */
-function connectionFact({ state }: CustomCatalogEntry): string | undefined {
+/**
+ * Why a test on connected data is disabled, or its last result stays old: its source is not connected, or not read
+ * since. A reviewer sees only the results shared with them, so newer runs may stand behind the second.
+ */
+function connectionFact({ state }: CustomCatalogEntry, isReviewer: boolean): string | undefined {
+  if (state === "source_waiting" && !isReviewer) return CONNECTOR_HEALTH_FORMS.configured.label;
   return state === "source_disconnected" ? CONNECTOR_HEALTH_FORMS.not_configured.label : undefined;
 }
 
@@ -210,7 +214,7 @@ export default function CustomRules({
   // A place exists only while a row can fill it: a test on connected data has no identifier to send results to and no
   // subjects to count, and a source is named not connected only where one is.
   const hasScripts = page?.rules.some(({ rule }) => !isConnectedTest(rule)) ?? false;
-  const hasDisconnected = page?.rules.some((entry) => connectionFact(entry) !== undefined) ?? false;
+  const hasDisconnected = page?.rules.some((entry) => connectionFact(entry, reviewer) !== undefined) ?? false;
   const factHeaders = [
     ...(hasScripts ? [{ key: "id", label: t("rules.identifier") }] : []),
     { key: "source", label: t("rules.source") },
@@ -232,7 +236,7 @@ export default function CustomRules({
             items={[
               identifierFact(entry),
               sourceFact(entry),
-              connectionFact(entry),
+              connectionFact(entry, reviewer),
               subjectsFact(entry),
             ]}
           />
@@ -241,7 +245,7 @@ export default function CustomRules({
         columns={[
           ...(hasScripts ? [{ key: "id", size: "reference" as const, content: identifierFact(entry) }] : []),
           { key: "source", size: "date", content: sourceFact(entry) },
-          ...(hasDisconnected ? [{ key: "connection", size: "person" as const, content: connectionFact(entry) }] : []),
+          ...(hasDisconnected ? [{ key: "connection", size: "person" as const, content: connectionFact(entry, reviewer) }] : []),
           ...(hasScripts ? [{ key: "subjects", size: "short" as const, content: subjectsFact(entry) }] : []),
           { key: "report", size: "time", content: <ReportFact entry={entry} /> },
         ]}

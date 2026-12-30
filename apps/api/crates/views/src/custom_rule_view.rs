@@ -25,7 +25,9 @@ use crate::{
         reviewer_guard::{ReviewerCheckAccess, evaluate_reviewer_check_access},
         source_gone,
     },
-    control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
+    control_register::{
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, health::source_connected,
+    },
     errors,
     limits::TITLE_MAX,
     page_cursor::{AfterQuery, after_cursor},
@@ -55,6 +57,9 @@ pub enum ReportState {
     NotReported,
     /// The source of a test on connected data is disconnected, so an earlier pass no longer counts.
     SourceDisconnected,
+    /// The source of a test on connected data was connected again after the latest result, so an
+    /// earlier pass no longer counts. The test runs after the source is read.
+    SourceWaiting,
     /// The rule is retired: it takes no result and none is expected.
     Retired,
 }
@@ -144,12 +149,14 @@ async fn entries(
     selection: Selection<'_>,
     limit: usize,
 ) -> Result<Vec<CustomEntry>, sqlx::Error> {
+    let provider = Source::provider_sql("rule.conditions");
     let rows: Vec<EntryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT seen.*, counts.*
          FROM (
              SELECT {columns}, latest.at AS latest_reported_at,
                     CASE WHEN rule.retired_at IS NOT NULL THEN 'retired'
-                         WHEN {disconnected} THEN 'source_disconnected'
+                         WHEN {gone} THEN
+                             CASE WHEN {connected} THEN 'source_waiting' ELSE 'source_disconnected' END
                          WHEN {reported} THEN 'reported' ELSE 'not_reported' END AS state
              {seen}
                AND ($6::text IS NULL OR rule.id COLLATE \"C\" > $6)
@@ -175,9 +182,10 @@ async fn entries(
         columns = definition_columns(),
         seen = seen_rules(),
         reported = reported_at("latest.at", "rule.cadence_hours", "statement_timestamp()"),
-        disconnected = source_gone(
+        connected = source_connected("rule.workspace_id", &provider),
+        gone = source_gone(
             "rule.workspace_id",
-            &Source::provider_sql("rule.conditions"),
+            &provider,
             "latest.at",
             "statement_timestamp()",
         ),

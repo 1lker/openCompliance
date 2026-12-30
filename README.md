@@ -174,7 +174,7 @@ Every screen works on a phone.
 | **Audits** | Scoped, time-boxed auditor access, follow-ups and findings, and a signed handoff package auditors can verify offline. Internal audits, management reviews and security questionnaires too. |
 | **Trust Center** | Published documents, updates visitors can subscribe to, a form for privacy requests and three page designs. No sign-in or API surface is exposed. |
 | **Sign-in and roles** | Invitation links, passwords with a second step, passkeys, OpenID Connect with MFA, SAML single sign-on per workspace and SCIM 2.0 provisioning. Separate roles for your team, auditors, testers and policy signers, custom roles, and a full activity log. |
-| **Automation and AI** | A versioned API with scoped tokens, the [`oc` command-line client](docs/cli.md) for scripts and CI, task sync with Linear and Asana, and an [MCP server](docs/api.md#ai-assistants-mcp-server): AI assistants read what their member may read and, when the member allows it, comment, create tasks and manage records. |
+| **Automation and AI** | A versioned API with scoped tokens, the [`oc` command-line client](docs/cli.md) for scripts and CI, a [check of Terraform plans](docs/infrastructure-code.md) in pull requests, task sync with Linear and Asana, and an [MCP server](docs/api.md#ai-assistants-mcp-server): AI assistants read what their member may read and, when the member allows it, comment, create tasks and manage records. |
 | **Your brand and language** | Your logo in the app, the Trust Center, emails and exports. The interface in English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese, the public Trust Center in fourteen languages (see [languages](docs/languages.md)). |
 
 ## What it costs

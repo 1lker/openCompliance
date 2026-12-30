@@ -54,7 +54,7 @@ pub fn judge(answers: &mut Answers) {
                 answers.add(
                     DATABASES_BACKED_UP,
                     resource,
-                    retention(resource, answers.limits.backup_days),
+                    retention(resource, answers.limits.backup_days()),
                 );
             }
         }

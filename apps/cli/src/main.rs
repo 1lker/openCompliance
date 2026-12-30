@@ -153,16 +153,23 @@ fn read_json(input: impl Read, max: u64) -> Result<Value> {
     serde_json::from_slice(&bytes).map_err(|_| "input")
 }
 
-async fn run(args: &[&str], token: &str) -> Result<Value> {
-    let api = origin(&env::var("OPEN_COMPLIANCE_URL").map_err(|_| "url")?)?;
+/// How long a request may take, a download included.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
+
+fn client(api: &str, timeout: Duration) -> Result<Client> {
     let mut client = Client::builder()
         .redirect(redirect::Policy::none())
-        .timeout(Duration::from_secs(300));
+        .timeout(timeout);
     if api.starts_with("http:") {
         // `origin` takes plain HTTP for this machine only, which needs no proxy.
         client = client.no_proxy();
     }
-    let client = client.build().map_err(|_| "network")?;
+    client.build().map_err(|_| "network")
+}
+
+async fn run(args: &[&str], token: &str) -> Result<Value> {
+    let api = origin(&env::var("OPEN_COMPLIANCE_URL").map_err(|_| "url")?)?;
+    let client = client(&api, REQUEST_TIMEOUT)?;
     let mut output = None;
     let (request, scope) = match args {
         ["list", kind, options @ ..] => {
@@ -351,14 +358,16 @@ async fn main() -> ExitCode {
     if matches!(args.as_slice(), [] | ["--help" | "-h" | "help"]) {
         return print_out(messages["usage"].as_str().unwrap_or_default());
     }
-    // Works on a file alone, so it needs neither a server nor a token.
+    // Works on a file alone. It asks a server only when told to, and then checks the token itself.
     if let ["check", rest @ ..] = args.as_slice() {
         return match check::run(
             rest,
             output == "--json",
             locale.starts_with("tr"),
             &messages,
-        ) {
+        )
+        .await
+        {
             Ok((text, status)) => match print_out(&text) {
                 ExitCode::SUCCESS => status,
                 failed => failed,

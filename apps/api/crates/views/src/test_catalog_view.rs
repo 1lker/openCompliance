@@ -15,6 +15,7 @@ use crate::{
     audit_engagement::team_open,
     aws_connector,
     checks::{self, CheckStatus, result_counts},
+    code_checks,
     connector_contract::{
         CoverageReason, CoverageState, ENTERED_SETTINGS_SQL, OVERLAPPING_SETTINGS_SQL, Provider,
         UNSET_SETTINGS_SQL, github, health::HealthState,
@@ -653,6 +654,9 @@ pub struct RuleDetail {
     /// The resources the results of `entry` left out because a member decided so, by name. None of
     /// them counts as passed.
     left_out: Vec<left_out_resources::LeftOutResource>,
+    /// What the check of infrastructure code said about the latest pull requests, for 90 days. No
+    /// evidence, and no part of the test's result. Empty for a reviewer.
+    code_checks: Vec<code_checks::CodeCheck>,
     runs: Vec<Run>,
     /// Pass as `after` to read older runs.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1996,10 +2000,16 @@ pub async fn rule(
         people::as_seen_by(Role::Reviewer, &mut applicability.decisions);
         people::as_seen_by(Role::Reviewer, &mut left_out);
     }
+    let code_checks = if viewer.reviewer.is_some() {
+        Vec::new()
+    } else {
+        code_checks::of_test(connection, viewer.workspace, rule_id).await?
+    };
     Ok(RuleDetail {
         entry,
         applicability,
         left_out,
+        code_checks,
         runs,
         next_after: next_after.flatten(),
         controls,
