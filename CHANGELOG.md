@@ -40,6 +40,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A workspace that moved to a later edition of a shipped framework and then switched every shipped framework off counts
   every test again. The earlier edition still left out the tests that belong to a framework. Migration
   `0729_replaced_editions_ask_no_test`.
+- Shared installations: each workspace can also connect its own HiBob company and Personio account from Connectors.
+- Removing the saved settings of an HR system (BambooHR, Deel, HiBob, Personio or Rippling) or turning its connector
+  off now also takes the people it listed out of the tests about people, as Disconnect does. After it is connected
+  again, those tests wait for its next read.
 
 ## 0.6.0 (2026-12-28)
 

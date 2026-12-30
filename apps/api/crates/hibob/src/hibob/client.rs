@@ -2,7 +2,7 @@
 //! read of people. It is called first for the ID of every person, then for the few fields the
 //! roster needs, a batch of IDs at a time, as HiBob recommends for large companies.
 //!
-//! Redirects are disabled (`Policy::none()`) so the service user's token never leaves for
+//! Redirects are disabled (`build_hardened_client`) so the service user's token never leaves for
 //! another address. No request changes anything in HiBob, and names, pay, health, documents and
 //! time off are never asked for.
 
@@ -13,17 +13,18 @@ use std::{
 };
 
 use chrono::{NaiveDate, Utc};
-use open_compliance_connectors::{http_support::rate_limit_wait, secret_file};
+use open_compliance_connectors::{
+    http_support::{build_hardened_client, rate_limit_wait},
+    secret_file,
+};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
+use url::Url;
 
 use super::rules::{Field, Person, SourceError};
-
-/// The one origin this connector talks to. HiBob's sandbox has its own and is not read.
-pub(crate) const API_ORIGIN: &str = "https://api.hibob.com";
 
 /// The people search (`POST`), which only reads.
 pub(crate) const PEOPLE_PATH: &str = "/v1/people/search";
@@ -173,11 +174,11 @@ pub(crate) fn valid_service_user_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-/// Read-only HTTP client for one HiBob company.
+/// Read-only HTTP client for the HiBob API.
+#[derive(Clone)]
 pub struct Hibob {
     client: Client,
-    people_url: String,
-    service_user_id: String,
+    people_url: Url,
     backoff_unit: Duration,
 }
 
@@ -185,24 +186,20 @@ impl fmt::Debug for Hibob {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Hibob")
-            .field("service_user_id", &self.service_user_id)
+            .field("people_url", &self.people_url.as_str())
             .finish_non_exhaustive()
     }
 }
 
 impl Hibob {
-    pub fn new(service_user_id: String) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(true)
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+    pub fn new(origin: Url) -> Result<Self, SourceError> {
+        let client = build_hardened_client(origin.scheme() == "https", REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
+        let mut people_url = origin;
+        people_url.set_path(PEOPLE_PATH);
         Ok(Self {
             client,
-            people_url: format!("{API_ORIGIN}{PEOPLE_PATH}"),
-            service_user_id,
+            people_url,
             backoff_unit: BACKOFF_UNIT,
         })
     }
@@ -212,6 +209,7 @@ impl Hibob {
     /// is never tried again: HiBob blocks an address that keeps sending refused requests.
     async fn search(
         &self,
+        service_user_id: &str,
         token: &ServiceToken,
         body: &Value,
         deadline: Instant,
@@ -232,8 +230,8 @@ impl Hibob {
             }
             let request = self
                 .client
-                .post(&self.people_url)
-                .basic_auth(&self.service_user_id, Some(&token.0))
+                .post(self.people_url.clone())
+                .basic_auth(service_user_id, Some(&token.0))
                 .header(header::ACCEPT, "application/json")
                 .json(body);
             let response = match tokio::time::timeout_at(deadline, request.send()).await {
@@ -277,12 +275,13 @@ impl Hibob {
     /// The ID of every person the service user may see, former and future employees included.
     async fn person_ids(
         &self,
+        service_user_id: &str,
         token: &ServiceToken,
         deadline: Instant,
     ) -> Result<Vec<String>, SourceError> {
         let body = json!({ "fields": [ID_FIELD], "showInactive": true });
         let ids = self
-            .search(token, &body, deadline)
+            .search(service_user_id, token, &body, deadline)
             .await?
             .iter()
             .map(person_id)
@@ -297,6 +296,7 @@ impl Hibob {
     /// back, and nobody else; an error keeps those that did, because one of them can already fail.
     async fn batch(
         &self,
+        service_user_id: &str,
         token: &ServiceToken,
         ids: &[String],
         deadline: Instant,
@@ -312,7 +312,7 @@ impl Hibob {
         });
         let mut people = BTreeMap::new();
         let mut unusable = None;
-        for raw in self.search(token, &body, deadline).await? {
+        for raw in self.search(service_user_id, token, &body, deadline).await? {
             let usable = person_id(&raw).and_then(|id| {
                 if ids.binary_search(&id).is_err() {
                     return Err(SourceError::InvalidResponse);
@@ -337,11 +337,16 @@ impl Hibob {
         }
     }
 
-    /// Reads every person the service user may see. An error keeps the people already
-    /// read and names the gap.
-    pub async fn list_people(&self, token: &ServiceToken, deadline: Instant) -> Listing {
+    /// Reads every person the service user `service_user_id` may see. An error keeps the people
+    /// already read and names the gap.
+    pub async fn list_people(
+        &self,
+        service_user_id: &str,
+        token: &ServiceToken,
+        deadline: Instant,
+    ) -> Listing {
         let mut people: Vec<Person> = Vec::new();
-        let ids = match self.person_ids(token, deadline).await {
+        let ids = match self.person_ids(service_user_id, token, deadline).await {
             Ok(ids) => ids,
             Err(error) => {
                 return Listing {
@@ -351,7 +356,10 @@ impl Hibob {
             }
         };
         for ids in ids.chunks(BATCH_SIZE) {
-            if let Err(error) = self.batch(token, ids, deadline, &mut people).await {
+            if let Err(error) = self
+                .batch(service_user_id, token, ids, deadline, &mut people)
+                .await
+            {
                 let error = match error {
                     SourceError::Unavailable if !people.is_empty() => {
                         SourceError::IncompleteListing

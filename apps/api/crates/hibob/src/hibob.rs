@@ -7,12 +7,16 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::saved_settings::Change;
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use url::Url;
 use utoipa::ToSchema;
 
 use self::{
@@ -20,19 +24,18 @@ use self::{
     rules::{Inputs, Receipt, RosterParameters, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{
-        Claim, RunError, claim_due, erase_person, erase_roster, lock_erasures, rule_scope_decided,
-    },
+    schedule::{deadline, run, run_logged},
+    store::{RunError, erase_person, erase_roster, lock_erasures, rule_scope_decided},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_HIBOB_WORKSPACE";
@@ -45,12 +48,12 @@ pub const SETTINGS: [&str; 3] = [WORKSPACE, SERVICE_USER_ID, TOKEN_FILE];
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "hibob_collected";
 
-/// The HiBob connection settings of this installation. The token is read from its file
-/// when each run starts, so a replaced token needs no restart; it never prints.
+/// The HiBob company that one workspace reads. The token is read when each run starts, so a
+/// replaced one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     scope_id: String,
-    token_file: PathBuf,
+    secret: TokenSource,
     hibob: Hibob,
 }
 
@@ -72,28 +75,69 @@ pub fn valid_changes(changes: &[(String, Change)]) -> bool {
     })
 }
 
+/// The HiBob connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Hibob;
+
+    const PROVIDER: Provider = Provider::Hibob;
+    const ACCOUNT: &'static str = SERVICE_USER_ID;
+    const TOKEN: &'static str = TOKEN_FILE;
+    /// HiBob's sandbox has an address of its own and is not read.
+    const ORIGIN: &'static str = "https://api.hibob.com/";
+
+    fn client(origin: Url) -> Option<Hibob> {
+        Hibob::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        valid_service_user_id(account.trim())
+    }
+
+    fn new(workspace: String, scope_id: String, secret: TokenSource, hibob: Hibob) -> Self {
+        Self {
+            workspace,
+            scope_id,
+            secret,
+            hibob,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The service user's ID, which names the HiBob company this connector reads.
+    fn target(&self) -> &str {
+        &self.scope_id
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.secret
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Read from the connected target without recording evidence or changing health.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
         let Some(token) = ServiceToken::new(value) else {
             return false;
         };
-        let listing = self.hibob.list_people(&token, deadline()).await;
+        let listing = self
+            .hibob
+            .list_people(&self.scope_id, &token, deadline())
+            .await;
         listing.error.is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The service user's ID, which names the HiBob company this connector reads.
-    pub fn scope_id(&self) -> &str {
-        &self.scope_id
-    }
-
-    /// Where the token is read from; the token itself stays in memory only.
-    pub fn secret_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no HiBob setting is present. Refuses to start
@@ -125,7 +169,7 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let service_user_id = read(SERVICE_USER_ID)
+        let scope_id = read(SERVICE_USER_ID)
             .map(|id| id.trim().to_owned())
             .filter(|id| valid_service_user_id(id))
             .ok_or_else(|| {
@@ -141,15 +185,11 @@ impl Config {
                     "must name the HiBob service user token file on the server",
                 )
             })?;
-        let scope_id = service_user_id.clone();
-        let hibob = Hibob::new(service_user_id)
-            .map_err(|_| io::Error::other("no HTTPS client for HiBob"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            scope_id,
-            token_file,
-            hibob,
-        })))
+        let secret = TokenSource::File(token_file);
+        let client = Self::production()?;
+        Ok(Some(Arc::new(Self::new(
+            workspace, scope_id, secret, client,
+        ))))
     }
 }
 
@@ -254,13 +294,7 @@ pub async fn observe(
         no_longer_shown: Vec::new(),
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Hibob,
-        TOKEN_FILE,
-        &config.token_file,
-        ServiceToken::new,
-    )
-    .await;
+    let token = config.read_token(ServiceToken::new).await;
 
     let failure = match token {
         None => {
@@ -268,7 +302,10 @@ pub async fn observe(
             Some(Failure::SecretUnreadable)
         }
         Some(token) => {
-            let listing = config.hibob.list_people(&token, deadline).await;
+            let listing = config
+                .hibob
+                .list_people(&config.scope_id, &token, deadline)
+                .await;
             inputs.people = listing.people;
             inputs.people_error = listing.error;
             match listing.error {

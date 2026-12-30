@@ -34282,7 +34282,10 @@ export interface components {
         HetznerSourceError: "secret_unreadable" | "authentication" | "permission_denied" | "duplicate_project" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "response_too_large";
         HibobConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a HiBob account configured in deployment settings. */
+            /**
+             * @description Whether this workspace has a HiBob account configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the ID and token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -43033,7 +43036,10 @@ export interface components {
         };
         PersonioConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Personio account configured in deployment settings. */
+            /**
+             * @description Whether this workspace has a Personio account configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the ID and client secret it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now

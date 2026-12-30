@@ -2,7 +2,7 @@
 //! (`POST /v2/auth/token`) for a short-lived access token, then every page of `GET /v2/persons`
 //! and the latest employment of each person (`GET /v2/persons/{id}/employments`).
 //!
-//! Redirects are disabled (`Policy::none()`) so neither the client secret nor the access token
+//! Redirects are disabled (`build_hardened_client`) so neither the client secret nor the access token
 //! leaks cross-origin. The token exchange is the only request that is not a `GET`; it changes
 //! nothing in Personio. Never requests absences, documents, compensation, or any other endpoint.
 
@@ -10,17 +10,16 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{NaiveDate, Utc};
 use futures_util::{StreamExt, stream};
-use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_connectors::{
+    http::retry_after_header, http_support::build_hardened_client, secret_file,
+};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, RequestBuilder, StatusCode, header, redirect::Policy};
+use reqwest::{Client, RequestBuilder, StatusCode, header};
 use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
 
 use super::rules::{Person, SourceError};
-
-/// The one origin this connector talks to.
-pub(crate) const API_ORIGIN: &str = "https://api.personio.de";
 
 /// The people listing (`GET`).
 pub(crate) const PEOPLE_PATH: &str = "/v2/persons";
@@ -244,7 +243,7 @@ impl RawPerson {
 /// The cursor of the next page, read from `_meta.links.next.href`. Only the `cursor` value is
 /// taken from the link; the link itself is never followed, so a response cannot send the
 /// access token to another address.
-fn next_cursor(meta: Option<Meta>) -> Result<Option<String>, SourceError> {
+fn next_cursor(origin: &Url, meta: Option<Meta>) -> Result<Option<String>, SourceError> {
     let Some(href) = meta
         .and_then(|meta| meta.links)
         .and_then(|links| links.next)
@@ -252,8 +251,9 @@ fn next_cursor(meta: Option<Meta>) -> Result<Option<String>, SourceError> {
     else {
         return Ok(None);
     };
-    let base = Url::parse(API_ORIGIN).map_err(|_| SourceError::Unavailable)?;
-    let link = base.join(&href).map_err(|_| SourceError::InvalidResponse)?;
+    let link = origin
+        .join(&href)
+        .map_err(|_| SourceError::InvalidResponse)?;
     link.query_pairs()
         .find(|(key, _)| key == "cursor")
         .map(|(_, value)| value.into_owned())
@@ -278,11 +278,11 @@ const MAX_PAGE_ENTRIES: usize = 50;
 /// The most pages one run reads (100,000 people). A longer listing is a pagination gap.
 const MAX_PAGES: usize = 2_000;
 
-/// Read-only HTTP client for one Personio account.
+/// Read-only HTTP client for the Personio API.
+#[derive(Clone)]
 pub struct Personio {
     client: Client,
     origin: Url,
-    client_id: String,
     backoff_unit: Duration,
 }
 
@@ -290,25 +290,18 @@ impl fmt::Debug for Personio {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Personio")
-            .field("client_id", &self.client_id)
+            .field("origin", &self.origin.as_str())
             .finish_non_exhaustive()
     }
 }
 
 impl Personio {
-    pub fn new(client_id: String) -> Result<Self, SourceError> {
-        let origin = Url::parse(API_ORIGIN).map_err(|_| SourceError::Unavailable)?;
-        let client = Client::builder()
-            .https_only(true)
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+    pub fn new(origin: Url) -> Result<Self, SourceError> {
+        let client = build_hardened_client(origin.scheme() == "https", REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
-            client_id,
             backoff_unit: BACKOFF_UNIT,
         })
     }
@@ -391,6 +384,7 @@ impl Personio {
     /// with HTTP 400, 401 or 403.
     async fn token(
         &self,
+        client_id: &str,
         secret: &ClientSecret,
         deadline: Instant,
     ) -> Result<AccessToken, SourceError> {
@@ -399,7 +393,7 @@ impl Personio {
                 || {
                     Ok(self.client.post(self.token_url()).form(&[
                         ("grant_type", "client_credentials"),
-                        ("client_id", self.client_id.as_str()),
+                        ("client_id", client_id),
                         ("client_secret", secret.0.as_str()),
                     ]))
                 },
@@ -502,11 +496,16 @@ impl Personio {
         first_error.map_or(Ok(()), Err)
     }
 
-    /// Reads every page of `GET /v2/persons`. A person without an ID makes the listing invalid;
+    /// Reads every page of `GET /v2/persons` with the API credential `client_id`. A person without an ID makes the listing invalid;
     /// an error after the first page keeps the people already read and names the gap.
-    pub async fn list_people(&self, secret: &ClientSecret, deadline: Instant) -> Listing {
+    pub async fn list_people(
+        &self,
+        client_id: &str,
+        secret: &ClientSecret,
+        deadline: Instant,
+    ) -> Listing {
         let mut people: Vec<Person> = Vec::new();
-        let token = match self.token(secret, deadline).await {
+        let token = match self.token(client_id, secret, deadline).await {
             Ok(token) => token,
             Err(error) => {
                 return Listing {
@@ -583,7 +582,7 @@ impl Personio {
                     people.push(person);
                 }
             }
-            match next_cursor(parsed.meta) {
+            match next_cursor(&self.origin, parsed.meta) {
                 Ok(None) => {
                     let employments_error = self
                         .read_employments(&token, &mut people, deadline)

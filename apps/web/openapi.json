@@ -174359,7 +174359,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a HiBob account configured in deployment settings."
+            "description": "Whether this workspace has a HiBob account configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the ID and token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -204748,7 +204748,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Personio account configured in deployment settings."
+            "description": "Whether this workspace has a Personio account configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the ID and client secret it saved."
           },
           "disconnected": {
             "type": "boolean",
