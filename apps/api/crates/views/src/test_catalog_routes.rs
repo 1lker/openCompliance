@@ -94,7 +94,7 @@ pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
 pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
 pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Config>>>;
-pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Config>>>;
+pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Connector>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
 pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
 pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
@@ -382,7 +382,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             onepassword: parts
                 .extensions
-                .get::<Arc<onepassword::Config>>()
+                .get::<Arc<onepassword::Connector>>()
                 .cloned()
                 .map(Extension),
             pagerduty: parts
@@ -1275,38 +1275,8 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // 1Password is configured by the deployment for one workspace; before its first run it reads
-    // as configured.
-    let onepassword_configured =
-        onepassword::routes::configured_for(&platforms.onepassword, workspace).is_some();
-    let onepassword = if onepassword_configured {
-        match connector_inventory::collection_state(tx, workspace, Provider::Onepassword, true)
-            .await
-            .map_err(errors::database_unavailable)?
-        {
-            CollectionState::Connected => {
-                match health::current(tx, workspace, Provider::Onepassword)
-                    .await
-                    .map_err(errors::database_unavailable)?
-                {
-                    HealthState::NotConfigured => HealthState::Configured,
-                    recorded => recorded,
-                }
-            }
-            CollectionState::NotConfigured | CollectionState::Disconnected => {
-                HealthState::NotConfigured
-            }
-        }
-    } else {
-        HealthState::NotConfigured
-    };
-    let onepassword_interval_hours = if onepassword != HealthState::NotConfigured {
-        onepassword::interval_hours(tx, workspace)
-            .await
-            .map_err(errors::database_unavailable)?
-    } else {
-        None
-    };
+    let (onepassword, onepassword_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.onepassword).await?;
     // PagerDuty is configured by the deployment for one workspace; before its first run it reads
     // as configured.
     let pagerduty_configured =

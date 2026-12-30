@@ -798,21 +798,20 @@ impl Configured {
                     .await?;
         }
         listed.push((Provider::Knowbe4, Listed::Only(knowbe4_scopes)));
-        // 1Password reads the deployment's account. Keeping that target in scope preserves unread
+        // 1Password reads one account. Keeping that target in scope preserves unread
         // scopes, partial reasons, unset settings, and earlier complete run times while
         // `onepassword_decided` keeps the test uncovered unless the latest run replays to a decided
         // outcome under current settings.
-        let mut onepassword_scopes = BTreeSet::new();
         let mut onepassword_decided = BTreeSet::new();
-        if let Some(config) = onepassword::routes::configured_for(&platforms.onepassword, workspace)
-        {
-            onepassword_scopes.insert(config.account_id().to_owned());
+        let onepassword =
+            token_account::configured_for(&platforms.onepassword, connection, workspace).await?;
+        if let Some(config) = &onepassword {
             for params in &onepassword::ALL_PARAMETERS {
                 let settings = test_settings::resolve(connection, workspace, params).await?;
                 if onepassword::rule_scope_decided(
                     connection,
                     workspace,
-                    config.account_id(),
+                    config.target(),
                     config.base_url(),
                     params.rule_id,
                     &settings,
@@ -823,7 +822,7 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Onepassword, Listed::Only(onepassword_scopes)));
+        listed.push(one_account(onepassword.as_deref()));
         // PagerDuty reads the deployment's account target. Keeping that target in scope preserves
         // unread scopes, partial reasons, and earlier complete run times on partial or plan-gated
         // runs.

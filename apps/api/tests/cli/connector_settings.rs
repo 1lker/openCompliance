@@ -26,6 +26,7 @@ use open_compliance_doppler::doppler;
 use open_compliance_kandji::kandji;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
 use open_compliance_notion::notion;
+use open_compliance_onepassword::onepassword;
 use open_compliance_openai::openai;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
 use open_compliance_tailscale::tailscale;
@@ -1597,13 +1598,15 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     let target = match provider {
         "kandji" => ("api_host", "apiHost"),
         "auth0" | "tailscale" => ("scope_id", "scopeId"),
+        "onepassword" => ("account_id", "accountId"),
         _ => ("target", "target"),
     };
     // The other settings that go with an account's token, such as an email address.
     let rest = |name: &'static str| {
-        let value = move |key: &str| match key.ends_with("_CLIENT_ID") {
-            true => client_id(name),
-            false => format!("admin@{name}.example"),
+        let value = move |key: &str| match key {
+            "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL" => "https://api.1password.eu".to_owned(),
+            key if key.ends_with("_CLIENT_ID") => client_id(name),
+            _ => format!("admin@{name}.example"),
         };
         A::REST.iter().map(move |key| (*key, value(key)))
     };
@@ -2264,6 +2267,10 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::under(".example", "tskey-client-");
     let origin = serve(accounts.clone(), tailscale::test_support::own_tailnet).await;
     workspaces_read_with_their_own_token::<tailscale::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::of_length(26, "");
+    let origin = serve(accounts.clone(), onepassword::test_support::own_account).await;
+    workspaces_read_with_their_own_token::<onepassword::Config>(pool, &origin, accounts, None)
+        .await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

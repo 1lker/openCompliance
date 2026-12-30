@@ -78,6 +78,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::MongodbAtlas,
     Provider::Netlify,
     Provider::Notion,
+    Provider::Onepassword,
     Provider::Openai,
     Provider::Render,
     Provider::Supabase,
@@ -340,6 +341,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Kandji
         | Provider::Netlify
         | Provider::Notion
+        | Provider::Onepassword
         | Provider::Openai
         | Provider::Supabase
         | Provider::Tailscale

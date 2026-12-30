@@ -270,12 +270,14 @@ impl TestHarness {
             synthetic_origin.clone(),
             secret_path.clone(),
         )))
-        .layer(Extension(crate::onepassword::Config::fixture(
-            &workspace,
-            synthetic_origin.clone(),
-            "WX52YXL2MVEPBK43P3R4XMWKXI",
-            "onepassword-fixture-client-id",
-            secret_path.clone(),
+        .layer(Extension(crate::onepassword::Connector::of(
+            crate::onepassword::Config::fixture(
+                &workspace,
+                synthetic_origin.clone(),
+                "WX52YXL2MVEPBK43P3R4XMWKXI",
+                "onepassword-fixture-client-id",
+                secret_path.clone(),
+            ),
         )))
         .layer(Extension(
             crate::pagerduty_connector::Config::fixture_api_key(

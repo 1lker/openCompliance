@@ -41149,7 +41149,10 @@ export interface components {
             accountId: string | null;
             /** @description The 1Password regional HTTPS API base URL (for example `https://api.1password.com`). */
             baseUrl: string | null;
-            /** @description Whether this workspace has a 1Password account connected in deployment settings. */
+            /**
+             * @description Whether this workspace has a 1Password account connected: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the account ID, address and API client it saved.
+             */
             configured: boolean;
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;

@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, PROVIDER, RunTrigger,
+    Config, Connector, Failure, PROVIDER, RunTrigger,
     rules::{
         self, Assessment, MfaAssessment, MfaParameters, Outcome, Parameters, Receipt, SourceError,
     },
@@ -28,6 +28,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     errors, test_settings,
+    token_account::{self, TokenAccount, configured_for},
 };
 
 /// What each 1Password OAuth scope allows the connector to read.
@@ -111,7 +112,8 @@ pub struct Run {
 #[schema(as = OnepasswordConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has a 1Password account connected in deployment settings.
+    /// Whether this workspace has a 1Password account connected: in the deployment settings or, on a
+    /// server that hosts several workspaces, with the account ID, address and API client it saved.
     configured: bool,
     /// The 26-character 1Password Account ID.
     #[schema(required = true)]
@@ -140,15 +142,7 @@ pub struct Connection {
     latest_run: Option<Run>,
 }
 
-pub type Onepassword = Option<Extension<Arc<Config>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(onepassword: &Onepassword, workspace: &str) -> Option<Arc<Config>> {
-    onepassword
-        .as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+pub type Onepassword = Option<Extension<Arc<Connector>>>;
 
 /// The request body must name the signed-in member; naming any other workspace or member is
 /// refused.
@@ -265,7 +259,7 @@ async fn read_connection(
     let parameters = Parameters::from_settings(&settings);
     let mfa_settings = test_settings::resolve(tx, &workspace, &rules::MFA_PARAMETERS).await?;
     let mfa_parameters = MfaParameters::from_settings(&mfa_settings);
-    let latest = latest_receipt(tx, &workspace, config.account_id(), config.base_url()).await?;
+    let latest = latest_receipt(tx, &workspace, config.target(), config.base_url()).await?;
     let mut scopes = unread_scopes();
     let latest_run = latest.map(
         |(trigger, started_at, finished_at, failure, check_id, Stored(receipt))| {
@@ -302,7 +296,7 @@ async fn read_connection(
     Ok(Connection {
         access: member,
         configured: true,
-        account_id: Some(config.account_id().to_owned()),
+        account_id: Some(config.target().to_owned()),
         base_url: Some(config.base_url().to_owned()),
         health,
         disconnected,
@@ -333,7 +327,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&onepassword, &member.workspace_id);
+    let config = configured_for(&onepassword, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -366,11 +362,13 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config =
-        configured_for(&onepassword, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&onepassword, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
     connector_inventory::require_connected(&mut tx, &member.workspace_id, PROVIDER).await?;
-    let claim = super::claim_now(&mut tx, &member.workspace_id)
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::OnepasswordRunInProgress))?;
@@ -419,8 +417,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config =
-        configured_for(&onepassword, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&onepassword, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

@@ -14,9 +14,9 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, SecondsFormat, Utc};
-use open_compliance_connectors::http::retry_after_header;
+use open_compliance_connectors::{http::retry_after_header, http_support::build_accounts_client};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Deserializer};
 use tokio::time::Instant;
 use url::Url;
@@ -593,6 +593,7 @@ fn record_mfa_event(
 }
 
 /// The 1Password REST API at one regional origin.
+#[derive(Clone)]
 pub struct OnePassword {
     client: Client,
     origin: Url,
@@ -610,18 +611,20 @@ impl fmt::Debug for OnePassword {
 
 impl OnePassword {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+        let client = build_accounts_client(&origin, REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
             backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    /// The same client at the host of `region`, one of [`REGION_ORIGINS`].
+    pub(super) fn at(mut self, region: &Url) -> Self {
+        // The region has a host name, so this never fails.
+        let _ = self.origin.set_host(region.host_str());
+        self
     }
 
     #[cfg(any(test, feature = "test-support"))]

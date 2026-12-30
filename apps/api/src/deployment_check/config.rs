@@ -469,7 +469,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::onepassword::secret_readable(Path::new(&config.client_secret_file())).await {
+        if let Some(path) = config.token_file()
+            && live::onepassword::secret_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid
