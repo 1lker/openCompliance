@@ -2199,6 +2199,7 @@
     "failed": "Sürüm notları yüklenemedi",
     "onGitHub": "GitHub'daki sürümler",
     "news": {
+      "laterEdition": "Yeni baskıya geçme",
       "chooseMenu": "Ekibin menüsünü seçme",
       "knownExploited": "Saldırıda kullanılan açıklar",
       "ownData": "Kendi verinizle özel testler",

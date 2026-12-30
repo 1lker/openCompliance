@@ -2199,6 +2199,7 @@
     "failed": "De release-opmerkingen konden niet worden geladen",
     "onGitHub": "Releases op GitHub",
     "news": {
+      "laterEdition": "Naar een nieuwe editie",
       "chooseMenu": "Menu van het team kiezen",
       "knownExploited": "Misbruikte kwetsbaarheden",
       "ownData": "Tests op eigen gegevens",
