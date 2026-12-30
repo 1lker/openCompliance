@@ -130230,7 +130230,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an Auth0 tenant configured in deployment settings."
+            "description": "Whether this workspace has an Auth0 tenant configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the domain, client ID and client secret it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -238389,7 +238389,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a tailnet configured in deployment settings."
+            "description": "Whether this workspace has a tailnet configured: in the deployment settings or, on a server\nthat hosts several workspaces, with the name, client ID and client secret it saved."
           },
           "disconnected": {
             "type": "boolean",

@@ -24,11 +24,11 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    anthropic, aws_connector, azure_devops, bitbucket, clerk, cloudflare, confluence,
+    anthropic, auth0, aws_connector, azure_devops, bitbucket, clerk, cloudflare, confluence,
     connector_contract::{Provider, schedule},
     connector_inventory, device_roster, digitalocean_connector, doppler, errors, gitlab,
     jumpcloud_connector, kandji, mongodb_atlas_connector, netlify, notion, openai,
-    render_connector, supabase,
+    render_connector, supabase, tailscale,
     test_catalog_routes::{GitlabConfig, JumpcloudConfig, PlatformConfigs},
     token_account::valid_setup,
     vercel,
@@ -701,6 +701,7 @@ pub async fn save(
         // No start of the server refuses these settings either, so the save has to.
         let valid_setup = match connection.provider {
             Provider::Anthropic => Some(valid_setup::<anthropic::Config> as ValidSetup),
+            Provider::Auth0 => Some(valid_setup::<auth0::Config> as ValidSetup),
             Provider::Clerk => Some(valid_setup::<clerk::Config> as ValidSetup),
             Provider::Cloudflare => Some(valid_setup::<cloudflare::Config> as ValidSetup),
             Provider::Confluence => Some(valid_setup::<confluence::Config> as ValidSetup),
@@ -710,6 +711,7 @@ pub async fn save(
             Provider::Notion => Some(valid_setup::<notion::Config> as ValidSetup),
             Provider::Openai => Some(valid_setup::<openai::Config> as ValidSetup),
             Provider::Supabase => Some(valid_setup::<supabase::Config> as ValidSetup),
+            Provider::Tailscale => Some(valid_setup::<tailscale::Config> as ValidSetup),
             Provider::Vercel => Some(valid_setup::<vercel::Config> as ValidSetup),
             Provider::Render if !removing => Some(render_connector::valid_setup as ValidSetup),
             _ => None,

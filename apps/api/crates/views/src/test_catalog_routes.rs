@@ -70,8 +70,8 @@ pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Connector>>>;
 pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
 pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
 pub(crate) type HibobConfig = Option<Extension<Arc<hibob::Config>>>;
-pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Config>>>;
-pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
+pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Connector>>>;
+pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Connector>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
 pub(crate) type OciConfig = Option<Extension<Arc<oci::Config>>>;
 pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Connector>>>;
@@ -267,12 +267,12 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             auth0: parts
                 .extensions
-                .get::<Arc<auth0::Config>>()
+                .get::<Arc<auth0::Connector>>()
                 .cloned()
                 .map(Extension),
             tailscale: parts
                 .extensions
-                .get::<Arc<tailscale::Config>>()
+                .get::<Arc<tailscale::Connector>>()
                 .cloned()
                 .map(Extension),
             sentinelone: parts
@@ -949,22 +949,10 @@ pub(crate) async fn sources(
         "hibob_check_schedules",
     )
     .await?;
-    let (auth0, auth0_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Auth0,
-        auth0::routes::configured_for(&platforms.auth0, workspace).is_some(),
-        "auth0_check_schedules",
-    )
-    .await?;
-    let (tailscale, tailscale_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Tailscale,
-        tailscale::routes::configured_for(&platforms.tailscale, workspace).is_some(),
-        "tailscale_check_schedules",
-    )
-    .await?;
+    let (auth0, auth0_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.auth0).await?;
+    let (tailscale, tailscale_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.tailscale).await?;
     let (sentinelone, sentinelone_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,

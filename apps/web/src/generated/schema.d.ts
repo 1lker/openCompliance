@@ -21172,7 +21172,10 @@ export interface components {
         };
         Auth0Connection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has an Auth0 tenant configured in deployment settings. */
+            /**
+             * @description Whether this workspace has an Auth0 tenant configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the domain, client ID and client secret it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -53045,7 +53048,10 @@ export interface components {
         };
         TailscaleConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a tailnet configured in deployment settings. */
+            /**
+             * @description Whether this workspace has a tailnet configured: in the deployment settings or, on a server
+             *     that hosts several workspaces, with the name, client ID and client secret it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
