@@ -463,10 +463,8 @@ pub(super) async fn start_and_layer(
         account_connector(state, oidc, "Doppler", doppler::Config::load);
     let (hetzner, hetzner_schedule) =
         account_connector(state, oidc, "Hetzner", hetzner::Config::load);
-    let terraform = enabled_or_off("Terraform", terraform::Config::load(&state.access, oidc));
-    let terraform_schedule = terraform
-        .clone()
-        .map(|config| tokio::spawn(terraform::schedule(state.pool.clone(), config)));
+    let (terraform, terraform_schedule) =
+        account_connector(state, oidc, "Terraform", terraform::Config::load);
     let kubernetes = enabled_or_off("Kubernetes", kubernetes::Config::load(&state.access, oidc));
     let kubernetes_schedule = kubernetes
         .clone()

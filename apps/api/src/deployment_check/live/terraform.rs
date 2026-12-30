@@ -4,6 +4,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     terraform::{
@@ -116,7 +118,9 @@ async fn check(config: &Config) -> Probe {
             "certificate_unreadable",
             "The Terraform certificate file cannot be read, is not a regular file, exceeds 64 KiB, or holds no PEM certificate. Check OPEN_COMPLIANCE_TERRAFORM_CA_FILE.",
         )
-    } else if token_readable(Path::new(&config.token_file())).await {
+    } else if let Some(path) = config.token_file()
+        && token_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the team token from OPEN_COMPLIANCE_TERRAFORM_TOKEN_FILE.")
     } else {

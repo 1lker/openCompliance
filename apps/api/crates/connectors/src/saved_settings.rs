@@ -88,6 +88,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Snowflake,
     Provider::Supabase,
     Provider::Tailscale,
+    Provider::Terraform,
     Provider::Vercel,
 ];
 
@@ -355,6 +356,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Snowflake
         | Provider::Supabase
         | Provider::Tailscale
+        | Provider::Terraform
         | Provider::Vercel => {
             let mut fields = connection(provider)?.fields.iter();
             fields
