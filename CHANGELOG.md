@@ -6,26 +6,34 @@ data through the last two releases to `main` and restores it onto a new server (
 backup taken before the update into a new install ([Backup, restore, and upgrade](docs/workspace-recovery.md)).
 
 ## Unreleased
-- `oc check plan --server` applies the backup limit and the approved exceptions of your workspace to infrastructure
-  code, also in the GitHub Action (`server` and `token`). It sends nothing about the plan. The new token scope
-  `read_code_check_settings` reads only these settings. Migration `0730_code_check_settings_scope`. See
-  [Check infrastructure code](docs/infrastructure-code.md#use-the-settings-of-your-workspace).
-- The page of an AWS test lists which pull requests of infrastructure code would leave it failed, when their jobs run
-  `oc check plan --report` or the GitHub Action with `report`. The results are no evidence and never change the test's
-  own result. New token scope `push_code_check_results`. Migration `0731_code_check_results`. See
-  [Check infrastructure code](docs/infrastructure-code.md#show-the-result-on-the-tests-page).
-- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
-  workspace from Connectors. Migration `0728_own_account_identities`.
-- Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from
-  Connectors.
-- Shared installations: each workspace can also connect its own Auth0 tenant and tailnet (Tailscale) from Connectors.
-- Shared installations: each workspace can also connect its own 1Password account from Connectors.
-- Shared installations: each workspace can also connect its own KnowBe4 console from Connectors.
-- Shared installations: each workspace can also connect its own Snowflake account from Connectors.
-- Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
-  now also takes its devices off the Devices list and out of endpoint security tests.
-- A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
-  the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
+
+## 0.7.0 (2026-12-30)
+
+Open Compliance is still in **alpha**: keep backups, and read "Before you update" first.
+
+You can go straight to this release from any earlier version; coming from 0.5.0 or older, read "Before you update" of
+0.6.0 too.
+
+**New in this release**
+
+- **Move to a later edition of a framework.** The framework's page compares the two editions and moves your controls.
+- **Shared installations: eight more services connect per workspace.** Notion, Confluence, Kandji (Iru), Auth0,
+  Tailscale, 1Password, KnowBe4 and Snowflake.
+
+**Before you update**
+
+- **Records of a source you removed stop counting.** Where KnowBe4 is turned off, its saved settings are removed or
+  another console was entered, the training it delivered no longer counts, so people can show as not trained. Where the
+  saved settings of a device manager are removed or replaced, its devices leave the Devices list and the endpoint
+  security tests. Training counts again from the next run of KnowBe4.
+- **Back up first**, as before every update ([Before an update](docs/updates.md#before-an-update)). 0.6.0 refuses a
+  database that 0.7.0 has migrated.
+
+**Migrations** the update applies (5):
+`0667_framework_edition_moves`, `0728_own_account_identities`, `0729_replaced_editions_ask_no_test`,
+`0730_code_check_settings_scope`, `0731_code_check_results`.
+
+**Everything that changed**
 
 - A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
   the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
@@ -39,6 +47,27 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Training records that KnowBe4 delivered no longer count in the annual training check, the people list and new-hire
   steps once KnowBe4 is turned off, its saved settings are removed or another console is entered. They count again from
   its next run, and nothing stored is deleted.
+- Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
+  now also takes its devices off the Devices list and out of endpoint security tests.
+- A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
+  the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
+- `oc check plan --server` applies the backup limit and the approved exceptions of your workspace to infrastructure
+  code, also in the GitHub Action (`server` and `token`). It sends nothing about the plan. The new token scope
+  `read_code_check_settings` reads only these settings. Migration `0730_code_check_settings_scope`. See
+  [Check infrastructure code](docs/infrastructure-code.md#use-the-settings-of-your-workspace).
+- The page of an AWS test lists which pull requests of infrastructure code would leave it failed, when their jobs run
+  `oc check plan --report` or the GitHub Action with `report`. The results are no evidence and never change the test's
+  own result. New token scope `push_code_check_results`. Migration `0731_code_check_results`. See
+  [Check infrastructure code](docs/infrastructure-code.md#show-the-result-on-the-tests-page).
+- Importing a policy from a PDF file with very long lines is faster. The text that is read stays the same.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
+  workspace from Connectors. Migration `0728_own_account_identities`.
+- Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from
+  Connectors.
+- Shared installations: each workspace can also connect its own Auth0 tenant and tailnet (Tailscale) from Connectors.
+- Shared installations: each workspace can also connect its own 1Password account from Connectors.
+- Shared installations: each workspace can also connect its own KnowBe4 console from Connectors.
+- Shared installations: each workspace can also connect its own Snowflake account from Connectors.
 
 ## 0.6.0 (2026-12-28)
 
