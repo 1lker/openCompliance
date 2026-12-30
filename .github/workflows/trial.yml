@@ -1,0 +1,43 @@
+name: Trial of the server connection
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { OPEN_COMPLIANCE_VERSION: 0.7.0, OPEN_COMPLIANCE_PORT: 3000, COMPOSE_FILE: "compose.yaml:compose.image.yaml:deploy/compose/approval-example.yaml" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          docker compose up -d --quiet-pull
+          for i in $(seq 60); do curl -sf http://127.0.0.1:3000/api/example/roster > /dev/null && break; sleep 2; done
+          bash trial/server.sh http://127.0.0.1:3000
+      - { id: broken, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@c7e3b189211545c970b3046c60be2cf1f68daecf, with: { plan: actions/check-plan/example/plan.json, source: actions/check-plan/example, server: "http://127.0.0.1:3000", token: "${{ env.BOTH }}", report: production } }
+      - { id: in_order, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@c7e3b189211545c970b3046c60be2cf1f68daecf, with: { plan: trial/infra/plan-false.json, source: trial/infra, server: "http://127.0.0.1:3000", token: "${{ env.BOTH }}", report: staging } }
+      - { id: only_settings, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@c7e3b189211545c970b3046c60be2cf1f68daecf, with: { plan: trial/infra/plan-false.json, source: trial/infra, server: "http://127.0.0.1:3000", token: "${{ env.READ }}" } }
+      - { id: no_push_scope, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@c7e3b189211545c970b3046c60be2cf1f68daecf, with: { plan: trial/infra/plan-false.json, source: trial/infra, server: "http://127.0.0.1:3000", token: "${{ env.READ }}", report: refused } }
+      - { id: no_server, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@c7e3b189211545c970b3046c60be2cf1f68daecf, with: { plan: trial/infra/plan-false.json, source: trial/infra, report: nowhere } }
+      - { id: no_token, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@c7e3b189211545c970b3046c60be2cf1f68daecf, with: { plan: trial/infra/plan-false.json, source: trial/infra, server: "http://127.0.0.1:3000", report: refused } }
+      - { id: wrong_token, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@c7e3b189211545c970b3046c60be2cf1f68daecf, with: { plan: trial/infra/plan-false.json, source: trial/infra, server: "http://127.0.0.1:3000", token: oct_wrong, report: refused } }
+      - { id: server_down, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@c7e3b189211545c970b3046c60be2cf1f68daecf, with: { plan: trial/infra/plan-false.json, source: trial/infra, server: "http://127.0.0.1:3999", token: "${{ env.BOTH }}", report: refused } }
+      - run: |
+          echo "RESULT broken ${{ steps.broken.outcome }}"
+          echo "RESULT in_order ${{ steps.in_order.outcome }}"
+          echo "RESULT only_settings ${{ steps.only_settings.outcome }}"
+          echo "RESULT no_push_scope ${{ steps.no_push_scope.outcome }}"
+          echo "RESULT no_server ${{ steps.no_server.outcome }}"
+          echo "RESULT no_token ${{ steps.no_token.outcome }}"
+          echo "RESULT wrong_token ${{ steps.wrong_token.outcome }}"
+          echo "RESULT server_down ${{ steps.server_down.outcome }}"
+          bash trial/show.sh http://127.0.0.1:3000
+      - name: The token is in no output
+        env: { GH_TOKEN: "${{ github.token }}", GITHUB_ACTION_PATH: "${{ github.workspace }}/actions/check-plan", ACTION_REF: v0.7.0, INPUT_PLAN: actions/check-plan/example/plan.json, INPUT_SOURCE: actions/check-plan/example, INPUT_FRAMEWORKS: "", INPUT_SETTINGS: "", INPUT_ONLY_NEW: "false", INPUT_STRICT: "false", INPUT_SERVER: "http://127.0.0.1:3000", INPUT_REPORT: production, INPUT_OC: "" }
+        run: |
+          code=0; INPUT_TOKEN="$BOTH" GITHUB_STEP_SUMMARY=/tmp/summary GITHUB_OUTPUT=/tmp/output actions/check-plan/run.sh > /tmp/log 2>&1 || code=$?
+          echo "RESULT exit $code, lines $(wc -l < /tmp/log)"
+          docker compose logs app > /tmp/server 2>&1
+          sarif=$(sed -n 's/^sarif=//p' /tmp/output)
+          grep -cF "$BOTH" /tmp/log /tmp/summary /tmp/output /tmp/server "$sarif" || echo "RESULT token found nowhere"
+      - if: failure()
+        run: docker compose logs app | tail -30
