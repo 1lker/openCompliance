@@ -2882,5 +2882,14 @@
     "listConfirmed": "Tenue à la main et confirmée",
     "leftOut": "Exclus de ce test",
     "leftOutHint": "Aucun ne compte comme réussi."
+  },
+  "codeChecks": {
+    "title": "Dans les pull requests",
+    "hint": "D’après le plan, avant son application. Jamais le résultat de ce test.",
+    "failed": "Échouerait",
+    "insufficient_evidence": "Indécidable",
+    "passed": "Réussirait",
+    "before": "Échouait déjà",
+    "excepted": "Couvert par une exception"
   }
 }

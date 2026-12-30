@@ -10,7 +10,7 @@ export default guide({
   eyebrow: "Essential Eight",
   h1: "How to assess the Essential Eight",
   lead: "",
-  updated: "2026-12-16",
+  updated: "2026-12-29",
   facts: [
     ["Publisher", "Australian Signals Directorate (ASD)"],
     ["Scope", "Internet-connected IT networks"],
@@ -51,7 +51,7 @@ export default guide({
   ],
   helps: {
     title: "Prepare with Open Compliance",
-    intro: `<p>The Essential Eight pack groups 126 requirements across maturity levels One to Three.</p>`,
+    intro: `<p>The Essential Eight pack groups 126 requirements across maturity levels One to Three. Choose the level you work towards, and only its requirements count.</p>`,
     points: [
       "Map each strategy’s requirements to the controls your team operates.",
       "Keep restore records with the backup control and assign follow-up tasks for failed recovery tests.",

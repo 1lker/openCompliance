@@ -1,15 +1,17 @@
 //! `oc check plan`: which framework requirements an infrastructure change would break, read from
-//! the JSON of its plan. It needs no server and no token, sends nothing, and never runs
-//! Terraform. An answer about code is no evidence about the running account.
+//! the JSON of its plan. It needs no server and no token, sends nothing unless `--report` asks for
+//! it, and never runs Terraform. An answer about code is no evidence about the running account.
 
 mod fix;
 mod github;
 mod hcl;
+mod identity;
 mod links;
 mod plan;
 mod report;
 mod requirements;
 mod rules;
+mod server;
 mod settings;
 mod source;
 mod verdict;
@@ -26,18 +28,23 @@ use std::{
 use serde_json::Value;
 
 use fix::Fix;
+use identity::Identity;
 use plan::Plan;
 use report::{Excepted, Idle, Line, Repaired, Report};
+use server::{Approved, PullRequest};
 use settings::{Exception, Settings};
 use source::Sources;
 use verdict::{Finding, Since, Verdict};
 
 /// The largest plan read. A plan of a few thousand resources stays below it.
 const MAX_PLAN_BYTES: u64 = 256 * 1024 * 1024;
+/// Longest name of a plan with `--report`, as the server takes it.
+const PLAN_NAME_CHARS: usize = 64;
 /// The exit status when a requirement is broken, or when `--strict` was given and something
 /// could not be decided.
 const EXIT_BROKEN: u8 = 1;
-/// The exit status when nothing could be checked: a job must not take that for a clean plan.
+/// The exit status when nothing could be checked, or when the answer did not reach the server that
+/// `--report` asks for: a job must not take that for a clean plan.
 pub const EXIT_NOT_CHECKED: u8 = 2;
 
 const TITLES_EN: &str = include_str!("../../web/src/i18n/en/test-titles.json");
@@ -85,6 +92,10 @@ struct Options<'a> {
     sarif: Option<&'a Path>,
     /// Whether to print the workflow commands that annotate the code of a pull request.
     annotations: bool,
+    /// Whether to read the limits and approved exceptions of a workspace.
+    server: bool,
+    /// Under which name to send the answer to that workspace, for the page of each test.
+    report: Option<&'a str>,
 }
 
 fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
@@ -99,6 +110,8 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
         summary: None,
         sarif: None,
         annotations: false,
+        server: false,
+        report: None,
     };
     let mut rest = args
         .strip_prefix(&["plan"])
@@ -114,6 +127,15 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
             "--summary" => options.summary = Some(Path::new(rest.next().ok_or("checkUsage")?)),
             "--sarif" => options.sarif = Some(Path::new(rest.next().ok_or("checkUsage")?)),
             "--annotations" => options.annotations = true,
+            "--server" => options.server = true,
+            "--report" => {
+                let plan = rest.next().ok_or("checkUsage")?;
+                let is_name = plan.trim() == plan
+                    && (1..=PLAN_NAME_CHARS).contains(&plan.chars().count())
+                    && !plan.chars().any(char::is_control);
+                options.report = Some(plan).filter(|_| is_name);
+                options.report.ok_or("checkPlanName")?;
+            }
             "--framework" => {
                 let key = rest.next().ok_or("checkUsage")?;
                 settings::framework(key)?;
@@ -128,7 +150,7 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
 }
 
 /// Checks the plan the arguments name. Gives the text to print and the exit status.
-pub fn run(
+pub async fn run(
     args: &[&str],
     as_json: bool,
     turkish: bool,
@@ -148,7 +170,7 @@ pub fn run(
         Some(named) => Some(named.to_owned()),
         None => found.next(),
     };
-    let settings = match &file {
+    let mut settings = match &file {
         Some(file) if options.settings.is_none() && !sources.hold(file) => {
             return Err(Refused::with("checkSettings", sources.inside(file)));
         }
@@ -161,6 +183,15 @@ pub fn run(
         let files = format!("{}, {}", sources.inside(file), sources.inside(unused));
         return Err(Refused::with("checkTwoSettings", files));
     }
+    let workspace = if options.server {
+        Some(server::read().await?)
+    } else {
+        None
+    };
+    if let Some(workspace) = &workspace {
+        settings.limits.meet(workspace.backup_days);
+    }
+    let approved = workspace.as_ref().map(|one| &one.exceptions[..]);
     let frameworks = if options.frameworks.is_empty() {
         settings.frameworks.iter().map(String::as_str).collect()
     } else {
@@ -217,7 +248,21 @@ pub fn run(
                     && one.resource == resource.address
             };
             let exception = settings.exceptions.iter().filter(covers);
-            let exception = exception.max_by_key(|one| one.ends());
+            let in_file = exception.max_by_key(|one| one.ends());
+            let running = approved.and_then(|_| Identity::of(resource, finding.rule));
+            let covers = |one: &&Approved| {
+                verdict != Verdict::InOrder
+                    && one.test == finding.rule
+                    && running.as_ref().is_some_and(|running| one.covers(running))
+            };
+            let on_server = approved.unwrap_or_default().iter().filter(covers);
+            let on_server = on_server.max_by_key(|one| one.ends());
+            // One that has ended in the file does not end what the workspace approved.
+            let exception = match (in_file, on_server) {
+                (Some(one), None) => Some(Excepted::new(one, today)),
+                (Some(one), _) if !one.ended(today) => Some(Excepted::new(one, today)),
+                (_, one) => one.map(Excepted::from),
+            };
             Line {
                 rule: finding.rule,
                 title: title(finding.rule),
@@ -226,7 +271,7 @@ pub fn run(
                 changes: resource.changes,
                 verdict,
                 since,
-                exception: exception.map(|one| Excepted::new(one, today)),
+                exception,
                 // An open question beside a fault is as old as the fault, unless something changed.
                 besides: if verdict == Verdict::Broken
                     && (since == Since::New || !changed.own.is_empty())
@@ -236,7 +281,11 @@ pub fn run(
                     Vec::new()
                 },
                 requirements: requirements[finding.rule].clone(),
-                fix: Fix::of(resource, &finding.seen.broken, settings.limits.backup_days),
+                fix: Fix::of(
+                    resource,
+                    &finding.seen.broken,
+                    settings.limits.backup_days(),
+                ),
                 reasons: match verdict {
                     Verdict::Broken => finding.seen.broken,
                     _ => finding.seen.unclear,
@@ -276,13 +325,16 @@ pub fn run(
     let idle = |one: &&Exception| {
         !requirements[&*one.test].is_empty()
             && !lines.iter().any(|line| {
-                line.exception.is_some() && line.rule == one.test && line.address == one.resource
+                line.verdict != Verdict::InOrder
+                    && line.rule == one.test
+                    && line.address == one.resource
             })
     };
     let report = Report {
         only_new,
         strict,
-        backup_days: settings.limits.backup_days,
+        backup_days: settings.limits.backup_days(),
+        server_exceptions: approved.map(<[_]>::len),
         frameworks: frameworks.iter().map(|key| (*key).to_owned()).collect(),
         idle_exceptions: settings
             .exceptions
@@ -327,12 +379,34 @@ pub fn run(
         fs::write(file, report.sarif(&texts).to_string())
             .map_err(|_| Refused::with("checkOutput", file.display().to_string()))?;
     }
+    let pull_request = options.report.and_then(|_| PullRequest::of_job());
+    let sent = match (options.report, &pull_request) {
+        (Some(plan), Some(pull_request)) => {
+            Some(server::send(pull_request, plan, &report.lines).await)
+        }
+        _ => None,
+    };
+    let note = match &sent {
+        Some(Ok(true)) => Some(texts.text("checkSent")),
+        Some(Ok(false)) => Some(texts.text("checkSentLater")),
+        Some(Err(problem)) => Some(problem.text(messages)),
+        // A job after the merge has nothing to say about a pull request.
+        None => options.report.map(|_| texts.text("checkNoPullRequest")),
+    };
     let mut text = if as_json {
+        let mut answer = report.json(&texts);
+        if options.report.is_some() {
+            answer["sent"] = matches!(sent, Some(Ok(true))).into();
+            answer["sendingNote"] = note.as_deref().into();
+        }
         // The same text in JSON. A log would take the plain one for a command.
-        report.json(&texts).to_string().replace("##[", "##\\u005b")
+        answer.to_string().replace("##[", "##\\u005b")
     } else {
         report::printed(&report.text(&texts))
     };
+    if let Some(note) = note.filter(|_| !as_json) {
+        text = text + "\n" + &note;
+    }
     if options.annotations {
         text = text + "\n" + &report.annotations(&texts);
     }
@@ -340,6 +414,9 @@ pub fn run(
         text,
         if failed {
             ExitCode::from(EXIT_BROKEN)
+        } else if matches!(sent, Some(Err(_))) {
+            // The workspace would go on showing the answer about an earlier commit.
+            ExitCode::from(EXIT_NOT_CHECKED)
         } else {
             ExitCode::SUCCESS
         },

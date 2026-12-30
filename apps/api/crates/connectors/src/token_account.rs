@@ -286,28 +286,28 @@ impl<A: TokenAccount> Connector<A> {
         pool: &PgPool,
         loaded: DateTime<Utc>,
     ) -> Result<(), sqlx::Error> {
-        let look_up = |account: Arc<A>, request| async move {
-            let named = Box::pin(account.named_by_provider());
-            account_identity::look_up(pool, account.workspace(), A::PROVIDER, request, named).await;
+        let look_up = |source: Arc<A>, request| async move {
+            let named = Box::pin(source.named_by_provider());
+            account_identity::look_up(pool, source.workspace(), A::PROVIDER, request, named).await;
         };
-        if let Self::Workspace(account) = self {
-            let workspace = account.workspace();
+        if let Self::Workspace(source) = self {
+            let workspace = source.workspace();
             let request = account_identity::claim(pool, workspace, A::PROVIDER, loaded).await?;
             if let Some(request) = request {
-                look_up(account.clone(), request).await;
+                look_up(source.clone(), request).await;
             }
             return Ok(());
         }
         while let Some((workspace, request)) =
             account_identity::claim_own(pool, A::PROVIDER, A::TOKEN).await?
         {
-            let account = {
+            let source = {
                 let mut connection = pool.acquire().await?;
                 self.for_workspace(&mut connection, &workspace).await?
             };
             // Removed or turned off since the claim, which lapses by itself.
-            if let Some(account) = account {
-                look_up(account, request).await;
+            if let Some(source) = source {
+                look_up(source, request).await;
             }
         }
         Ok(())

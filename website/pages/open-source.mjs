@@ -8,7 +8,7 @@ const rows = [
   ["Where your evidence and credentials live", "Your infrastructure only", "The vendor's infrastructure"],
   ["Price", "Free (Apache 2.0); you pay for your server", "Annual subscription, often priced by company size, seats or frameworks"],
   ["Source code", "Open: read every check, mapping and rule", "Closed"],
-  ["Add a framework or check", "Import a pack or write a check yourself, or contribute it", "Request it from the vendor"],
+  ["Add a framework or check", "Import a pack, build a test on your own data, or contribute a check", "Request it from the vendor"],
   ["Auditor network and services", "Bring your own auditor", "Often bundled or referred"],
   ["Upgrades, backups and uptime", "You run them (one-step installs and nightly backups help)", "The vendor runs them"],
   ["Support", "Community on GitHub", "Vendor support team"],

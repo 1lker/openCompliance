@@ -2882,5 +2882,14 @@
     "listConfirmed": "Mantida manualmente e confirmada",
     "leftOut": "Fora deste teste",
     "leftOutHint": "Nenhum deles conta como aprovado."
+  },
+  "codeChecks": {
+    "title": "Em pull requests",
+    "hint": "Do plano, antes de ser aplicado. Nunca é o resultado deste teste.",
+    "failed": "Falharia",
+    "insufficient_evidence": "Não é possível decidir",
+    "passed": "Passaria",
+    "before": "Já falhava",
+    "excepted": "Coberto por uma exceção"
   }
 }

@@ -1319,6 +1319,42 @@ async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flig
         assert!(!snaps[0].1.records.is_empty());
     }
 
+    // What was read before its settings were removed counts no more, also once they are back, until
+    // the next read. The record itself stays.
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        let mut snaps = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        let (_, mut next) = snaps.remove(0);
+        for removal in [
+            "INSERT INTO connector_settings_removals (workspace_id, provider, removed_by_member_id)
+             VALUES ($1, 'knowbe4', 'priya')",
+            "UPDATE connector_settings_removals SET restored_at = statement_timestamp()
+              WHERE workspace_id = $1 AND provider = 'knowbe4'",
+        ] {
+            sqlx::query(removal)
+                .bind(&workspace)
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+            let left = training_roster::latest(&mut conn, &workspace)
+                .await
+                .unwrap();
+            assert!(left.is_empty(), "{left:?}");
+        }
+        let stored = "SELECT count(*) FROM training_completion_snapshots WHERE workspace_id = $1";
+        assert_eq!(count(&pool, stored, &workspace).await, 1);
+        next.as_of = Utc::now();
+        training_roster::record(&mut conn, &workspace, Provider::Knowbe4, &next)
+            .await
+            .unwrap();
+        let counted = training_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap();
+        assert_eq!(counted, [(Provider::Knowbe4, next)]);
+    }
+
     // 7. Claim taken while an existing inventory row is connected (`inventory_fence = Some(t)`)
     //    also refuses to commit after a subsequent disconnect.
     let claim_before_second_disconnect = {

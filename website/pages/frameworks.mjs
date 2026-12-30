@@ -41,6 +41,9 @@ export default {
     })}
   </div>
   <div class="prose fw-more">
+    <h2>Reuse your work for the next framework</h2>
+    <p>When you add another framework, its page suggests which of the controls you already have may answer its requirements, and what each suggestion rests on. Nothing counts until a person accepts it.</p>
+    <p>Where a framework has levels, such as CMMC, FedRAMP, NIST SP 800-53 and Essential Eight, choose yours and only its requirements count. A single requirement can be marked as not applicable, with the reason on record for your auditor.</p>
     <h2>Need another framework?</h2>
     <p>A framework pack is a JSON file of requirements with identifiers, titles and parents. Import your own, such as an internal control set or a customer's security schedule, and map your controls to it. The <a href="${site.repo}/blob/main/docs/framework-packs.md">framework pack format</a> is documented in the repository, and new shipped packs are welcome as pull requests.</p>
     <p>Packs for copyrighted standards, such as SOC 2 and ISO/IEC 27001, carry identifiers, short headings and summaries in our own words, never the text of the standard. Packs for public-domain and openly licensed sources, such as NIST and US federal regulations, carry the official text.</p>
