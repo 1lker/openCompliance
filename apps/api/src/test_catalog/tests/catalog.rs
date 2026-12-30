@@ -250,6 +250,28 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
     let entries = catalog["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 0, "nothing is selected yet");
 
+    // What a pull request's job sent about the test, which no auditor sees.
+    sqlx::query(
+        "WITH token AS (
+             INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+                                     created_by_member_id, expires_at, request_id)
+             VALUES ($1, substr(md5($1), 1, 16), decode(repeat('00', 32), 'hex'), 'Code checks',
+                     ARRAY['push_code_check_results'], 'operator',
+                     statement_timestamp() + interval '1 day', 'code-checks')
+             RETURNING id
+         ), report AS (
+             INSERT INTO code_check_reports (workspace_id, url, plan, run, api_token_id)
+             SELECT $1, 'https://github.com/acme/infra/pull/7', 'production', 1, id FROM token
+             RETURNING url, plan
+         )
+         INSERT INTO code_check_results
+         SELECT $1, url, plan, $2, 'failed', true, false, ARRAY['aws_instance.web'], 1 FROM report",
+    )
+    .bind(&workspace)
+    .bind(GITHUB)
+    .execute(&pool)
+    .await
+    .unwrap();
     select_for_reviewer(&pool, &workspace, "reviewer", &selected).await;
     let (_, catalog) = get(&app, "/api/test-catalog", &reviewer).await;
     let entries = catalog["entries"].as_array().unwrap();
@@ -280,6 +302,7 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
     assert_eq!(detail["runs"].as_array().unwrap().len(), 1);
     assert_eq!(detail["runs"][0]["checkId"], selected);
     assert_eq!(detail["controls"], json!([]));
+    assert_eq!(detail["codeChecks"], json!([]));
     let (status, _) = get(
         &app,
         &format!("/api/test-catalog/{GITHUB}?after={unselected}"),
@@ -292,6 +315,7 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
 
     let (_, operator_detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
     assert_eq!(operator_detail["runs"].as_array().unwrap().len(), 2);
+    assert_eq!(operator_detail["codeChecks"][0]["pullRequest"], 7);
 
     for cookie in [&tester, &participant] {
         for path in [

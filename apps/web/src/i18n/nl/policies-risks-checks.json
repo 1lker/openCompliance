@@ -2327,6 +2327,8 @@
     "connection": "Verbinding",
     "sourceDisconnected": "De bron van deze test is niet verbonden",
     "sourceDisconnectedHint": "Verbind de bron en wacht op één verzameling om de test te bewerken.",
+    "sourceWaits": "De bron van deze test is niet gelezen sinds deze is verbonden",
+    "sourceWaitsHint": "De test wordt na de volgende lezing uitgevoerd en kan dan worden bewerkt.",
     "openConnectors": "Connectors openen",
     "sourcesFailed": "De verbonden bronnen konden niet worden geladen.",
     "loadingSources": "Verbonden bronnen laden",

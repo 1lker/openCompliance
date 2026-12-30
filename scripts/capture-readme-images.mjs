@@ -36,6 +36,9 @@ const ENGAGEMENT = "SOC 2 change approval review, December 2026";
 // The same browser identity on every machine, so the search field's shortcut hint does not change.
 const USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+/** How far left of the middle the pointer scrolls the list, so it is not over the record's panel. */
+const SCROLL_BACK_OFFSET = 120;
+
 const browser = await chromium.launch();
 const dataUrl = (buffer) => `data:image/png;base64,${buffer.toString("base64")}`;
 
@@ -65,6 +68,11 @@ async function session(width, height, mode) {
     await page.getByText(ready).first().waitFor({ state: "visible", timeout: 30_000 });
     await page.waitForLoadState("networkidle").catch(() => {});
     await page.locator('[aria-busy="true"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
+    if (open) {
+      // Opening a record moves the list behind it a little, which cuts the first group's heading.
+      await page.mouse.move(width / 2 - SCROLL_BACK_OFFSET, height / 2);
+      await page.mouse.wheel(0, -height);
+    }
     await page.mouse.move(width - 1, height - 1);
     await page.waitForTimeout(600);
     return page.screenshot();

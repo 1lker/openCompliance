@@ -2821,5 +2821,14 @@
     "listConfirmed": "Kept by hand and confirmed",
     "leftOut": "Left out of this test",
     "leftOutHint": "None of them counts as passed."
+  },
+  "codeChecks": {
+    "title": "In pull requests",
+    "hint": "From the plan, before it is applied. Never this test's result.",
+    "failed": "Would fail",
+    "insufficient_evidence": "Can't be decided",
+    "passed": "Would pass",
+    "before": "Failed before",
+    "excepted": "Covered by an exception"
   }
 }

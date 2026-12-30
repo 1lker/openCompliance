@@ -28,7 +28,7 @@ use crate::{
         },
         schedule::POLL_INTERVAL,
     },
-    control_register::PAGE_SIZE,
+    control_register::{PAGE_SIZE, health::source_connected},
     custom_lists::{self, ColumnType, ListRecord, Sent},
     device_roster,
     hr_roster::{self, Latest, Status},
@@ -633,6 +633,36 @@ pub(super) async fn collected(
         outdated: collected.collected_at < oldest,
         ..collected
     }))
+}
+
+/// Whether `source`, which has no collection that counts, is connected all the same and waits for
+/// its next read: it was never read, or not since its connector was connected again. A list is
+/// never waited for, since its sender decides when it comes.
+pub(super) async fn awaits_read(
+    connection: &mut PgConnection,
+    workspace: &str,
+    source: Source,
+) -> Result<bool, sqlx::Error> {
+    if source == Source::CustomList {
+        return Ok(false);
+    }
+    if source == Source::People {
+        let (latest, active) =
+            hr_roster::latest_with_active_providers(connection, workspace).await?;
+        return Ok(matches!(latest, Latest::None) && !active.is_empty());
+    }
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {connected} AND NOT EXISTS (
+             SELECT 1 FROM asset_syncs
+             WHERE workspace_id = $1 AND provider = $2 AND kind = $3 AND NOT {gone})",
+        connected = source_connected("$1", "$2"),
+        gone = source_gone("$1", "$2", "attempted_at", "statement_timestamp()"),
+    )))
+    .bind(workspace)
+    .bind(source.provider().as_str())
+    .bind(source.kind())
+    .fetch_one(connection)
+    .await
 }
 
 /// What a test reads: its source's latest collection and, when it compares with a second source,

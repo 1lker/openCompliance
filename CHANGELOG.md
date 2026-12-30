@@ -6,6 +6,14 @@ data through the last two releases to `main` and restores it onto a new server (
 backup taken before the update into a new install ([Backup, restore, and upgrade](docs/workspace-recovery.md)).
 
 ## Unreleased
+- `oc check plan --server` applies the backup limit and the approved exceptions of your workspace to infrastructure
+  code, also in the GitHub Action (`server` and `token`). It sends nothing about the plan. The new token scope
+  `read_code_check_settings` reads only these settings. Migration `0730_code_check_settings_scope`. See
+  [Check infrastructure code](docs/infrastructure-code.md#use-the-settings-of-your-workspace).
+- The page of an AWS test lists which pull requests of infrastructure code would leave it failed, when their jobs run
+  `oc check plan --report` or the GitHub Action with `report`. The results are no evidence and never change the test's
+  own result. New token scope `push_code_check_results`. Migration `0731_code_check_results`. See
+  [Check infrastructure code](docs/infrastructure-code.md#show-the-result-on-the-tests-page).
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
   workspace from Connectors. Migration `0728_own_account_identities`.
 - Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from
@@ -14,6 +22,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Shared installations: each workspace can also connect its own 1Password account from Connectors.
 - Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
   now also takes its devices off the Devices list and out of endpoint security tests.
+- A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
+  the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
 
 - A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
   the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
@@ -21,6 +31,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   apply, and the chosen level goes on. Lists, evidence requests, My work and new applicability statements go by the
   edition in use, also for a custom framework that was published again in the editor. Migration
   `0667_framework_edition_moves`.
+- A workspace that moved to a later edition of a shipped framework and then switched every shipped framework off counts
+  every test again. The earlier edition still left out the tests that belong to a framework. Migration
+  `0729_replaced_editions_ask_no_test`.
 
 ## 0.6.0 (2026-12-28)
 

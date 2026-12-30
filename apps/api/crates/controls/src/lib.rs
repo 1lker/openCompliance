@@ -9,6 +9,7 @@ pub mod check_basis;
 pub mod check_drafts;
 pub mod check_review;
 pub mod check_review_store;
+pub mod code_checks;
 pub mod connector_record;
 pub mod control_register;
 pub mod custom_lists;
