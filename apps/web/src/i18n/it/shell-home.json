@@ -2240,6 +2240,7 @@
     "failed": "Impossibile caricare le note di rilascio",
     "onGitHub": "Versioni su GitHub",
     "news": {
+      "laterEdition": "Passare a una nuova edizione",
       "chooseMenu": "Scegliere il menu del team",
       "knownExploited": "Vulnerabilità sfruttate",
       "ownData": "Test sui propri dati",

@@ -2199,6 +2199,7 @@
     "failed": "Could not load the changelog",
     "onGitHub": "Releases on GitHub",
     "news": {
+      "laterEdition": "Move to a later edition",
       "chooseMenu": "Choose the team's menu",
       "knownExploited": "Exploited vulnerabilities",
       "ownData": "Tests on your own data",
