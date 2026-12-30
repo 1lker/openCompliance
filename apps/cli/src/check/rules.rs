@@ -14,45 +14,19 @@ mod ports;
 mod servers;
 mod services;
 
+pub use open_compliance_posture::code_tests::ALL as RULES;
+use open_compliance_posture::code_tests::{
+    BUCKETS_NOT_PUBLIC, DATABASES_BACKED_UP, DATABASES_ENCRYPTED, DATABASES_NOT_PUBLIC,
+    DISTRIBUTIONS_HTTPS, FILE_SYSTEMS_ENCRYPTED, FUNCTION_URLS_SIGNED_IN, KEYS_ROTATE,
+    METADATA_TOKENS, NO_ADMIN_PORTS, NO_FULL_ADMIN, NO_HIGH_RISK_PORTS, QUEUES_NOT_PUBLIC,
+    TOPICS_NOT_PUBLIC, VOLUMES_ENCRYPTED,
+};
+
 use super::{
     plan::{Earlier, Plan, Resource, Setting},
     settings::Limits,
     verdict::{Finding, Reason, Seen, Verdict},
 };
-
-const BUCKETS_NOT_PUBLIC: &str = "aws-s3-buckets-not-public";
-const NO_ADMIN_PORTS: &str = "aws-ec2-no-admin-ports-open";
-const NO_HIGH_RISK_PORTS: &str = "aws-ec2-no-high-risk-ports-open";
-const DATABASES_NOT_PUBLIC: &str = "aws-rds-not-public";
-const DATABASES_ENCRYPTED: &str = "aws-rds-encrypted";
-const DATABASES_BACKED_UP: &str = "aws-rds-backups-enabled";
-const NO_FULL_ADMIN: &str = "aws-iam-no-full-admin-custom-policies";
-const QUEUES_NOT_PUBLIC: &str = "aws-sqs-queue-policy-not-public";
-const TOPICS_NOT_PUBLIC: &str = "aws-sns-topic-policy-not-public";
-const METADATA_TOKENS: &str = "aws-ec2-imdsv2-required";
-const VOLUMES_ENCRYPTED: &str = "aws-ec2-ebs-volumes-encrypted";
-const FILE_SYSTEMS_ENCRYPTED: &str = "aws-efs-encrypted";
-const KEYS_ROTATE: &str = "aws-kms-key-rotation-enabled";
-const DISTRIBUTIONS_HTTPS: &str = "aws-cloudfront-https-only";
-const FUNCTION_URLS_SIGNED_IN: &str = "aws-lambda-function-url-auth";
-
-pub const RULES: [&str; 15] = [
-    BUCKETS_NOT_PUBLIC,
-    NO_ADMIN_PORTS,
-    NO_HIGH_RISK_PORTS,
-    DATABASES_NOT_PUBLIC,
-    DATABASES_ENCRYPTED,
-    DATABASES_BACKED_UP,
-    NO_FULL_ADMIN,
-    QUEUES_NOT_PUBLIC,
-    TOPICS_NOT_PUBLIC,
-    METADATA_TOKENS,
-    VOLUMES_ENCRYPTED,
-    FILE_SYSTEMS_ENCRYPTED,
-    KEYS_ROTATE,
-    DISTRIBUTIONS_HTTPS,
-    FUNCTION_URLS_SIGNED_IN,
-];
 
 /// Every test's answer for every resource it applies to, in the order of the plan.
 pub fn judge(plan: &Plan, limits: &Limits) -> Vec<Finding> {

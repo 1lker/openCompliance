@@ -6,6 +6,7 @@
 //!
 //! The crate uses no other crate of ours and no cloud SDK, so the command line client can link it.
 
+pub mod code_tests;
 pub mod database;
 pub mod encryption_keys;
 pub mod identity_policy;

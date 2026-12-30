@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::{
     fix::Fix,
     requirements::Requirement,
+    server::Approved,
     settings::Exception,
     verdict::{Reason, Since, Verdict},
 };
@@ -44,6 +45,11 @@ impl Line {
         Some(&self.fix).filter(|fix| !self.is_excepted() && !fix.is_empty())
     }
 
+    /// Whether the change brings the result or makes it worse.
+    pub fn is_new(&self) -> bool {
+        self.verdict != Verdict::InOrder && self.since == Since::New
+    }
+
     /// Whether the change brings the result an exception covers, or makes it worse.
     fn outgrew_exception(&self) -> bool {
         self.is_excepted() && self.since == Since::New
@@ -52,17 +58,38 @@ impl Line {
 
 /// The exception of a finding. The finding keeps its result.
 pub struct Excepted {
-    owner: String,
-    reason: String,
+    by: By,
     ends: String,
     ended: bool,
+}
+
+/// Where an exception stands.
+enum By {
+    /// In the settings file.
+    File { owner: String, reason: String },
+    /// On the server, under this ID. Its owner and reason stay there.
+    Server { id: String },
+}
+
+impl From<&Approved> for Excepted {
+    fn from(approved: &Approved) -> Self {
+        Self {
+            by: By::Server {
+                id: approved.id.clone(),
+            },
+            ends: approved.ends().date_naive().to_string(),
+            ended: false,
+        }
+    }
 }
 
 impl Excepted {
     pub fn new(exception: &Exception, today: NaiveDate) -> Self {
         Self {
-            owner: exception.owner.clone(),
-            reason: exception.reason.clone(),
+            by: By::File {
+                owner: exception.owner.clone(),
+                reason: exception.reason.clone(),
+            },
             ends: exception
                 .ends()
                 .map(|ends| ends.to_string())
@@ -85,6 +112,8 @@ pub struct Report {
     /// Whether what cannot be decided makes it fail.
     pub strict: bool,
     pub backup_days: u16,
+    /// How many exceptions the server gave, when it was asked.
+    pub server_exceptions: Option<usize>,
     /// The chosen frameworks, none for all of them.
     pub frameworks: Vec<String>,
     pub lines: Vec<Line>,
@@ -276,17 +305,21 @@ impl Report {
             beside.push(format!("{} {reasons}", texts.text("checkBesides")));
         }
         if let Some(one) = &line.exception {
-            let key = if one.ended {
-                "checkExceptionEnded"
-            } else {
-                "checkExceptionUntil"
-            };
-            let values = [
-                ("ends", one.ends.clone()),
-                ("owner", one.owner.clone()),
-                ("reason", one.reason.clone()),
-            ];
-            beside.push(texts.fill(key, &values));
+            let ends = ("ends", one.ends.clone());
+            beside.push(match &one.by {
+                By::Server { id } => {
+                    texts.fill("checkExceptionServer", &[ends, ("id", id.clone())])
+                }
+                By::File { owner, reason } => {
+                    let key = if one.ended {
+                        "checkExceptionEnded"
+                    } else {
+                        "checkExceptionUntil"
+                    };
+                    let values = [ends, ("owner", owner.clone()), ("reason", reason.clone())];
+                    texts.fill(key, &values)
+                }
+            });
             if line.outgrew_exception() {
                 beside.push(texts.text("checkExceptionOutgrown"));
             }
@@ -404,6 +437,9 @@ impl Report {
         if let Some(file) = &self.settings {
             let _ = write!(settings, " ({file})");
         }
+        if let Some(count) = self.server_exceptions {
+            let _ = write!(settings, ", server exceptions = {count}");
+        }
         settings
     }
 
@@ -446,6 +482,7 @@ impl Report {
                 "strict": self.strict,
                 "onlyNew": self.only_new,
                 "backupDays": self.backup_days,
+                "serverExceptions": self.server_exceptions,
                 "frameworks": self.frameworks,
             },
             "idleExceptions": self.idle_exceptions.iter().map(|one| json!({
@@ -468,13 +505,20 @@ impl Report {
                     "code": Some(fix.code().collect::<Vec<_>>().join("\n")).filter(|code| !code.is_empty()),
                     "advice": Some(fix.advice(texts)).filter(|advice| !advice.is_empty()),
                 })),
-                "exception": line.exception.as_ref().map(|one| json!({
-                    "owner": plain(&one.owner),
-                    "reason": plain(&one.reason),
-                    "ends": one.ends,
-                    "ended": one.ended,
-                    "newOrWorse": line.outgrew_exception(),
-                })),
+                "exception": line.exception.as_ref().map(|one| {
+                    let (owner, reason, id) = match &one.by {
+                        By::File { owner, reason } => (Some(owner), Some(reason), None),
+                        By::Server { id } => (None, None, Some(id)),
+                    };
+                    json!({
+                        "owner": owner.map(|owner| plain(owner)),
+                        "reason": reason.map(|reason| plain(reason)),
+                        "serverId": id.map(|id| plain(id)),
+                        "ends": one.ends,
+                        "ended": one.ended,
+                        "newOrWorse": line.outgrew_exception(),
+                    })
+                }),
                 "requirements": line.requirements.iter().map(|requirement| json!({
                     "framework": requirement.framework,
                     "edition": requirement.edition,

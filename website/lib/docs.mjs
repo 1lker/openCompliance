@@ -51,7 +51,7 @@ const groups = {
     "first-audit", "internal-audits", "approval-example", "evidence-documents", "signature-requests",
     "offline-verification", "trust-center",
   ],
-  integration: ["api", "embedding", "cli", "ai-drafting"],
+  integration: ["api", "embedding", "cli", "infrastructure-code", "ai-drafting"],
   operate: [
     "operations", "sign-in-and-access", "saml", "permissions",
     "notifications", "workspace-recovery", "recovery-drill",

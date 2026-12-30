@@ -134,7 +134,7 @@ pub(crate) fn rule_provider_sql(rule_expr: &str) -> String {
 /// its automated source in [`health_join`]: no member has it stopped (disconnected, turned off or
 /// without its settings), and its newest health event, or without one its inventory, says it is set
 /// up. False without a provider.
-pub(crate) fn source_connected(workspace: &str, provider: &str) -> String {
+pub fn source_connected(workspace: &str, provider: &str) -> String {
     format!(
         "({provider} IS NOT NULL
           AND connector_stopped_at({workspace}, {provider}) IS NULL

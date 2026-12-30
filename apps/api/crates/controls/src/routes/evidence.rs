@@ -14,7 +14,7 @@ use open_compliance_core::route_guard::{
 };
 
 use crate::{
-    check_basis, check_drafts, check_review, connector_record, control_register,
+    check_basis, check_drafts, check_review, code_checks, connector_record, control_register,
     evidence_documents, evidence_forms, evidence_prechecks, evidence_upload, external_findings,
     framework_packs, restore_drills, test_applicability,
 };
@@ -295,6 +295,18 @@ pub(super) fn routes() -> ApiRoutes {
                 connector_record::export,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/v1/code-check-settings",
+            route_guard::get(
+                Token(Scope::ReadCodeCheckSettings),
+                check_review::exceptions::code_check::read,
+            ),
+        )
+        .route(
+            "/v1/code-check-results",
+            route_guard::post(Token(Scope::PushCodeCheckResults), code_checks::send)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/v1/frameworks",

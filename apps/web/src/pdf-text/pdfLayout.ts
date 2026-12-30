@@ -128,7 +128,7 @@ const ABBREVIATION = /^\(?\p{L}{1,3}\.\s?(?:\p{L}{1,3}\.\s?)+(?:[\s,;)]|$|(?<=\s
 const CUT_LETTER = /(?:^|[\s(.])\p{L}\.$/u;
 /** What a writer keeps on one line at the start of a text: words cut short, or a number and its unit, with the next word. */
 const KEPT_START = /^(?:\(?(?:\p{L}{1,3}\.\s)+|\d[\d.,]*\s(?=[%‰€$£°]))?\S+/u;
-const LEADERS = /(?:\.\s?){4,}\s*\d*$/u;
+const LEADERS = /(?<!\.\s?)(?:\.\s?){4,}\s*\d*$/u;
 /** What ends a statement or a question, in any script, and not only a part of it. */
 const STATEMENT_END = /[.!?。！？｡؟।]["'”’»)\]」』]?$/u;
 const ASKS = /[?？؟]["'”’»)\]」』]?$/u;
@@ -458,7 +458,7 @@ function mostCommon(values: Iterable<[value: number, weight: number]>): number {
 function joined(text: string, next: string, words: ReadonlySet<string>): string {
   // Most lines end without a hyphen, and looking for the word before it goes over the whole paragraph.
   const isCut = /[-‐]/u.test(text.at(-1) ?? "");
-  const head = isCut ? /([\p{L}]+)[-‐]$/u.exec(text)?.[1] : undefined;
+  const head = isCut ? /(?<!\p{L})(\p{L}+)[-‐]$/u.exec(text)?.[1] : undefined;
   const tail = /^\p{Ll}+/u.exec(next)?.[0];
   if (isCut && /[\p{L}\p{N}]/u.test(text.at(-2) ?? "") && /^[\p{L}\p{N}]/u.test(next) && !SUSPENDED.test(next) && !(head && tail)) return text + next;
   if (head && tail && !SUSPENDED.test(next)) return words.has((head + tail).toLowerCase()) && !words.has(`${head}-${tail}`.toLowerCase()) ? text.slice(0, -1) + next : text + next;
@@ -581,7 +581,7 @@ function cutAt(text: PdfText, edges: number[]): PdfText[] {
   const scale = Math.min(text.size, text.width / widthOf(text.text));
   const gap = text.width - scale * widthOf(text.text);
   let best: { at: number; start: number } | undefined;
-  for (const { index } of text.text.matchAll(/\s+(?=\S)/gu)) {
+  for (const { index } of text.text.matchAll(/(?<!\s)\s+(?=\S)/gu)) {
     const start = text.x + gap + scale * widthOf(text.text.slice(0, index + 1));
     if (index > 0 && (!best || Math.abs(start - edge) < Math.abs(best.start - edge))) best = { at: index, start };
   }

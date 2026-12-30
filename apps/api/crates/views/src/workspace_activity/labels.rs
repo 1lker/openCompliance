@@ -121,6 +121,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("custom_list_created", "List of own records added"),
     ("custom_list_removed", "List of own records removed"),
     ("custom_list_sent", "List of own records sent"),
+    ("code_check_sent", "Code check result sent"),
     ("framework_activated", "Framework turned on"),
     ("framework_deactivated", "Framework turned off"),
     (

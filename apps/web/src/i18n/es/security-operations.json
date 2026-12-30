@@ -2882,5 +2882,14 @@
     "listConfirmed": "Mantenida a mano y confirmada",
     "leftOut": "Excluidos de esta prueba",
     "leftOutHint": "Ninguno cuenta como superado."
+  },
+  "codeChecks": {
+    "title": "En pull requests",
+    "hint": "Según el plan, antes de aplicarlo. Nunca es el resultado de la prueba.",
+    "failed": "Fallaría",
+    "insufficient_evidence": "No se puede decidir",
+    "passed": "Se superaría",
+    "before": "Ya fallaba",
+    "excepted": "Cubierto por una excepción"
   }
 }
