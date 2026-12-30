@@ -9,14 +9,18 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::Utc;
-use open_compliance_connectors::{hr_roster, training_roster};
+use open_compliance_connectors::{
+    hr_roster,
+    token_account::{claim_due, claim_now},
+    training_roster,
+};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    COLLECTOR_VERSION, Config, RunError, RunTrigger, claim_due, claim_now, deadline, observe,
+    COLLECTOR_VERSION, Config, Connector, RunError, RunTrigger, deadline, observe,
     rules::{EXCLUDED_EMAILS, ONBOARDING_GRACE_DAYS, RULE, TRAINING_WINDOW_DAYS},
     run_now, run_scheduled, store_run,
     test_support::{
@@ -228,7 +232,7 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
     let (_dir, key_file) = secret_file();
     let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
 
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
     let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
@@ -590,7 +594,7 @@ async fn permissions_cross_workspace_schedule_disconnect_lease_conflict_and_secr
     let (_dir, key_path) = secret_file();
     let config = Config::fixture(&owner, fake.origin.clone(), key_path.clone());
 
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config.clone())));
     let unconfigured = app(&pool, None);
 
     let priya = sign_in(&pool, &deployment, &owner, "priya", Role::Operator).await;
@@ -761,7 +765,7 @@ async fn permissions_cross_workspace_schedule_disconnect_lease_conflict_and_secr
         &complete_roster(Provider::Rippling, now, Vec::new()),
     )
     .await;
-    let claim = claim_due(&pool, &owner)
+    let claim = claim_due::<Config>(&pool, Some(&owner))
         .await
         .unwrap()
         .expect("overdue schedule should claim");
@@ -867,7 +871,7 @@ async fn paused_installation_refuses_manual_knowbe4_run_with_409_collection_paus
             let (_dir, key_path) = secret_file();
             let config = Config::fixture(&workspace, fake.origin.clone(), key_path);
 
-            let deployment = app(&pool, None).layer(Extension(config));
+            let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
             let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
             {
@@ -915,7 +919,7 @@ async fn undecided_knowbe4_runs_preserve_partial_reasons_unread_scopes_and_last_
     let expected_target_id = config.base_url().to_owned();
     let expected_target_name = config.target_name();
 
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
 
@@ -1131,7 +1135,7 @@ async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flig
     let (_dir, key_file) = secret_file();
     let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
 
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config.clone())));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     // 1. Initial complete run records `training_completion_snapshots` at generation 0.
@@ -1177,7 +1181,7 @@ async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flig
     // 3. Simulate an in-flight KnowBe4 run claimed BEFORE first-ever disconnect (`inventory_fence = None`).
     let claim_before_cycle = {
         let mut tx = pool.begin().await.unwrap();
-        let claim = claim_now(&mut tx, &workspace)
+        let claim = claim_now::<Config>(&mut tx, &workspace)
             .await
             .unwrap()
             .expect("claim before disconnect");
@@ -1355,7 +1359,7 @@ async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flig
     //    also refuses to commit after a subsequent disconnect.
     let claim_before_second_disconnect = {
         let mut tx = pool.begin().await.unwrap();
-        let claim = claim_now(&mut tx, &workspace)
+        let claim = claim_now::<Config>(&mut tx, &workspace)
             .await
             .unwrap()
             .expect("claim before second disconnect");
@@ -1412,7 +1416,10 @@ async fn disconnect_fences_training_snapshot_across_reconnect_and_blocks_in_flig
     .await
     .unwrap();
     assert!(
-        claim_due(&pool, &workspace).await.unwrap().is_none(),
+        claim_due::<Config>(&pool, Some(&workspace))
+            .await
+            .unwrap()
+            .is_none(),
         "claim_due must return None while KnowBe4 is disconnected"
     );
 }

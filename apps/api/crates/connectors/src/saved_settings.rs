@@ -75,6 +75,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Doppler,
     Provider::Jumpcloud,
     Provider::Kandji,
+    Provider::Knowbe4,
     Provider::MongodbAtlas,
     Provider::Netlify,
     Provider::Notion,
@@ -339,6 +340,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Confluence
         | Provider::Doppler
         | Provider::Kandji
+        | Provider::Knowbe4
         | Provider::Netlify
         | Provider::Notion
         | Provider::Onepassword

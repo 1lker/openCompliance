@@ -525,10 +525,8 @@ pub(super) async fn start_and_layer(
     let datadog_schedule = datadog
         .clone()
         .map(|config| tokio::spawn(datadog::schedule(state.pool.clone(), config)));
-    let knowbe4 = enabled_or_off("KnowBe4", knowbe4::Config::load(&state.access, oidc));
-    let knowbe4_schedule = knowbe4
-        .clone()
-        .map(|config| tokio::spawn(knowbe4::schedule(state.pool.clone(), config)));
+    let (knowbe4, knowbe4_schedule) =
+        account_connector(state, oidc, "KnowBe4", knowbe4::Config::load);
     let (onepassword, onepassword_schedule) =
         account_connector(state, oidc, "1Password", onepassword::Config::load);
     let pagerduty = enabled_or_off(
@@ -649,7 +647,9 @@ pub(super) async fn start_and_layer(
                     if let Some(notion) = &notion {
                         let _ = notion.look_up_accounts(&pool, loaded).await;
                     }
-                    check!(knowbe4, Knowbe4);
+                    if let Some(knowbe4) = &knowbe4 {
+                        let _ = knowbe4.look_up_accounts(&pool, loaded).await;
+                    }
                     check!(pagerduty, Pagerduty);
                     check!(snyk, Snyk);
                     check!(rippling, Rippling);

@@ -12,6 +12,8 @@ The **Connect KnowBe4** form asks for **Reporting API address** and **Reporting 
 
 The training check also needs a source of people, chosen under **People**, **Source**. Connected looks like this: the **KnowBe4** row on **Connectors** reads **Connected** and the training check shows a result.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own KnowBe4 console with its own API key, and no other workspace can see or use them.
+
 ## Subscription requirement and Reporting API token
 
 1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundations**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).

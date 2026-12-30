@@ -3,6 +3,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     knowbe4::{Config, SETTINGS, client::ApiKey},
@@ -94,7 +96,9 @@ pub(crate) async fn api_key_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::Knowbe4Connection;
-    if api_key_readable(Path::new(&config.api_key_file())).await {
+    if let Some(path) = config.token_file()
+        && api_key_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the Reporting API key from OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE.")
     } else {

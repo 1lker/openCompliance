@@ -37081,7 +37081,10 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description The console's KnowBe4 regional Reporting API base URL, such as `https://us.api.knowbe4.com`. */
             baseUrl: string | null;
-            /** @description Whether this workspace has a KnowBe4 console connected in deployment settings. */
+            /**
+             * @description Whether this workspace has a KnowBe4 console connected: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the region and the API key it saved.
+             */
             configured: boolean;
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;

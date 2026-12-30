@@ -93,7 +93,7 @@ pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falco
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
 pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
-pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Config>>>;
+pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Connector>>>;
 pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Connector>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
 pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
@@ -377,7 +377,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             knowbe4: parts
                 .extensions
-                .get::<Arc<knowbe4::Config>>()
+                .get::<Arc<knowbe4::Connector>>()
                 .cloned()
                 .map(Extension),
             onepassword: parts
@@ -1245,36 +1245,8 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // KnowBe4 is configured by the deployment for one workspace; before its first run it reads as
-    // configured.
-    let knowbe4_configured =
-        knowbe4::routes::configured_for(&platforms.knowbe4, workspace).is_some();
-    let knowbe4 = if knowbe4_configured {
-        match connector_inventory::collection_state(tx, workspace, Provider::Knowbe4, true)
-            .await
-            .map_err(errors::database_unavailable)?
-        {
-            CollectionState::Connected => match health::current(tx, workspace, Provider::Knowbe4)
-                .await
-                .map_err(errors::database_unavailable)?
-            {
-                HealthState::NotConfigured => HealthState::Configured,
-                recorded => recorded,
-            },
-            CollectionState::NotConfigured | CollectionState::Disconnected => {
-                HealthState::NotConfigured
-            }
-        }
-    } else {
-        HealthState::NotConfigured
-    };
-    let knowbe4_interval_hours = if knowbe4 != HealthState::NotConfigured {
-        knowbe4::interval_hours(tx, workspace)
-            .await
-            .map_err(errors::database_unavailable)?
-    } else {
-        None
-    };
+    let (knowbe4, knowbe4_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.knowbe4).await?;
     let (onepassword, onepassword_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.onepassword).await?;
     // PagerDuty is configured by the deployment for one workspace; before its first run it reads

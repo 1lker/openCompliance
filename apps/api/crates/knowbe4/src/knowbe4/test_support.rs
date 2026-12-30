@@ -15,6 +15,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use open_compliance_connectors::token_account::test_support::asks_host;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
@@ -521,4 +522,22 @@ async fn handle(
     };
     let page = pages[(hit - 1).min(pages.len() - 1)].clone();
     page.into_response()
+}
+
+/// What KnowBe4 answers a Reporting API key of the console with the ID `console`, which has no users
+/// yet. The console a test calls `moved` is served in the EU, any other in the US.
+pub fn own_console(console: &str, uri: &Uri, headers: &HeaderMap) -> Option<Value> {
+    let region = if console.ends_with("moved") {
+        "eu"
+    } else {
+        "us"
+    };
+    if !asks_host(headers, &format!("{region}.api.knowbe4.com")) {
+        return None;
+    }
+    match uri.path() {
+        ACCOUNT_PATH => Some(json!({"id": console, "name": console})),
+        "/v1/users" | "/v1/training/campaigns" | "/v1/training/enrollments" => Some(json!([])),
+        _ => None,
+    }
 }

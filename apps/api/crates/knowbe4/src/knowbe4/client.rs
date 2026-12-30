@@ -6,13 +6,14 @@
 use std::{
     collections::{HashSet, VecDeque},
     fmt,
+    sync::Arc,
     time::Duration,
 };
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::http::retry_after_header;
+use open_compliance_connectors::{http::retry_after_header, http_support::build_accounts_client};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Deserializer, de};
 use serde_json::Value;
 use tokio::{sync::Mutex, time::Instant};
@@ -700,11 +701,12 @@ impl RequestPacer {
 }
 
 /// The KnowBe4 Reporting API client bound to one regional origin.
+#[derive(Clone)]
 pub struct KnowBe4 {
     client: Client,
     origin: Url,
     backoff_unit: Duration,
-    pacer: Option<RequestPacer>,
+    pacer: Option<Arc<RequestPacer>>,
 }
 
 impl fmt::Debug for KnowBe4 {
@@ -717,21 +719,6 @@ impl fmt::Debug for KnowBe4 {
 }
 
 impl super::Config {
-    /// Best-effort account metadata only. Provider responses and credentials stay local.
-    pub async fn verified_account(&self) -> Option<String> {
-        self.account_for(self.active_credential().await?).await
-    }
-
-    pub(super) async fn active_credential(&self) -> Option<ApiKey> {
-        open_compliance_connectors::saved_settings::credential(
-            open_compliance_connectors::connector_contract::Provider::Knowbe4,
-            super::API_KEY_FILE,
-            &self.api_key_file,
-            ApiKey::new,
-        )
-        .await
-    }
-
     pub async fn accepts_replacement(
         &self,
         candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
@@ -743,7 +730,8 @@ impl super::Config {
         self.account_for(value).await.as_deref() == Some(expected)
     }
 
-    async fn account_for(&self, key: ApiKey) -> Option<String> {
+    /// Best-effort account metadata only. Provider responses and credentials stay local.
+    pub(super) async fn account_for(&self, key: ApiKey) -> Option<String> {
         let until = super::deadline();
         let url = self.knowbe4.endpoint_url(ACCOUNT_PATH, &[]);
         let (bytes, _) = self.knowbe4.fetch_json(url, &key, until).await.ok()?;
@@ -758,19 +746,25 @@ impl super::Config {
 
 impl KnowBe4 {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+        let client = build_accounts_client(&origin, REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
             backoff_unit: BACKOFF_UNIT,
-            pacer: Some(RequestPacer::new(SECOND_WINDOW, MINUTE_WINDOW)),
+            pacer: Some(Arc::new(RequestPacer::new(SECOND_WINDOW, MINUTE_WINDOW))),
         })
+    }
+
+    /// The same client for one console at the host of `region`, one of [`REGION_ORIGINS`]. KnowBe4
+    /// limits the requests of each console by itself.
+    pub(super) fn at(mut self, region: &Url) -> Self {
+        // The region has a host name, so this never fails.
+        let _ = self.origin.set_host(region.host_str());
+        self.pacer = self
+            .pacer
+            .map(|_| Arc::new(RequestPacer::new(SECOND_WINDOW, MINUTE_WINDOW)));
+        self
     }
 
     #[cfg(any(test, feature = "test-support"))]

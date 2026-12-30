@@ -16,12 +16,11 @@ use chrono::{DateTime, Utc};
 use open_compliance_connectors::training_roster;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
-#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 use utoipa::ToSchema;
 
 use self::{
-    client::KnowBe4,
+    client::{ApiKey, KnowBe4},
     rules::{Endpoint, Inputs, Outcome, Receipt, RecordedRoster, SourceError},
 };
 use crate::{
@@ -30,12 +29,13 @@ use crate::{
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
+        schedule::LEASE_SECONDS,
         store,
     },
-    connector_inventory::{self, CollectionState, SecretReference},
+    connector_inventory::{self, CollectionState},
     hr_roster,
     test_settings::{self, Settings},
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 pub use self::rules::{CATALOG, JUDGE, PARAMETER_INPUTS, PARAMETERS, RULE};
@@ -55,14 +55,13 @@ pub const SETTINGS: [&str; 3] = [WORKSPACE, BASE_URL, API_KEY_FILE];
 /// The Activity event recorded when an operator triggers a manual KnowBe4 run.
 pub const COLLECTED: &str = "knowbe4_collected";
 
-/// Deployment settings for one workspace's KnowBe4 Reporting API connection. The API key file is
-/// read fresh at run time so rotation requires no restart; neither the file path nor key contents
-/// ever print in `Debug`.
+/// The KnowBe4 console that one workspace reads. The Reporting API key is read fresh at run time so
+/// rotation requires no restart; it never prints in `Debug`.
 pub struct Config {
     workspace: String,
     base_url: String,
     region_label: String,
-    api_key_file: PathBuf,
+    api_key: TokenSource,
     knowbe4: KnowBe4,
 }
 
@@ -77,11 +76,74 @@ impl fmt::Debug for Config {
     }
 }
 
-impl Config {
-    pub fn workspace(&self) -> &str {
+/// The KnowBe4 connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = KnowBe4;
+
+    const PROVIDER: Provider = PROVIDER;
+    const ACCOUNT: &'static str = BASE_URL;
+    const TOKEN: &'static str = API_KEY_FILE;
+    const ORIGIN: &'static str = client::REGION_ORIGINS[0].0;
+
+    fn client(origin: Url) -> Option<KnowBe4> {
+        KnowBe4::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        client::parse_region_origin(account).is_some()
+    }
+
+    fn named(account: String) -> Option<String> {
+        client::parse_region_origin(&account).map(|(origin, _)| client::canonical_base_url(&origin))
+    }
+
+    fn new(workspace: String, base_url: String, api_key: TokenSource, client: KnowBe4) -> Self {
+        let (knowbe4, region_label) = match client::parse_region_origin(&base_url) {
+            Some((origin, label)) => (client.at(&origin), label),
+            // `named` lets no other address through.
+            None => (client, ""),
+        };
+        Self {
+            workspace,
+            base_url,
+            region_label: region_label.to_owned(),
+            api_key,
+            knowbe4,
+        }
+    }
+
+    fn workspace(&self) -> &str {
         &self.workspace
     }
 
+    /// The base URL of the region the console is served in.
+    fn target(&self) -> &str {
+        &self.base_url
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.api_key
+    }
+
+    /// The ID of the console the key belongs to. The region alone does not say whether another key
+    /// opens the same one.
+    async fn named_by_provider(&self) -> Option<String> {
+        self.account_for(self.read_token(ApiKey::new).await?).await
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, RunTrigger::Scheduled, None).await
+    }
+}
+
+impl Config {
     /// Canonical KnowBe4 regional origin without trailing slash (for example
     /// `https://us.api.knowbe4.com`).
     pub fn base_url(&self) -> &str {
@@ -96,16 +158,6 @@ impl Config {
     /// Human-readable target display name for contract checks.
     pub fn target_name(&self) -> String {
         format!("KnowBe4 ({})", self.region_label)
-    }
-
-    /// Where the Reporting API Bearer token is read from; the token itself stays in memory only.
-    pub fn api_key_file(&self) -> String {
-        self.api_key_file.display().to_string()
-    }
-
-    /// Connector inventory secret reference for this deployment bootstrap.
-    pub fn secret_reference(&self) -> SecretReference {
-        SecretReference::file(self.api_key_file())
     }
 
     /// Reads deployment settings at startup. Returns `Ok(None)` when none of the KnowBe4 settings
@@ -137,15 +189,12 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let (origin, label) = read(BASE_URL)
-            .as_deref()
-            .and_then(client::parse_region_origin)
-            .ok_or_else(|| {
-                invalid_setting(
-                    BASE_URL,
-                    "must be one of the five official KnowBe4 HTTPS regional base URLs with no path",
-                )
-            })?;
+        let base_url = read(BASE_URL).and_then(Self::named).ok_or_else(|| {
+            invalid_setting(
+                BASE_URL,
+                "must be one of the five official KnowBe4 HTTPS regional base URLs with no path",
+            )
+        })?;
         let api_key_file = read(API_KEY_FILE)
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
@@ -156,16 +205,9 @@ impl Config {
                     "must name the KnowBe4 Reporting API key file on the server",
                 )
             })?;
-        let base_url = client::canonical_base_url(&origin);
-        let knowbe4 =
-            KnowBe4::new(origin).map_err(|_| io::Error::other("no HTTPS client for KnowBe4"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            base_url,
-            region_label: label.to_owned(),
-            api_key_file,
-            knowbe4,
-        })))
+        let key = TokenSource::File(api_key_file);
+        let client = Self::production()?;
+        Ok(Some(Arc::new(Self::new(workspace, base_url, key, client))))
     }
 
     /// A connector served from a local synthetic HTTP origin in tests.
@@ -179,7 +221,7 @@ impl Config {
             workspace: workspace.to_owned(),
             base_url,
             region_label,
-            api_key_file,
+            api_key: TokenSource::File(api_key_file),
             knowbe4: KnowBe4::new(origin).unwrap().without_pacing(),
         })
     }
@@ -200,7 +242,7 @@ impl Config {
             workspace: workspace.to_owned(),
             base_url,
             region_label,
-            api_key_file,
+            api_key: TokenSource::File(api_key_file),
             knowbe4: KnowBe4::new(origin)
                 .unwrap()
                 .with_backoff_unit(backoff_unit)
@@ -293,7 +335,7 @@ pub async fn observe_latest(
         observed_any: false,
     };
 
-    let key = config.active_credential().await;
+    let key = config.read_token(ApiKey::new).await;
 
     let failure = match key {
         None => {
@@ -390,15 +432,6 @@ impl From<store::StoreError> for RunError {
 /// Deadline for a run holding the schedule lease.
 pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
-}
-
-/// A run's hold on the workspace's schedule row; only the newest claim may record, and a
-/// disconnect or disconnect-and-reconnect after `inventory_fence` invalidates it.
-#[derive(Clone, Debug)]
-pub struct Claim {
-    pub(crate) workspace: String,
-    pub(crate) fence: i64,
-    inventory_fence: Option<DateTime<Utc>>,
 }
 
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
@@ -660,7 +693,9 @@ pub async fn store_run(
     collected: Collected,
 ) -> Result<RunSummary, RunError> {
     training_roster::lock(connection, &config.workspace, PROVIDER).await?;
-    if connector_inventory::disconnected_held(connection, &config.workspace, PROVIDER).await? {
+    if connector_inventory::disconnected_held(connection, &config.workspace, PROVIDER).await?
+        || !config.still_set_up(connection).await?
+    {
         return Err(RunError::Disconnected);
     }
     write_run(connection, config, trigger, member, collected).await
@@ -700,20 +735,6 @@ pub async fn latest_run_decided(
     ))
 }
 
-/// The enabled schedule interval in hours for `workspace`, if any.
-pub async fn interval_hours(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<i32>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT interval_hours FROM knowbe4_check_schedules
-         WHERE workspace_id = $1 AND enabled",
-    )
-    .bind(workspace)
-    .fetch_optional(connection)
-    .await
-}
-
 /// Current recorded connection health for `workspace`.
 pub async fn health(
     connection: &mut PgConnection,
@@ -751,23 +772,24 @@ pub async fn run(
             &mut tx,
             &config.workspace,
             PROVIDER,
-            claim.inventory_fence,
+            claim.connected_at,
         )
         .await?
+            || !config.still_set_up(&mut tx).await?
         {
             return Err(RunError::Disconnected);
         }
-        if !lock_claim(&mut tx, claim).await? {
+        if !token_account::lock_claim::<Config>(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
         let summary = write_run(&mut tx, config, trigger, member, collected).await?;
-        release(&mut tx, claim).await?;
+        token_account::release::<Config>(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(summary)
     }
     .await;
     if recorded.is_err() {
-        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
+        token_account::release_unrecorded::<Config>(pool, claim).await;
     }
     recorded
 }
@@ -802,7 +824,7 @@ pub async fn run_scheduled(
 }
 
 /// Runs a claimed collection with failures logged; a failed run is recorded and the schedule
-/// continues.
+/// continues. Returns whether the database took what the run had to say.
 pub async fn run_logged(
     pool: &PgPool,
     config: &Config,
@@ -810,127 +832,19 @@ pub async fn run_logged(
     deadline: tokio::time::Instant,
     trigger: RunTrigger,
     member: Option<&str>,
-) {
+) -> bool {
     match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
+        Ok(_) | Err(RunError::Disconnected) => true,
         Err(RunError::Superseded) => {
             tracing::warn!(
+                workspace = %claim.workspace,
                 "KnowBe4 run outlived its lease and a later run took it; it recorded nothing"
             );
+            true
         }
-        Err(RunError::Store) => tracing::error!("KnowBe4 run could not be recorded"),
-    }
-}
-
-/// Takes the claim and a fresh lease; `$1` is the lease in seconds.
-const TAKE: &str = "claim_fence = knowbe4_check_schedules.claim_fence + 1,
-     lease_until = statement_timestamp() + make_interval(secs => $1)";
-
-/// Claims the workspace's schedule when enabled, connected, due, and no run currently holds the
-/// lease.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
-        return Ok(None);
-    }
-    let connector_inventory::ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::connected_fence(&mut tx, workspace, PROVIDER).await?
-    else {
-        return Ok(None);
-    };
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "UPDATE knowbe4_check_schedules
-         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-        inventory_fence,
-    });
-    tx.commit().await?;
-    Ok(claim)
-}
-
-pub(crate) async fn claim_now_with_fence(
-    connection: &mut PgConnection,
-    workspace: &str,
-    inventory_fence: Option<DateTime<Utc>>,
-) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(crate::connector_contract::schedule::claim_manual(
-        connection,
-        crate::connector_contract::Provider::Knowbe4,
-        workspace,
-    )
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-        inventory_fence,
-    }))
-}
-
-/// Takes the lease for a manual run in the caller's transaction; returns `None` while another run
-/// holds the lease.
-pub async fn claim_now(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Claim>, sqlx::Error> {
-    let inventory_fence = connector_inventory::changed_at(connection, workspace, PROVIDER).await?;
-    claim_now_with_fence(connection, workspace, inventory_fence).await
-}
-
-async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM knowbe4_check_schedules
-         WHERE workspace_id = $1 AND claim_fence = $2
-         FOR UPDATE",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .fetch_optional(connection)
-    .await?
-    .is_some())
-}
-
-async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE knowbe4_check_schedules SET lease_until = NULL
-         WHERE workspace_id = $1 AND claim_fence = $2",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// Background scheduler loop: polls the workspace's schedule and runs due checks while connected.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let deadline = deadline();
-        match claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => {
-                run_logged(
-                    &pool,
-                    &config,
-                    &claim,
-                    deadline,
-                    RunTrigger::Scheduled,
-                    None,
-                )
-                .await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("KnowBe4 schedule could not be read"),
+        Err(RunError::Store) => {
+            tracing::error!(workspace = %claim.workspace, "KnowBe4 run could not be recorded");
+            false
         }
     }
 }
