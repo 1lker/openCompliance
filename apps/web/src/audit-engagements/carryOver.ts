@@ -92,6 +92,7 @@ export async function readCarryOver(
     signal,
   });
   if (!isRecord(payload) || !isMember(payload.access) || !isAuditEngagement(payload.engagement)
+    || (payload.frameworkEditionInUse !== undefined && !isNonEmptyString(payload.frameworkEditionInUse))
     || !listOf(payload.scopeEntries, (entry) => isRecord(entry) && isProgramRecordId(entry.id)
       && isNonEmptyString(entry.name) && isScopeKind(entry.kind))
     || !listOf(payload.controls, (control) => isNamed(control) && isRevisionNumber((control as { revision?: unknown }).revision))
@@ -146,6 +147,11 @@ export function yearsBetween(from: string, next: string): number {
   return Number(next.slice(0, 4)) - Number(from.slice(0, 4));
 }
 
+/** The earlier engagement's framework, in the edition in use now. */
+function carriedPack({ engagement: { frameworkPack }, frameworkEditionInUse }: EngagementCarryOver): string | undefined {
+  return frameworkPack ? packKey({ ...frameworkPack, edition: frameworkEditionInUse ?? frameworkPack.edition }) : undefined;
+}
+
 /** What the create form starts with when it takes over an earlier engagement. */
 export function carriedValues(source: EngagementCarryOver): CarriedForm {
   const { engagement } = source;
@@ -158,7 +164,7 @@ export function carriedValues(source: EngagementCarryOver): CarriedForm {
     type,
     period: period ?? { from: "", until: "" },
     firm: engagement.auditorFirm ?? "",
-    pack: engagement.frameworkPack ? packKey(engagement.frameworkPack) : undefined,
+    pack: carriedPack(source),
     scopeEntry: source.scopeEntries.map(({ id, kind, name }) => ({ id, kind: kind as ScopeSelectionItem["kind"], name })),
     lead: available.find(({ lead }) => lead)?.person.id,
     otherReviewers: available.filter(({ lead }) => !lead).map(({ person }) => person.id),

@@ -4,6 +4,8 @@ import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { ControlScopeError } from "../controls/transport";
+import { frameworkName } from "../framework-packs/frameworkFamilies";
+import { formatPackEdition } from "../framework-packs/pack-display";
 import { sameAccess } from "../shared/access";
 import { formatDate } from "../ui/format";
 import { ContentStack, PageFailure, TightStack } from "../ui/layout";
@@ -62,6 +64,15 @@ function keptFields(kept: readonly CarriedField[]): string {
   return translate("keptAsYouEnteredFields", { fields: listed(kept.map((field) => names[field])) });
 }
 
+/** That the framework's edition is not the earlier engagement's, unless the operator chose the framework by hand. */
+function replacedEdition({ source, kept }: EarlierEngagement): string[] {
+  const pack = source?.engagement.frameworkPack;
+  if (!pack || !source.frameworkEditionInUse || kept?.includes("pack")) return [];
+  return [translate("earlierFrameworkEditionWasReplaced", {
+    name: frameworkName(pack), from: formatPackEdition(pack), to: formatPackEdition({ ...pack, edition: source.frameworkEditionInUse }),
+  })];
+}
+
 /** Who and what the new engagement does not get, each by name with the reason. */
 function notTakenOver({ reviewers, requests, leftOut }: EngagementCarryOver): string[] {
   const owners = new Map(requests.flatMap(({ owner, ownerAnswers }) => (owner && !ownerAnswers ? [[owner.id, personName(owner)]] : [])));
@@ -91,7 +102,7 @@ export function EarlierEngagementPicker({ access, value, disabled, onChoose, onR
   const kept = value?.kept ?? [];
   const taken = value ? takenOver(value) : [];
   const left = value?.source
-    ? [...(kept.length > 0 ? [keptFields(kept)] : []), ...notTakenOver(value.source), auditT("evidenceAnswersAndApprovalsStayBehind")]
+    ? [...(kept.length > 0 ? [keptFields(kept)] : []), ...replacedEdition(value), ...notTakenOver(value.source), auditT("evidenceAnswersAndApprovalsStayBehind")]
     : [];
   return (
     <ContentStack>

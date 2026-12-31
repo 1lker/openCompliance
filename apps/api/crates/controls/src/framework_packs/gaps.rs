@@ -185,6 +185,10 @@ pub struct GapView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     later_edition: Option<String>,
+    /// The edition in use in place of this earlier one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    edition_in_use: Option<String>,
     /// Editions of this framework that this one took the place of, the latest first. They stay
     /// readable but are listed nowhere else.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -394,6 +398,18 @@ pub async fn requirements(
     } else {
         editions::later_edition(&mut tx, &member, &path, pack.id).await?
     };
+    let edition_in_use = if pack.summary.superseded {
+        editions::edition_in_use(
+            &mut tx,
+            &member.workspace_id,
+            path.origin,
+            &path.framework,
+            &path.edition,
+        )
+        .await?
+    } else {
+        None
+    };
     let earlier_editions = editions::earlier_editions(&mut tx, &member, &path, pack.id).await?;
     let mut decided = applicability::of_pack(&mut tx, &member.workspace_id, pack.id).await?;
     let levels = levels::of_pack(&mut tx, &member.workspace_id, &path, pack.id).await?;
@@ -507,6 +523,7 @@ pub async fn requirements(
     }
     Ok(Json(GapView {
         later_edition,
+        edition_in_use,
         earlier_editions,
         superseded: summary.superseded,
         access: member,
@@ -574,6 +591,7 @@ fn preview_response(
     }
     Ok(Json(GapView {
         later_edition: None,
+        edition_in_use: None,
         earlier_editions: Vec::new(),
         superseded: summary.superseded,
         access,
