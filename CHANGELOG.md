@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A new audit that starts from an earlier one takes the edition of a custom framework that is in use now, not an edition
+  that was replaced since, and the form says so. In the API, `carry-over` names it in `frameworkEditionInUse`.
+- The page of a replaced edition of a framework says which edition it is and links to the one in use
+  (`editionInUse` in the API).
+- The evidence list of a new audit no longer gives the first day of the audit period as the day a policy came into force.
 - Settings > Features shows no switches until the saved choice is read. Before, every feature looked like it was in the
   menu for a moment, and stayed that way when the read failed.
 

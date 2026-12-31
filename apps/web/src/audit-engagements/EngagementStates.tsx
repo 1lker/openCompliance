@@ -72,11 +72,16 @@ export function PeriodAnswerText({ answer, failed = false }: { answer?: RecordPe
   if (answer.status === "unavailable" || !answer.governingDate || !answer.governingDateKind) {
     return <TimeNoteText note="period_unavailable" />;
   }
+  const inPeriod = answer.status === "in_period";
+  // A policy in the period is dated by its first day there, which can be later than the day it came into force.
+  const prefix = inPeriod && answer.governingDateKind === "in_force"
+    ? translate("inForceOn")
+    : governingDateLabels()[answer.governingDateKind];
   return (
     <DueText
       date={answer.governingDate}
-      state={answer.status === "in_period" ? "in_period" : "outside_period"}
-      prefix={governingDateLabels()[answer.governingDateKind]}
+      state={inPeriod ? "in_period" : "outside_period"}
+      prefix={prefix}
     />
   );
 }
