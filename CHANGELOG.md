@@ -14,6 +14,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The evidence list of a new audit no longer gives the first day of the audit period as the day a policy came into force.
 - Settings > Features shows no switches until the saved choice is read. Before, every feature looked like it was in the
   menu for a moment, and stayed that way when the read failed.
+- Support dates of Chrome and ChromeOS run to late April 2027 (versions 161 to 167), and Tomcat 9.0 has its end date,
+  31 March 2027. Which ChromeOS release is the latest or the previous one now follows Google's schedule: from 6 January
+  2027 a device still on ChromeOS 156 fails that test.
 
 ## 0.7.0 (2026-12-30)
 
