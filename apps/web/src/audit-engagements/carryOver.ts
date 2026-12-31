@@ -148,7 +148,7 @@ export function yearsBetween(from: string, next: string): number {
 }
 
 /** The earlier engagement's framework, in the edition in use now. */
-function carriedPack({ engagement: { frameworkPack }, frameworkEditionInUse }: EngagementCarryOver): string | undefined {
+export function carriedPack({ engagement: { frameworkPack }, frameworkEditionInUse }: EngagementCarryOver): string | undefined {
   return frameworkPack ? packKey({ ...frameworkPack, edition: frameworkEditionInUse ?? frameworkPack.edition }) : undefined;
 }
 
