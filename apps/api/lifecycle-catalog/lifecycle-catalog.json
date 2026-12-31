@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
-  "catalogVersion": "2026-12-08.1",
-  "note": "Versioned operating system, managed runtime, and browser end-of-support and N / N-1 release currency catalog read solely from each vendor's own lifecycle page on 2026-12-07 and 2026-12-08. Where a vendor publishes only a support end month and year, endOfSupportDate records the last calendar day of that named month. Entries whose vendor publishes no fixed end-of-support date set endOfSupportDate to null with noPublishedEndDateReason and evaluate as insufficient evidence for ISM-1501 / ISM-1905 / ISM-1704. Every operating system entry also records releaseCurrency (latest, previous, or older) or noReleaseCurrencyReason for ISM-1407 (ML3), judged separately from vendor end-of-support.",
+  "catalogVersion": "2026-12-31.1",
+  "note": "Versioned operating system, managed runtime, and browser end-of-support and N / N-1 release currency catalog read solely from each vendor's own lifecycle page on the day in its dateRead. Where a vendor publishes only a support end month and year, endOfSupportDate records the last calendar day of that named month. Entries whose vendor publishes no fixed end-of-support date set endOfSupportDate to null with noPublishedEndDateReason and evaluate as insufficient evidence for ISM-1501 / ISM-1905 / ISM-1704. Every operating system entry also records releaseCurrency (latest, previous, or older), noReleaseCurrencyReason, or, for ChromeOS, the stableDate from which latest and previous follow on the day of the run, for ISM-1407 (ML3), judged separately from vendor end-of-support.",
   "entries": [
     {
       "id": "aws-ssm-amazon-linux-ami-2018-03",
@@ -7674,10 +7674,10 @@
       "versionMatch": "exact",
       "imageFamily": null,
       "licenses": [],
-      "endOfSupportDate": null,
-      "noPublishedEndDateReason": "Apache Tomcat does not publish a fixed future end-of-life date for active branch Tomcat 9.0.x.",
+      "endOfSupportDate": "2027-03-31",
+      "noPublishedEndDateReason": null,
       "sourceUrl": "https://tomcat.apache.org/whichversion.html",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-31"
     },
     {
       "id": "azure-rt-tomcat-9-0-java17",
@@ -7689,10 +7689,10 @@
       "versionMatch": "exact",
       "imageFamily": null,
       "licenses": [],
-      "endOfSupportDate": null,
-      "noPublishedEndDateReason": "Apache Tomcat does not publish a fixed future end-of-life date for active branch Tomcat 9.0.x.",
+      "endOfSupportDate": "2027-03-31",
+      "noPublishedEndDateReason": null,
       "sourceUrl": "https://tomcat.apache.org/whichversion.html",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-31"
     },
     {
       "id": "azure-rt-tomcat-9-0-java21",
@@ -7704,10 +7704,10 @@
       "versionMatch": "exact",
       "imageFamily": null,
       "licenses": [],
-      "endOfSupportDate": null,
-      "noPublishedEndDateReason": "Apache Tomcat does not publish a fixed future end-of-life date for active branch Tomcat 9.0.x.",
+      "endOfSupportDate": "2027-03-31",
+      "noPublishedEndDateReason": null,
       "sourceUrl": "https://tomcat.apache.org/whichversion.html",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-31"
     },
     {
       "id": "azure-rt-tomcat-10-1-java17",
@@ -8594,7 +8594,7 @@
       "releaseCurrency": "older",
       "noReleaseCurrencyReason": null,
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=150",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-31"
     },
     {
       "id": "gws-device-chromeos-151",
@@ -8693,10 +8693,9 @@
       "licenses": [],
       "endOfSupportDate": "2026-11-18",
       "noPublishedEndDateReason": null,
-      "releaseCurrency": "previous",
-      "noReleaseCurrencyReason": null,
+      "stableDate": "2026-10-21",
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=158",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-30"
     },
     {
       "id": "gws-device-chromeos-157",
@@ -8727,10 +8726,9 @@
       "licenses": [],
       "endOfSupportDate": "2027-01-06",
       "noPublishedEndDateReason": null,
-      "releaseCurrency": "latest",
-      "noReleaseCurrencyReason": null,
+      "stableDate": "2026-11-18",
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=160",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-30"
     },
     {
       "id": "gws-device-chromeos-159",
@@ -8747,7 +8745,7 @@
       "releaseCurrency": null,
       "noReleaseCurrencyReason": "ChromeOS 159 is a Beta-only milestone outside the 4-week even-milestone ChromeOS Stable N / N-1 track.",
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=159",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-29"
     },
     {
       "id": "gws-device-chromeos-160",
@@ -8761,10 +8759,125 @@
       "licenses": [],
       "endOfSupportDate": "2027-09-01",
       "noPublishedEndDateReason": null,
-      "releaseCurrency": null,
-      "noReleaseCurrencyReason": "ChromeOS 160 has not reached the ChromeOS Stable channel yet (scheduled 2027-01-06 on ChromiumDash) and is not part of the released Stable N / N-1 track as of 2026-12-08.",
+      "stableDate": "2027-01-06",
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=160",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-31"
+    },
+    {
+      "id": "gws-device-chromeos-161",
+      "service": "google-workspace-device",
+      "vendor": "google",
+      "platform": "chromeos",
+      "platformAliases": [],
+      "version": "161",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-01-21",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": null,
+      "noReleaseCurrencyReason": "ChromeOS 161 is a Beta-only milestone outside the 4-week even-milestone ChromeOS Stable N / N-1 track.",
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=161",
+      "dateRead": "2026-12-31"
+    },
+    {
+      "id": "gws-device-chromeos-162",
+      "service": "google-workspace-device",
+      "vendor": "google",
+      "platform": "chromeos",
+      "platformAliases": [],
+      "version": "162",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-03-03",
+      "noPublishedEndDateReason": null,
+      "stableDate": "2027-02-03",
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=164",
+      "dateRead": "2026-12-24"
+    },
+    {
+      "id": "gws-device-chromeos-163",
+      "service": "google-workspace-device",
+      "vendor": "google",
+      "platform": "chromeos",
+      "platformAliases": [],
+      "version": "163",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-02-18",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": null,
+      "noReleaseCurrencyReason": "ChromeOS 163 is a Beta-only milestone outside the 4-week even-milestone ChromeOS Stable N / N-1 track.",
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=163",
+      "dateRead": "2026-12-30"
+    },
+    {
+      "id": "gws-device-chromeos-164",
+      "service": "google-workspace-device",
+      "vendor": "google",
+      "platform": "chromeos",
+      "platformAliases": [],
+      "version": "164",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-03-31",
+      "noPublishedEndDateReason": null,
+      "stableDate": "2027-03-03",
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=166",
+      "dateRead": "2026-12-24"
+    },
+    {
+      "id": "gws-device-chromeos-165",
+      "service": "google-workspace-device",
+      "vendor": "google",
+      "platform": "chromeos",
+      "platformAliases": [],
+      "version": "165",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-03-18",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": null,
+      "noReleaseCurrencyReason": "ChromeOS 165 is a Beta-only milestone outside the 4-week even-milestone ChromeOS Stable N / N-1 track.",
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=165",
+      "dateRead": "2026-12-31"
+    },
+    {
+      "id": "gws-device-chromeos-166",
+      "service": "google-workspace-device",
+      "vendor": "google",
+      "platform": "chromeos",
+      "platformAliases": [],
+      "version": "166",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-04-28",
+      "noPublishedEndDateReason": null,
+      "stableDate": "2027-03-31",
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=168",
+      "dateRead": "2026-12-31"
+    },
+    {
+      "id": "gws-device-chromeos-167",
+      "service": "google-workspace-device",
+      "vendor": "google",
+      "platform": "chromeos",
+      "platformAliases": [],
+      "version": "167",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-04-15",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": null,
+      "noReleaseCurrencyReason": "ChromeOS 167 is a Beta-only milestone outside the 4-week even-milestone ChromeOS Stable N / N-1 track.",
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=167",
+      "dateRead": "2026-12-31"
     },
     {
       "id": "gws-device-ios-16",
@@ -10492,7 +10605,7 @@
       "endOfSupportDate": "2027-01-05",
       "noPublishedEndDateReason": null,
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=160",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-31"
     },
     {
       "id": "gws-chrome-157",
@@ -10522,7 +10635,7 @@
       "endOfSupportDate": "2026-12-08",
       "noPublishedEndDateReason": null,
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=159",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-29"
     },
     {
       "id": "gws-chrome-159",
@@ -10537,7 +10650,7 @@
       "endOfSupportDate": "2027-01-05",
       "noPublishedEndDateReason": null,
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=160",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-31"
     },
     {
       "id": "gws-chrome-160",
@@ -10552,7 +10665,112 @@
       "endOfSupportDate": "2027-03-02",
       "noPublishedEndDateReason": null,
       "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=164",
-      "dateRead": "2026-12-08"
+      "dateRead": "2026-12-24"
+    },
+    {
+      "id": "gws-chrome-161",
+      "service": "google-workspace-chrome",
+      "vendor": "google",
+      "platform": "chrome",
+      "platformAliases": [],
+      "version": "161",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-02-02",
+      "noPublishedEndDateReason": null,
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=162",
+      "dateRead": "2026-12-30"
+    },
+    {
+      "id": "gws-chrome-162",
+      "service": "google-workspace-chrome",
+      "vendor": "google",
+      "platform": "chrome",
+      "platformAliases": [],
+      "version": "162",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-02-16",
+      "noPublishedEndDateReason": null,
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=163",
+      "dateRead": "2026-12-30"
+    },
+    {
+      "id": "gws-chrome-163",
+      "service": "google-workspace-chrome",
+      "vendor": "google",
+      "platform": "chrome",
+      "platformAliases": [],
+      "version": "163",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-03-02",
+      "noPublishedEndDateReason": null,
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=164",
+      "dateRead": "2026-12-24"
+    },
+    {
+      "id": "gws-chrome-164",
+      "service": "google-workspace-chrome",
+      "vendor": "google",
+      "platform": "chrome",
+      "platformAliases": [],
+      "version": "164",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-04-27",
+      "noPublishedEndDateReason": null,
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=168",
+      "dateRead": "2026-12-31"
+    },
+    {
+      "id": "gws-chrome-165",
+      "service": "google-workspace-chrome",
+      "vendor": "google",
+      "platform": "chrome",
+      "platformAliases": [],
+      "version": "165",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-03-30",
+      "noPublishedEndDateReason": null,
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=166",
+      "dateRead": "2026-12-31"
+    },
+    {
+      "id": "gws-chrome-166",
+      "service": "google-workspace-chrome",
+      "vendor": "google",
+      "platform": "chrome",
+      "platformAliases": [],
+      "version": "166",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-04-13",
+      "noPublishedEndDateReason": null,
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=167",
+      "dateRead": "2026-12-31"
+    },
+    {
+      "id": "gws-chrome-167",
+      "service": "google-workspace-chrome",
+      "vendor": "google",
+      "platform": "chrome",
+      "platformAliases": [],
+      "version": "167",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-04-27",
+      "noPublishedEndDateReason": null,
+      "sourceUrl": "https://chromiumdash.appspot.com/fetch_milestone_schedule?mstone=168",
+      "dateRead": "2026-12-31"
     }
   ]
 }
