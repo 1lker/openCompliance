@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Settings > Features shows no switches until the saved choice is read. Before, every feature looked like it was in the
+  menu for a moment, and stayed that way when the read failed.
+
 ## 0.7.0 (2026-12-30)
 
 Open Compliance is still in **alpha**: keep backups, and read "Before you update" first.

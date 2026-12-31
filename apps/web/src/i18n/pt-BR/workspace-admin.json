@@ -3283,6 +3283,7 @@
     "checks": "Verificações"
   },
   "areas": {
+    "loading": "Carregando recursos",
     "shown": "De volta ao menu: {{area}}",
     "hidden": "Fora do menu: {{area}}. Os registros permanecem.",
     "failed": "Não foi possível salvar a alteração. Tente novamente.",
@@ -3317,9 +3318,9 @@
     "turnOff": "Tirar do menu",
     "keepOn": "Manter no menu",
     "inUse": "Ainda no menu: {{area}} tem trabalho em aberto.",
-    "part": "O conteúdo dos recursos",
-    "loadError": "Não foi possível carregar o conteúdo dos recursos",
-    "refreshError": "Não foi possível atualizar o conteúdo dos recursos",
+    "part": "Recursos",
+    "loadError": "Não foi possível carregar os recursos",
+    "refreshError": "Não foi possível atualizar os recursos",
     "waiting": {
       "public_page": "A página pública está no ar",
       "waiting_requests": "Há solicitações aguardando decisão",
