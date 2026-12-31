@@ -32,7 +32,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"create-control",
             "title":"Inspect sample logs","objective":"Review the sample log.","scope":"Sandbox",
-            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2099-03-01"
         })),
     )
     .await;
@@ -468,7 +468,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"create-second",
             "title":"Keep paper copies","objective":"Keep a copy.","scope":"Sandbox",
-            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2099-03-01"
         })),
     )
     .await;
@@ -511,7 +511,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     write(
         format!("/api/controls/{id}/evidence-requests"),
         json!({"requestId":"ask","expectedRevision":1,"assigneeMemberId":"operator",
-            "prompt":"Provide the paper copy log.","dueOn":"2027-03-01"}),
+            "prompt":"Provide the paper copy log.","dueOn":"2099-03-01"}),
     )
     .await;
     let told = async |request: &str| {
