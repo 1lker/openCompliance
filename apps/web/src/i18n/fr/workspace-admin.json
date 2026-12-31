@@ -3283,6 +3283,7 @@
     "checks": "Vérifications"
   },
   "areas": {
+    "loading": "Chargement des fonctionnalités",
     "shown": "De retour dans le menu : {{area}}",
     "hidden": "Retiré du menu : {{area}}. Les enregistrements restent.",
     "failed": "Impossible d’enregistrer la modification. Réessayez.",
@@ -3317,9 +3318,9 @@
     "turnOff": "Retirer du menu",
     "keepOn": "Garder dans le menu",
     "inUse": "Toujours dans le menu : {{area}} contient du travail en cours.",
-    "part": "Le contenu des fonctionnalités",
-    "loadError": "Impossible de charger le contenu des fonctionnalités",
-    "refreshError": "Impossible d’actualiser le contenu des fonctionnalités",
+    "part": "Fonctionnalités",
+    "loadError": "Impossible de charger les fonctionnalités",
+    "refreshError": "Impossible d’actualiser les fonctionnalités",
     "waiting": {
       "public_page": "Sa page publique est en ligne",
       "waiting_requests": "Des demandes attendent une décision",

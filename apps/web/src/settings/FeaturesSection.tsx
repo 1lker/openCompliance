@@ -6,6 +6,7 @@ import type { WorkspaceAccess } from "../api";
 import { SettingsGroup } from "../ui/layout";
 import { ToggleRow, ToggleRows } from "../ui/layout/SettingRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { areaLabel, HIDEABLE_AREAS, resolveWorkflowNavGroups, workflowNavGroups, type HideableArea } from "../workspace-nav";
 import { areaUseQuery, type AreaUse } from "./areaUse";
 import { useAreaSwitch } from "./useAreaSwitch";
@@ -33,17 +34,12 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
   const { t, i18n } = useTranslation("workspace-admin");
   const brandQuery = useQuery(workspaceBrandQuery(access));
   const usage = useQuery(areaUseQuery(access));
-  useWorkspaceRead("brand", {
-    failed: brandQuery.isError,
-    hasResult: brandQuery.data !== undefined,
-    isRetrying: brandQuery.isFetching,
-    retry: () => void brandQuery.refetch(),
-  });
+  const reads = [brandQuery, usage];
   useWorkspaceRead("features", {
-    failed: usage.isError,
-    hasResult: usage.data !== undefined,
-    isRetrying: usage.isFetching,
-    retry: () => void usage.refetch(),
+    failed: reads.some(({ isError }) => isError),
+    hasResult: reads.every(({ data }) => data !== undefined),
+    isRetrying: reads.some(({ isError, isFetching }) => isError && isFetching),
+    retry: () => { for (const read of reads) if (read.isError) void read.refetch(); },
   });
   const [asked, setAsked] = useState<{ area: HideableArea; use: AreaUse } | null>(null);
   const hidden = brandQuery.data?.hiddenAreas;
@@ -69,6 +65,11 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
     else save.mutate({ areas: [area], shown });
   }
 
+  // A switch drawn before the saved choice is read would say that every feature is in the menu.
+  if (!hidden) {
+    return brandQuery.isPending ? <RegionSkeleton label={t("areas.loading")} rows={HIDEABLE_AREAS.length} /> : null;
+  }
+
   return (
     <>
       {GROUPS.map(({ group, areas }, index) => (
@@ -79,7 +80,7 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
               const use = usage.data?.[area];
               const isOn = save.isPending && save.variables.areas.includes(area)
                 ? save.variables.shown
-                : !hidden?.includes(area);
+                : !hidden.includes(area);
               const isHeld = isOn && Boolean(use?.blocked);
               return (
                 <ToggleRow
@@ -89,7 +90,7 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
                   note={isHeld && use?.blocked ? t(`areas.blocked.${use.blocked}`) : use && note(use)}
                   checked={isOn}
                   // What a feature holds is known before it can be turned off; turning one on never waits for it.
-                  disabled={!hidden || isHeld || (isOn && !use)}
+                  disabled={isHeld || (isOn && !use)}
                   onChange={(shown) => change(area, shown)}
                 />
               );

@@ -1267,7 +1267,7 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
             "title": "Security headers check engagement",
             "reviewerMemberId": "auditor",
             "periodFrom": "2026-01-01",
-            "periodUntil": "2026-12-31",
+            "periodUntil": "2999-12-31",
             "accessStartsOn": "2026-01-01",
             "accessEndsOn": "2999-12-31",
             "selections": [],
