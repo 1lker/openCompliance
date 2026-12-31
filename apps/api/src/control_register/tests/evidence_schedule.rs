@@ -535,6 +535,9 @@ async fn the_database_refuses_overlapping_periods_for_one_control() {
         .await
         .unwrap();
     let year = fixture.period("yearly", fixture.today).await;
+    // From the second day on: in January the year and the month start on the same day, which the
+    // unique start of a period refuses before the overlap is looked at.
+    let start = year.0.succ_opt().unwrap();
     let error = sqlx::query(
         "WITH request AS (
             INSERT INTO control_evidence_requests
@@ -548,7 +551,7 @@ async fn the_database_refuses_overlapping_periods_for_one_control() {
     )
     .bind(&fixture.workspace)
     .bind(control)
-    .bind(year.0)
+    .bind(start)
     .bind(year.1)
     .execute(&fixture.pool)
     .await
