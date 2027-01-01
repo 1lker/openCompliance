@@ -15,16 +15,16 @@ const pullRequests = [
 const program = [
   ["Policies", `${facts.policyTemplates} templates or your own Word and PDF files, versioned revisions, and a signature list for each person.`],
   ["Risks", `A register with ${facts.starterRisks} starter risks, treatment plans and review dates.`],
-  ["Vendors", "Security reviews, documents and renewal dates for each supplier."],
+  ["Vendors", "Security reviews, documents and renewal dates for each supplier, and the DORA register of information."],
   ["Access reviews", "Who has access to what, with each decision to keep or remove it on record. You make the change in the source system."],
-  ["Vulnerabilities", "Findings from scanners and penetration tests, each with an owner and a date to fix it by."],
+  ["Vulnerabilities", "Findings from scanners, Amazon Inspector, Dependabot and penetration tests, each with an owner and a date to fix it by, and a mark when it is known to be exploited."],
   ["Incidents and changes", "A record of what happened, who approved it and what was fixed, with the NIS2 and DORA reporting deadlines."],
   ["Audits", "Your auditor signs in to a scoped view, asks for evidence and leaves findings."],
   ["Privacy", "Processing activities, impact assessments, requests from people and a cookie banner."],
   ["Questionnaires", "Answers to customer security questions from your own library, filled into the customer's file."],
   ["Trust Center", "A public security page for customers, on your own domain, with the policies you choose to publish."],
   ["My work", "Each person sees only what is overdue, due soon and waiting on them."],
-  ["API and AI assistants", "Scoped tokens, a command line tool and an MCP server."],
+  ["API and AI assistants", "Scoped tokens, an MCP server and a command that says which requirements a Terraform plan for AWS would break."],
 ];
 
 // The lines from the control to each requirement. The list has a fixed row height (site.css), and
@@ -67,6 +67,10 @@ const questions = [
   [
     "What do I need to run it?",
     markup`<p>A Linux server with Docker Engine 28 or newer and Docker Compose. The <a href="${site.repo}/blob/main/docs/self-hosting.md">self-hosting guide</a> covers HTTPS, external PostgreSQL, backups and upgrades.</p>`,
+  ],
+  [
+    "Is it too much for a small team?",
+    "<p>It does not have to be. The first setup can start you with draft controls, policies, risks and vendors chosen from your answers. An administrator can take features the team does not use off the menu. Their records stay, and a feature can come back at any time.</p>",
   ],
   [
     "Can I add a framework that is not listed?",

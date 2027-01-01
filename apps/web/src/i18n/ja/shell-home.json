@@ -1158,6 +1158,7 @@
     "custom_list_created": "リストを追加",
     "custom_list_removed": "リストを削除",
     "custom_list_sent": "リストにレコードを送信",
+    "code_check_sent": "コードチェックの結果を送信",
     "member_added": "メンバーを追加",
     "custom_role_created": "カスタムロールを作成",
     "custom_role_deleted": "カスタムロールを削除",
@@ -1640,6 +1641,7 @@
     "custom_list_created": "<target/>：リストを追加",
     "custom_list_removed": "<target/>：リストを削除",
     "custom_list_sent": "<target/>：リストにレコードを送信",
+    "code_check_sent": "<target/>：コードチェックの結果を送信",
     "member_added": "<target/>：メンバーを追加",
     "custom_role_created": "<target/>：カスタムロールを作成",
     "custom_role_deleted": "<target/>：カスタムロールを削除",
@@ -2197,6 +2199,7 @@
     "failed": "変更履歴を読み込めませんでした",
     "onGitHub": "GitHub のリリース",
     "news": {
+      "laterEdition": "新しい版への移行",
       "chooseMenu": "チームのメニューを選択",
       "knownExploited": "悪用が確認された脆弱性",
       "ownData": "自社データを使うテスト",

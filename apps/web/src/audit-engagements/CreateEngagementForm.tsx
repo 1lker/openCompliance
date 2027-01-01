@@ -1191,6 +1191,7 @@ function CreateEngagementForm({
             <EarlierEngagementPicker
               access={access}
               value={earlier}
+              chosenPack={assurance.pack}
               disabled={submitting}
               onChoose={(engagement) => { if (engagement) void startFromEarlier(engagement); else clearEarlier(); }}
               onRetry={() => { if (earlier) void startFromEarlier(earlier); }}

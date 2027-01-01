@@ -29,6 +29,8 @@ const MAX_SLUG_LEN: usize = 160;
 const MAX_TEXT_CHARS: usize = 2000;
 const MAX_URL_CHARS: usize = 2048;
 const HTTPS_PREFIX: &str = "https://";
+/// Platform name of managed ChromeOS devices, the only entries that carry a `stableDate`.
+const CHROMEOS_PLATFORM: &str = "chromeos";
 
 /// Official vendor domain allowlist enforced on every catalog entry's `sourceUrl`.
 ///
@@ -168,6 +170,10 @@ pub struct LifecycleEntry {
     pub release_currency: Option<ReleaseCurrency>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_release_currency_reason: Option<String>,
+    /// Day the vendor's schedule puts this ChromeOS release on the Stable channel. Which release
+    /// is latest or previous follows from these dates on the day of the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stable_date: Option<NaiveDate>,
     pub source_url: String,
     pub date_read: NaiveDate,
 }
@@ -416,6 +422,8 @@ struct RawLifecycleEntry {
     release_currency: Option<ReleaseCurrency>,
     #[serde(default)]
     no_release_currency_reason: Option<String>,
+    #[serde(default)]
+    stable_date: Option<String>,
     source_url: String,
     date_read: String,
 }
@@ -834,10 +842,28 @@ pub fn parse(raw: &str) -> Result<LifecycleCatalog, CatalogError> {
                 Ok(reason)
             })
             .transpose()?;
+        let stable_date = raw_entry
+            .stable_date
+            .as_deref()
+            .map(|date_str| parse_strict_iso_date(date_str, &format!("{id} stableDate")))
+            .transpose()?;
+        if stable_date.is_some()
+            && (raw_entry.service != LifecycleService::GoogleWorkspaceDevice
+                || raw_entry.platform != CHROMEOS_PLATFORM)
+        {
+            return Err(CatalogError::new(format!(
+                "{id}: stableDate is only for google-workspace-device chromeos entries"
+            )));
+        }
         if raw_entry.service.is_os_service() {
-            if raw_entry.release_currency.is_some() == no_release_currency_reason.is_some() {
+            let currency_fields = [
+                raw_entry.release_currency.is_some(),
+                no_release_currency_reason.is_some(),
+                stable_date.is_some(),
+            ];
+            if currency_fields.into_iter().filter(|set| *set).count() != 1 {
                 return Err(CatalogError::new(format!(
-                    "{id}: OS service entry must set exactly one of releaseCurrency or noReleaseCurrencyReason"
+                    "{id}: OS service entry must set exactly one of releaseCurrency, noReleaseCurrencyReason, or stableDate"
                 )));
             }
         } else if raw_entry.release_currency.is_some() || no_release_currency_reason.is_some() {
@@ -892,6 +918,7 @@ pub fn parse(raw: &str) -> Result<LifecycleCatalog, CatalogError> {
             no_published_end_date_reason,
             release_currency: raw_entry.release_currency,
             no_release_currency_reason,
+            stable_date,
             source_url: raw_entry.source_url,
             date_read,
         });
@@ -922,6 +949,24 @@ pub fn shipped() -> &'static LifecycleCatalog {
     loaded()
         .as_ref()
         .expect("shipped lifecycle catalog must pass require_valid")
+}
+
+/// The shipped `platform` version of `service` whose published support ends last, so that a test
+/// with today's clock does not name a version that expires.
+///
+/// # Panics
+///
+/// When the catalog has no entry with an end date for the platform.
+#[cfg(any(test, feature = "test-support"))]
+pub fn longest_supported_version(service: LifecycleService, platform: &str) -> &'static str {
+    shipped()
+        .entries
+        .iter()
+        .filter(|entry| entry.service == service && entry.platform == platform)
+        .filter(|entry| entry.end_of_support_date.is_some())
+        .max_by_key(|entry| entry.end_of_support_date)
+        .map(|entry| entry.version.as_str())
+        .expect("the shipped catalog dates at least one version of the platform")
 }
 
 /// Compares `run_date` against `end_of_support_date`: inclusive on the end-of-support day
@@ -2091,6 +2136,32 @@ impl LifecycleCatalog {
         }
     }
 
+    /// Release currency on `run_date` of an entry with a published `stable_date`: the newest
+    /// release already on the Stable channel is the latest, the one before it the previous.
+    /// `None` before the entry itself reaches the channel.
+    fn currency_on(
+        &self,
+        entry: &LifecycleEntry,
+        stable_date: NaiveDate,
+        run_date: NaiveDate,
+    ) -> Option<ReleaseCurrency> {
+        if run_date < stable_date {
+            return None;
+        }
+        let newer_releases = self
+            .entries
+            .iter()
+            .filter(|other| other.service == entry.service && other.platform == entry.platform)
+            .filter_map(|other| other.stable_date)
+            .filter(|date| *date > stable_date && *date <= run_date)
+            .count();
+        Some(match newer_releases {
+            0 => ReleaseCurrency::Latest,
+            1 => ReleaseCurrency::Previous,
+            _ => ReleaseCurrency::Older,
+        })
+    }
+
     fn unmapped_currency_decision(&self) -> CurrencyDecision {
         CurrencyDecision {
             status: CurrencyStatus::Unknown,
@@ -2825,10 +2896,12 @@ impl LifecycleCatalog {
 
     /// Evaluates one Google Workspace managed device for N / N-1 release currency against workspace
     /// `overrides` first and the shipped `google-workspace-device` catalog second (ISM-1407, ML3).
+    /// A ChromeOS release is judged by the vendor's stable dates as of `run_date`.
     pub fn evaluate_gws_device_currency(
         &self,
         platform: &str,
         version: &str,
+        run_date: NaiveDate,
         overrides: &BTreeMap<String, ReleaseCurrency>,
     ) -> CurrencyDecision {
         let plat = normalize_identifier(platform);
@@ -2842,7 +2915,23 @@ impl LifecycleCatalog {
         match self.find_best_entry(LifecycleService::GoogleWorkspaceDevice, &plat, &ver, |_| {
             true
         }) {
-            Some(entry) => self.currency_decision_from_entry(entry, None),
+            Some(entry) => match entry.stable_date {
+                Some(stable_date) => {
+                    let release_currency = self.currency_on(entry, stable_date, run_date);
+                    let judged = LifecycleEntry {
+                        release_currency,
+                        no_release_currency_reason: release_currency.is_none().then(|| {
+                            format!(
+                                "{} {} is scheduled to reach the Stable channel on {stable_date}.",
+                                entry.platform, entry.version
+                            )
+                        }),
+                        ..entry.clone()
+                    };
+                    self.currency_decision_from_entry(&judged, None)
+                }
+                None => self.currency_decision_from_entry(entry, None),
+            },
             None => self.unmapped_currency_decision(),
         }
     }

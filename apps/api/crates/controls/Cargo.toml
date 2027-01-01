@@ -46,6 +46,7 @@ url.workspace = true
 utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
+open-compliance-posture.workspace = true
 open-compliance-github-client.workspace = true
 open-compliance-identity.workspace = true
 open-compliance-github.workspace = true

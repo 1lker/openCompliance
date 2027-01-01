@@ -2821,5 +2821,14 @@
     "listConfirmed": "Met de hand bijgehouden en bevestigd",
     "leftOut": "Uitgesloten van deze test",
     "leftOutHint": "Geen ervan telt als geslaagd."
+  },
+  "codeChecks": {
+    "title": "In pull requests",
+    "hint": "Uit het plan, vóór het toepassen. Nooit het resultaat van deze test.",
+    "failed": "Zou mislukken",
+    "insufficient_evidence": "Niet te beslissen",
+    "passed": "Zou slagen",
+    "before": "Mislukte al",
+    "excepted": "Valt onder een uitzondering"
   }
 }

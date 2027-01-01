@@ -349,7 +349,42 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
         );
     }
 
-    // 2. Grant all 9 read-only scopes with settings still unset: all 4 wait for operator settings.
+    // The operator states the fixture versions' dates, so this test does not follow the shipped
+    // catalog, whose Chrome and ChromeOS versions expire every few weeks.
+    let supported_until = (chrono::Utc::now() + chrono::TimeDelta::days(730)).format("%Y-%m-%d");
+    for (rule, key, names) in [
+        (
+            DEVICE_EOL_RULE,
+            "support_date_overrides",
+            [
+                format!("android:16={supported_until}"),
+                format!("chromeos:158={supported_until}"),
+            ]
+            .to_vec(),
+        ),
+        (
+            DEVICE_CURRENCY_RULE,
+            "release_currency_overrides",
+            ["android:16=previous", "chromeos:158=latest"]
+                .map(str::to_owned)
+                .to_vec(),
+        ),
+        (
+            CHROME_VERSIONS_RULE,
+            "support_date_overrides",
+            [format!("chrome:159={supported_until}")].to_vec(),
+        ),
+    ] {
+        setup
+            .set_setting(
+                rule,
+                key,
+                json!({ "state": "operator", "value": { "kind": "names", "names": names } }),
+            )
+            .await;
+    }
+
+    // 2. Grant all 9 read-only scopes with the required settings still unset: all 4 wait for operator settings.
     setup.directory.lock().unwrap().consent_scopes = fake_google::all_scopes();
     let (status, _) = setup.client.consent(&setup.operator).await;
     assert_eq!(status, StatusCode::OK);
@@ -387,13 +422,6 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
             CHROME_POLICIES_RULE,
             "required_policy_schemas",
             json!({ "state": "none" }),
-        )
-        .await;
-    setup
-        .set_setting(
-            DEVICE_EOL_RULE,
-            "support_date_overrides",
-            json!({ "state": "operator", "value": { "kind": "names", "names": ["android:16=2028-06-01"] } }),
         )
         .await;
     setup

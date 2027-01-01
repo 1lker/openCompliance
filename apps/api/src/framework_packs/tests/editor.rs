@@ -32,7 +32,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"create-control",
             "title":"Inspect sample logs","objective":"Review the sample log.","scope":"Sandbox",
-            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2099-03-01"
         })),
     )
     .await;
@@ -139,6 +139,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     );
     assert_eq!(delete_call(&app, &unmap, Some(&foreign)).await, missing);
     assert_eq!(first["pack"]["superseded"], true);
+    assert_eq!(first["editionInUse"], "v2");
     let (_, linked) = call(
         &app,
         &format!(
@@ -467,7 +468,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"create-second",
             "title":"Keep paper copies","objective":"Keep a copy.","scope":"Sandbox",
-            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2099-03-01"
         })),
     )
     .await;
@@ -510,7 +511,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     write(
         format!("/api/controls/{id}/evidence-requests"),
         json!({"requestId":"ask","expectedRevision":1,"assigneeMemberId":"operator",
-            "prompt":"Provide the paper copy log.","dueOn":"2027-03-01"}),
+            "prompt":"Provide the paper copy log.","dueOn":"2099-03-01"}),
     )
     .await;
     let told = async |request: &str| {
@@ -619,8 +620,12 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     // The earlier edition stays as it was judged, and takes no new mapping.
     let (_, kept) = call(&app, &path("2024", "requirements"), Some(&operator), None).await;
     assert_eq!(
-        (&kept["superseded"], &kept["counts"]["mapped"]),
-        (&json!(true), &json!(3))
+        (
+            &kept["superseded"],
+            &kept["editionInUse"],
+            &kept["counts"]["mapped"]
+        ),
+        (&json!(true), &json!("2026"), &json!(3))
     );
 
     // A shipped edition that the product no longer ships stays listed, and moves to the one that ships.

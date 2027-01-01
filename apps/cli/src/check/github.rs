@@ -23,8 +23,7 @@ const MAX_NOTE_BYTES: usize = 256 * 1024;
 const NO_PLACE: (&str, u32) = ("plan.json", 1);
 
 /// What the tests read in the code, and how to record an exception.
-const GUIDE: &str =
-    "https://github.com/1lker/openCompliance/blob/main/docs/cli.md#check-a-terraform-plan";
+const GUIDE: &str = "https://github.com/1lker/openCompliance/blob/main/docs/infrastructure-code.md";
 
 /// The tables of the summary, those that need somebody first. The last two are folded.
 const TABLES: [(Verdict, Option<Since>, &str, bool); 3] = [
