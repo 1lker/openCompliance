@@ -17,6 +17,10 @@ The **Connect Sophos Central** form asks for **API client ID** and **API client 
 
 Sophos removes expired credentials without warning, so replace them before they expire. Connected looks like this: the **Sophos Central** row on **Connectors** reads **Connected** and the coverage check shows a result.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Sophos Central tenant with its own API credentials, and no other workspace can see or use them.
+
+To replace the credentials, add new ones in Sophos and save the new **API client ID** and **API client secret** together. Once Open Compliance has read the tenant, it saves them only if they open the same one. To connect another tenant, remove the saved settings first.
+
 ## Create API credentials (read-only role)
 
 1. In Sophos Fusion Admin, go to **Global Settings** > **Access Control** > **API Credentials**.

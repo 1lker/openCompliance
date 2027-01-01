@@ -52346,7 +52346,10 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Non-secret Sophos API client ID when configured; null otherwise. */
             clientId: string | null;
-            /** @description Whether this workspace has a Sophos Central credential configured in deployment settings. */
+            /**
+             * @description Whether this workspace has a Sophos Central tenant configured: in the deployment settings or,
+             *     on a server that hosts several workspaces, with the client ID and secret it saved.
+             */
             configured: boolean;
             /**
              * @description Discovered Sophos Central regional data host (such as `https://api-us03.central.sophos.com`),

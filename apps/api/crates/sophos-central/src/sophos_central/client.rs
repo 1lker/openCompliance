@@ -383,6 +383,7 @@ fn classify_token_forbidden(bytes: &[u8]) -> TokenFailure {
 }
 
 /// Read-only Sophos Central REST API client.
+#[derive(Clone)]
 pub struct SophosCentral {
     client: Client,
     auth_origin: Url,
@@ -402,41 +403,25 @@ impl fmt::Debug for SophosCentral {
 }
 
 impl SophosCentral {
-    /// Production client targeting Sophos Identity (`https://id.sophos.com`) and Sophos Central
-    /// global (`https://api.central.sophos.com`), accepting official `https://api-*.central.sophos.com`
-    /// regional endpoints returned by `/whoami/v1`.
-    pub fn production() -> Result<Self, SourceError> {
-        let auth_origin = Url::parse(AUTH_ORIGIN).map_err(|_| SourceError::Unavailable)?;
-        let global_origin = Url::parse(GLOBAL_ORIGIN).map_err(|_| SourceError::Unavailable)?;
-        let client =
-            build_hardened_client(true, REQUEST_TIMEOUT).map_err(|_| SourceError::Unavailable)?;
-        Ok(Self {
-            client,
+    /// A client that signs in at `auth_origin`. The one that signs in at Sophos Identity reads the
+    /// global API of Sophos Central (`https://api.central.sophos.com`) and the official
+    /// `https://api-*.central.sophos.com` hosts that `/whoami/v1` names. A synthetic Sophos serves
+    /// all of them at its own origin.
+    pub(crate) fn at(auth_origin: Url) -> Option<Self> {
+        let synthetic = canonical_origin(&auth_origin) != AUTH_ORIGIN;
+        let global_origin = if synthetic {
+            auth_origin.clone()
+        } else {
+            Url::parse(GLOBAL_ORIGIN).ok()?
+        };
+        let https_only = auth_origin.scheme() == "https";
+        Some(Self {
+            client: build_hardened_client(https_only, REQUEST_TIMEOUT).ok()?,
+            fixture_data_origin: synthetic.then(|| auth_origin.clone()),
             auth_origin,
             global_origin,
-            fixture_data_origin: None,
             backoff_unit: BACKOFF_UNIT,
         })
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture(origin: Url) -> Result<Self, SourceError> {
-        let https_only = origin.scheme() == "https";
-        let client = build_hardened_client(https_only, REQUEST_TIMEOUT)
-            .map_err(|_| SourceError::Unavailable)?;
-        Ok(Self {
-            client,
-            auth_origin: origin.clone(),
-            global_origin: origin.clone(),
-            fixture_data_origin: Some(origin),
-            backoff_unit: BACKOFF_UNIT,
-        })
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
-        self.backoff_unit = unit;
-        self
     }
 
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {

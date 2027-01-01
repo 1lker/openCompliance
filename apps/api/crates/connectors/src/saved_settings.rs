@@ -91,6 +91,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Rippling,
     Provider::Sentry,
     Provider::Snowflake,
+    Provider::SophosCentral,
     Provider::Supabase,
     Provider::Tailscale,
     Provider::Terraform,
@@ -385,6 +386,7 @@ fn read_every_time(provider: Provider) -> Option<Vec<&'static str>> {
         | Provider::Rippling
         | Provider::Sentry
         | Provider::Snowflake
+        | Provider::SophosCentral
         | Provider::Supabase
         | Provider::Tailscale
         | Provider::Terraform

@@ -574,13 +574,8 @@ pub(super) async fn start_and_layer(
         let active_scm = scm_scope.for_workspace(config.workspace());
         tokio::spawn(snyk::schedule(state.pool.clone(), config, active_scm))
     });
-    let sophos_central = enabled_or_off(
-        "Sophos Central",
-        sophos_central::Config::load(&state.access, oidc),
-    );
-    let sophos_central_schedule = sophos_central
-        .clone()
-        .map(|config| tokio::spawn(sophos_central::schedule(state.pool.clone(), config)));
+    let (sophos_central, sophos_central_schedule) =
+        account_connector(state, oidc, "Sophos Central", sophos_central::Config::load);
     let (snowflake, snowflake_schedule) =
         account_connector(state, oidc, "Snowflake", snowflake::Config::load);
     let tenable_vm = enabled_or_off("Tenable VM", tenable_vm::Config::load(&state.access, oidc));
@@ -607,6 +602,7 @@ pub(super) async fn start_and_layer(
         let knowbe4 = knowbe4.clone();
         let pagerduty = pagerduty.clone();
         let snyk = snyk.clone();
+        let sophos_central = sophos_central.clone();
         let rippling = rippling.clone();
         let deel = deel.clone();
         tokio::spawn(async move {
@@ -640,6 +636,9 @@ pub(super) async fn start_and_layer(
                     }
                     if let Some(knowbe4) = &knowbe4 {
                         let _ = knowbe4.look_up_accounts(&pool, loaded).await;
+                    }
+                    if let Some(sophos_central) = &sophos_central {
+                        let _ = sophos_central.look_up_accounts(&pool, loaded).await;
                     }
                     check!(pagerduty, Pagerduty);
                     check!(snyk, Snyk);

@@ -3,6 +3,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     sophos_central::{Config, SETTINGS, client::ClientSecret},
@@ -95,7 +97,9 @@ pub(crate) async fn secret_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::SophosCentralConnection;
-    if secret_readable(Path::new(&config.client_secret_file())).await {
+    if let Some(path) = config.token_file()
+        && secret_readable(path).await
+    {
         Probe::ok(id, "configured").with_hint(
             "Reads the client secret from OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE.",
         )
