@@ -725,6 +725,7 @@ pub async fn save(
             Provider::Tailscale => Some(valid_setup::<tailscale::Config> as ValidSetup),
             Provider::Terraform => Some(terraform::valid_setup as ValidSetup),
             Provider::Vercel => Some(valid_setup::<vercel::Config> as ValidSetup),
+            Provider::Zendesk => Some(crate::zendesk::valid_own_setup as ValidSetup),
             Provider::Render if !removing => Some(render_connector::valid_setup as ValidSetup),
             _ => None,
         };
@@ -756,8 +757,8 @@ pub async fn save(
             return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
         }
     }
-    if connection.provider == Provider::Zendesk {
-        // Settings are installation-wide. Serialize even two first saves with no rows to lock.
+    if connection.provider == Provider::Zendesk && scope == Scope::Installation {
+        // Serialize even two first saves with no rows to lock.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext('connector_settings:zendesk'))")
             .execute(&mut *tx)
             .await

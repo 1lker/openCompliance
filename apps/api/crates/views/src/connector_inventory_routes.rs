@@ -33,7 +33,7 @@ use crate::{
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
-use crate::{kubernetes, oci, zendesk};
+use crate::{kubernetes, oci};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_inventory::routes";
@@ -547,19 +547,7 @@ async fn bootstraps(
     items.extend(account_read(&platforms.posthog, database, workspace).await?);
     items.extend(account_read(&platforms.notion, database, workspace).await?);
     items.extend(account_read(&platforms.confluence, database, workspace).await?);
-    if let Some(config) = zendesk::routes::configured_for(&platforms.zendesk, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Zendesk,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.zendesk, database, workspace).await?);
     items.extend(
         db_connector_bootstraps(
             database,

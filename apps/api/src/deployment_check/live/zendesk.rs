@@ -3,6 +3,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     zendesk::{Config, SETTINGS, client::Credential},
@@ -98,8 +100,10 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::ZendeskConnection;
-    if token_readable(Path::new(&config.token_file())).await {
-        Probe::ok(id, "configured").with_hint(if config.secret_setting() == API_TOKEN_FILE {
+    if let Some(path) = config.token_file()
+        && token_readable(path).await
+    {
+        Probe::ok(id, "configured").with_hint(if config.token_setting() == API_TOKEN_FILE {
             "Reads the API token from OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE."
         } else {
             "Reads the OAuth secret from OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE."

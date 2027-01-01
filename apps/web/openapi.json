@@ -254766,7 +254766,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Zendesk account configured."
+            "description": "Whether this workspace has a Zendesk account configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the subdomain and credential it saved."
           },
           "disconnected": {
             "type": "boolean",

@@ -9,9 +9,11 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::Utc;
-use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_connectors::{
+    http::retry_after_header, http_support::build_accounts_client, secret_file,
+};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
@@ -20,6 +22,9 @@ use super::rules::{Member, SourceError};
 
 /// Users read per page; Zendesk's largest cursor page.
 pub const PAGE_SIZE: usize = 100;
+
+/// List users endpoint (`GET`).
+pub(crate) const USERS_PATH: &str = "/api/v2/users";
 
 /// The `Authorization` value of one run: Basic or OAuth Bearer.
 /// Held in memory only; never prints and is wiped on drop.
@@ -128,6 +133,7 @@ fn valid_cursor(cursor: &str) -> bool {
 }
 
 /// Read-only HTTP client for one Zendesk account.
+#[derive(Clone)]
 pub struct Zendesk {
     client: Client,
     origin: Url,
@@ -145,18 +151,20 @@ impl fmt::Debug for Zendesk {
 
 impl Zendesk {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+        let client = build_accounts_client(&origin, REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
             backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    /// The same client for the account at `host`, which `account_host` made.
+    pub(super) fn at(mut self, host: &str) -> Self {
+        // It is a host name, so this never fails.
+        let _ = self.origin.set_host(Some(host));
+        self
     }
 
     /// Exchange a confidential client's secret once per run, under the listing deadline.
@@ -214,7 +222,7 @@ impl Zendesk {
 
     fn page_url(&self, cursor: Option<&str>) -> Url {
         let mut url = self.origin.clone();
-        url.set_path("/api/v2/users");
+        url.set_path(USERS_PATH);
         url.set_query(None);
         url.set_fragment(None);
         {

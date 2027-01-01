@@ -7,13 +7,17 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 pub(crate) use open_compliance_connectors::email::account_email;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::saved_settings::{self, Candidate, Change, Current, Source};
 use open_compliance_core::secret_wipe::WipedString;
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -22,17 +26,18 @@ use self::{
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_ZENDESK_WORKSPACE";
@@ -43,13 +48,20 @@ const API_TOKEN_FILE: &str = "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE";
 const CLIENT_ID: &str = "OPEN_COMPLIANCE_ZENDESK_CLIENT_ID";
 const CLIENT_SECRET_FILE: &str = "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE";
 
-enum Auth {
-    Basic { email: String },
-    OAuth { id: String },
+/// Who the credential belongs to, and the setting that names the file with it.
+struct Auth {
+    /// The values of [`TokenAccount::REST`]: the one of the other kind of credential is empty.
+    identity: Vec<String>,
+    setting: &'static str,
+    file: PathBuf,
+}
+
+fn valid_client_id(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
 impl Auth {
-    fn parse(read: impl Fn(&str) -> Option<String>) -> io::Result<(Self, PathBuf)> {
+    fn parse(read: impl Fn(&str) -> Option<String>) -> io::Result<Self> {
         let legacy = read(EMAIL).is_some() || read(API_TOKEN_FILE).is_some();
         let oauth = read(CLIENT_ID).is_some() || read(CLIENT_SECRET_FILE).is_some();
         if legacy && oauth {
@@ -58,13 +70,13 @@ impl Auth {
                 "choose either OAuth or an existing API token",
             ));
         }
-        let (auth, key) = if oauth {
+        let (identity, setting) = if oauth {
             let id = read(CLIENT_ID)
-                .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_graphic()))
+                .filter(|id| valid_client_id(id))
                 .ok_or_else(|| {
                     invalid_setting(CLIENT_ID, "must name the confidential OAuth client")
                 })?;
-            (Self::OAuth { id }, CLIENT_SECRET_FILE)
+            (vec![id, String::new()], CLIENT_SECRET_FILE)
         } else {
             let email = read(EMAIL)
                 .as_deref()
@@ -75,25 +87,41 @@ impl Auth {
                         "must be the email address of the admin the API token belongs to",
                     )
                 })?;
-            (Self::Basic { email }, API_TOKEN_FILE)
+            (vec![String::new(), email], API_TOKEN_FILE)
         };
-        let path = read(key)
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty())
+        let file = read(setting)
+            .map(|file| file.trim().to_owned())
+            .filter(|file| !file.is_empty())
+            .map(PathBuf::from)
             .ok_or_else(|| {
-                invalid_setting(key, "must name the Zendesk credential file on the server")
+                invalid_setting(
+                    setting,
+                    "must name the Zendesk credential file on the server",
+                )
             })?;
-        Ok((auth, PathBuf::from(path)))
+        Ok(Self {
+            identity,
+            setting,
+            file,
+        })
     }
 }
 
-/// Check initial setup against the saved and environment fields under the settings lock.
-/// A saved credential can only be changed through the verified replacement path.
-pub fn valid_setup(
-    fields: &[open_compliance_connectors::saved_settings::Current],
-    changes: &[(String, open_compliance_connectors::saved_settings::Change)],
-) -> bool {
-    use open_compliance_connectors::saved_settings::{Candidate, Change, Source};
+/// Whether a workspace can connect with its own settings once `changes` are saved over `fields`. An
+/// OAuth client and an API token each have settings of their own, and a workspace saves one kind.
+pub fn valid_own_setup(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    let set = |key| saved_settings::set_after(fields, changes, key);
+    let (client, secret) = (set(CLIENT_ID), set(CLIENT_SECRET_FILE));
+    let (email, token) = (set(EMAIL), set(API_TOKEN_FILE));
+    token_account::valid_setup::<Config>(fields, changes)
+        && !((client || secret) && (email || token))
+        && (client || !secret)
+        && (email || !token)
+}
+
+/// Check the installation's initial setup against the saved and environment fields under the
+/// settings lock. A saved credential can only be changed through the verified replacement path.
+pub fn valid_setup(fields: &[Current], changes: &[(String, Change)]) -> bool {
     if changes
         .iter()
         .all(|(_, change)| matches!(change, Change::Clear))
@@ -151,13 +179,15 @@ pub const SETTINGS: [&str; 6] = [
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "zendesk_collected";
 
-/// The Zendesk connection settings of this installation. The secret is read from its file
-/// when each run starts, so a rotated token needs no restart; it never prints.
+/// The Zendesk account that one workspace reads. The OAuth client secret or API token is read when
+/// each run starts, so a rotated one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
-    auth: Auth,
-    token_file: PathBuf,
+    /// See [`Auth::identity`].
+    identity: Vec<String>,
+    token_setting: &'static str,
+    token: TokenSource,
     zendesk: Zendesk,
 }
 
@@ -192,14 +222,101 @@ pub(crate) fn subdomain(value: &str) -> Option<String> {
     .then_some(name)
 }
 
-impl Config {
-    pub fn secret_setting(&self) -> &'static str {
-        match self.auth {
-            Auth::Basic { .. } => API_TOKEN_FILE,
-            Auth::OAuth { .. } => CLIENT_SECRET_FILE,
+/// The host of a Zendesk [`subdomain`].
+fn account_host(value: &str) -> Option<String> {
+    Some(format!("{}.zendesk.com", subdomain(value)?))
+}
+
+/// The Zendesk connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Zendesk;
+
+    const PROVIDER: Provider = Provider::Zendesk;
+    const ACCOUNT: &'static str = SUBDOMAIN;
+    const TOKEN: &'static str = CLIENT_SECRET_FILE;
+    const TOKENS: &'static [&'static str] = &[CLIENT_SECRET_FILE, API_TOKEN_FILE];
+    const REST: &'static [&'static str] = &[CLIENT_ID, EMAIL];
+    // One of them: see `valid_own_setup`.
+    const OPTIONAL: &'static [&'static str] = Self::REST;
+    const ORIGIN: &'static str = "https://zendesk.com/";
+
+    fn client(origin: Url) -> Option<Zendesk> {
+        Zendesk::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        subdomain(account).is_some()
+    }
+
+    fn valid_rest(key: &str, value: &str) -> bool {
+        if key == EMAIL {
+            account_email(value).is_some()
+        } else {
+            valid_client_id(value)
         }
     }
 
+    fn named(account: String) -> Option<String> {
+        account_host(&account)
+    }
+
+    fn new(workspace: String, target: String, token: TokenSource, zendesk: Zendesk) -> Self {
+        let zendesk = zendesk.at(&target);
+        Self {
+            workspace,
+            target,
+            identity: vec![String::new(); Self::REST.len()],
+            token_setting: Self::TOKEN,
+            token,
+            zendesk,
+        }
+    }
+
+    fn with_rest(self, identity: Vec<String>) -> Self {
+        Self { identity, ..self }
+    }
+
+    fn rest(&self) -> &[String] {
+        &self.identity
+    }
+
+    fn with_token_in(self, token_setting: &'static str) -> Self {
+        Self {
+            token_setting,
+            ..self
+        }
+    }
+
+    fn token_setting(&self) -> &'static str {
+        self.token_setting
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The account the connection reads, as its host, such as `northwind.zendesk.com`.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
+impl Config {
     async fn authenticate(
         &self,
         value: &str,
@@ -209,12 +326,15 @@ impl Config {
         if value.is_empty() || !value.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(SourceError::SecretUnreadable);
         }
-        match &self.auth {
-            Auth::Basic { email } => {
-                Credential::new(email, value).ok_or(SourceError::SecretUnreadable)
-            }
-            Auth::OAuth { id } => self.zendesk.client_credentials(id, value, deadline).await,
+        let [client, email] = self.identity.as_slice() else {
+            return Err(SourceError::SecretUnreadable);
+        };
+        if self.token_setting == API_TOKEN_FILE {
+            return Credential::new(email, value).ok_or(SourceError::SecretUnreadable);
         }
+        self.zendesk
+            .client_credentials(client, value, deadline)
+            .await
     }
 
     /// Probe only the configured target and method, without recording a run.
@@ -228,20 +348,6 @@ impl Config {
             .await
             .error
             .is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The account the connection reads, as its host, such as `northwind.zendesk.com`.
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
-    /// Where the secret is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Zendesk setting is present. Refuses to start
@@ -273,28 +379,21 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let subdomain = read(SUBDOMAIN)
+        let target = read(SUBDOMAIN)
             .as_deref()
-            .and_then(subdomain)
+            .and_then(account_host)
             .ok_or_else(|| {
                 invalid_setting(
                     SUBDOMAIN,
                     "must be the account's subdomain, the first part of its zendesk.com address",
                 )
             })?;
-        let (auth, token_file) = Auth::parse(read)?;
-        let target = format!("{subdomain}.zendesk.com");
-        let origin = Url::parse(&format!("https://{target}"))
-            .map_err(|_| invalid_setting(SUBDOMAIN, "is not a Zendesk subdomain"))?;
-        let zendesk =
-            Zendesk::new(origin).map_err(|_| io::Error::other("no HTTPS client for Zendesk"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            target,
-            auth,
-            token_file,
-            zendesk,
-        })))
+        let auth = Auth::parse(read)?;
+        let token = TokenSource::File(auth.file);
+        let account = Self::new(workspace, target, token, Self::production()?)
+            .with_rest(auth.identity)
+            .with_token_in(auth.setting);
+        Ok(Some(Arc::new(account)))
     }
 }
 
@@ -389,13 +488,9 @@ pub async fn observe(
         source_error: None,
     };
 
-    let secret = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Zendesk,
-        config.secret_setting(),
-        &config.token_file,
-        |value| Some(WipedString::new(value.to_owned())),
-    )
-    .await;
+    let secret = config
+        .read_token(|value| Some(WipedString::new(value.to_owned())))
+        .await;
     let token = match secret {
         Some(value) => config.authenticate(value.as_str(), deadline).await,
         None => Err(SourceError::SecretUnreadable),

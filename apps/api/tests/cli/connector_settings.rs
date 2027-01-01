@@ -40,6 +40,7 @@ use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
 use open_compliance_tailscale::tailscale;
 use open_compliance_terraform::terraform;
 use open_compliance_vercel::vercel::{self, test_support::FakeVercel};
+use open_compliance_zendesk::zendesk;
 use serde_json::{Value, json};
 use url::Url;
 
@@ -1674,6 +1675,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
                 "OPEN_COMPLIANCE_HETZNER_PROJECT_2" if name != "south" => "second".to_owned(),
                 key if key.starts_with("OPEN_COMPLIANCE_HETZNER_PROJECT_") => return None,
                 key if key.ends_with("_CLIENT_ID") => client_id(name),
+                // Only an API token has it.
+                "OPEN_COMPLIANCE_ZENDESK_EMAIL" => return None,
                 key if key.starts_with("OPEN_COMPLIANCE_SNOWFLAKE_") => "READER".to_owned(),
                 _ => format!("admin@{name}.example"),
             })
@@ -1845,7 +1848,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     }
     for (missing, _) in &north_rest {
         for value in [None, Some("no address")] {
-            if value.is_none() && A::OPTIONAL.contains(missing) {
+            // Zendesk does without one of them, but not without both.
+            if value.is_none() && A::OPTIONAL.contains(missing) && provider != "zendesk" {
                 continue;
             }
             let mut wrong = vec![(account_setting, Some(&*north_account)), own];
@@ -1980,6 +1984,17 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     }
     // One kind of token takes the place of the other for the same account, here while a run reads
     // with the earlier one: that run is not recorded, and the account is read again at once.
+    // Zendesk names the OAuth client or the admin that each kind belongs to.
+    let client = client_id("north");
+    let belongs_to = |setting: &str| match setting {
+        "OPEN_COMPLIANCE_ZENDESK_CLIENT_SECRET_FILE" => {
+            Some(("OPEN_COMPLIANCE_ZENDESK_CLIENT_ID", Some(&*client)))
+        }
+        "OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE" => {
+            Some(("OPEN_COMPLIANCE_ZENDESK_EMAIL", Some("admin@north.example")))
+        }
+        _ => None,
+    };
     for other in other_kinds() {
         for (from, to, token) in [
             (token_setting, *other, &north_token),
@@ -1989,7 +2004,9 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
             let (arrived, release) = accounts.hold(&accounts.id("north"));
             let (runs, _) = tokio::join!(collect(), async {
                 arrived.notified().await;
-                let changes = [(from, None), (to, Some(token.as_str()))];
+                let mut changes = vec![(from, None), (to, Some(token.as_str()))];
+                changes.extend(belongs_to(from).map(|(key, _)| (key, None)));
+                changes.extend(belongs_to(to));
                 let (status, body) = north.save(&changes, true).await;
                 assert_eq!(status, StatusCode::OK, "{body}");
                 release.notify_one();
@@ -2451,6 +2468,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::under(".atlassian.net", "ATATT-");
     let origin = serve(accounts.clone(), confluence::test_support::own_site).await;
     workspaces_read_with_their_own_token::<confluence::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::under(".zendesk.com", "");
+    let origin = serve(accounts.clone(), zendesk::test_support::own_account).await;
+    workspaces_read_with_their_own_token::<zendesk::Config>(pool, &origin, accounts, None).await;
     let accounts = OwnAccounts::under(".api.kandji.io", "");
     let origin = serve(accounts.clone(), kandji::test_support::own_tenant).await;
     workspaces_read_with_their_own_token::<kandji::Config>(pool, &origin, accounts, None).await;

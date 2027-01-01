@@ -483,10 +483,8 @@ pub(super) async fn start_and_layer(
     let (notion, notion_schedule) = account_connector(state, oidc, "Notion", notion::Config::load);
     let (confluence, confluence_schedule) =
         account_connector(state, oidc, "Confluence", confluence::Config::load);
-    let zendesk = enabled_or_off("Zendesk", zendesk::Config::load(&state.access, oidc));
-    let zendesk_schedule = zendesk
-        .clone()
-        .map(|config| tokio::spawn(zendesk::schedule(state.pool.clone(), config)));
+    let (zendesk, zendesk_schedule) =
+        account_connector(state, oidc, "Zendesk", zendesk::Config::load);
     let azure_devops = azure_devops::Config::load(&state.access, oidc);
     let azure_devops_refused = azure_devops.is_err();
     let azure_devops = enabled_or_off("Azure DevOps", azure_devops);
