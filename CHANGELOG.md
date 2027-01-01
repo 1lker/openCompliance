@@ -8,6 +8,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - Shared installations: each workspace can also connect its own HiBob company and Personio account from Connectors.
+- Shared installations: each workspace can also connect its own Deel organization and Rippling company from Connectors.
 - Removing the saved settings of an HR system (BambooHR, Deel, HiBob, Personio or Rippling) or turning its connector
   off now also takes the people it listed out of the tests about people, as Disconnect does. After it is connected
   again, those tests wait for its next read.

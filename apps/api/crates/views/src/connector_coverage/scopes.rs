@@ -392,14 +392,17 @@ impl Configured {
                 },
             ),
         ));
-        // Rippling reads the deployment's company. Keeping the target in scope lets partial or
-        // unset-setting runs report unread scopes, partial reasons, unset settings, and any
-        // earlier complete run time, while `rippling_devices_decided` keeps the device test
-        // uncovered until current settings and the latest run are both decided.
-        // The end-date rule reads the workers, which no device parameter decides.
+        // Rippling reads one company, which no setting names. Keeping the target in scope lets
+        // partial or unset-setting runs report unread scopes, partial reasons, unset settings,
+        // and any earlier complete run time, while `rippling_devices_decided` keeps the device
+        // test uncovered until current settings and the latest run are both decided. The end-
+        // date rule reads the workers, which no device parameter decides.
         let mut rippling_scopes = BTreeSet::new();
         let mut rippling_devices_decided = false;
-        if rippling::routes::configured_for(rippling, workspace).is_some() {
+        if token_account::configured_for(rippling, connection, workspace)
+            .await?
+            .is_some()
+        {
             names.insert(
                 (
                     Provider::Rippling.as_str(),
@@ -848,25 +851,16 @@ impl Configured {
                 },
             ),
         ));
-        listed.push((
-            Provider::Deel,
-            Listed::Only(
-                match deel::routes::configured_for(&platforms.deel, workspace) {
-                    Some(_) => {
-                        names.insert(
-                            (
-                                Provider::Deel.as_str(),
-                                ScopeKind::Organization,
-                                deel::rules::TARGET_ID.to_owned(),
-                            ),
-                            deel::rules::TARGET_NAME.to_owned(),
-                        );
-                        BTreeSet::from([deel::rules::TARGET_ID.to_owned()])
-                    }
-                    None => BTreeSet::new(),
-                },
+        let deel = account_read(&platforms.deel, connection, workspace).await?;
+        names.insert(
+            (
+                Provider::Deel.as_str(),
+                ScopeKind::Organization,
+                deel::rules::TARGET_ID.to_owned(),
             ),
-        ));
+            deel::rules::TARGET_NAME.to_owned(),
+        );
+        listed.push(deel);
         // Jira Cloud reads the deployment's Atlassian Cloud ID. Keeping that target in scope
         // preserves unread scopes, partial reasons, unset/overlapping settings, and earlier
         // complete run times while `jira_decided` keeps each Jira test uncovered unless the latest

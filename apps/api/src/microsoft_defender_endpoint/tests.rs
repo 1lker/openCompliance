@@ -235,7 +235,7 @@ async fn rippling_serial_only_roster_missing_incomplete_404_permission_and_429_a
     );
 
     let deployment = app(&pool, None)
-        .layer(Extension(rippling_config))
+        .layer(Extension(rippling::Connector::of(rippling_config)))
         .layer(Extension(defender_config));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;

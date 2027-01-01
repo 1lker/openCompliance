@@ -204,10 +204,12 @@ impl TestHarness {
             synthetic_origin.clone(),
             secret_path.clone(),
         )))
-        .layer(Extension(crate::rippling::Config::fixture(
-            &workspace,
-            synthetic_origin.clone(),
-            secret_path.clone(),
+        .layer(Extension(crate::rippling::Connector::of(
+            crate::rippling::Config::fixture(
+                &workspace,
+                synthetic_origin.clone(),
+                secret_path.clone(),
+            ),
         )))
         .layer(Extension(crate::render_connector::Config::fixture(
             &workspace,

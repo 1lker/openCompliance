@@ -499,7 +499,9 @@ async fn decided_gated_providers_report_unread_scopes_and_stay_uncovered_while_u
     let deployment = app(&pool, None)
         .layer(axum::Extension(falcon_config))
         .layer(axum::Extension(defender_config))
-        .layer(axum::Extension(rippling_config))
+        .layer(axum::Extension(crate::rippling::Connector::of(
+            rippling_config,
+        )))
         .layer(axum::Extension(intune_config))
         .layer(axum::Extension(jamf_config));
     let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;

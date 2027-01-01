@@ -13,6 +13,10 @@ The **Connect Deel** form asks for one value: **Organization API token**.
 
 Creating a token needs Deel's Customer Due Diligence check to be complete and the `developer_center.manage` permission. Connected looks like this: the **Deel** row on **Connectors** reads **Connected** and the roster check shows a result.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Deel organization with its own token, and no other workspace can see or use it. To move to another organization, remove the token first and then save the new one.
+
+When you remove the token, turn the connector off or disconnect it, the people it listed no longer count in the tests about people. After you connect it again, those tests wait for the next read.
+
 ## Combining multiple HR sources
 
 A workspace may connect **one or more HR connectors** (`Rippling`, `BambooHR`, `Deel`, and `Personio`) at the same time — for example employees in BambooHR and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check:

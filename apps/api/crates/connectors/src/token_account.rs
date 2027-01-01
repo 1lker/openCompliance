@@ -48,7 +48,9 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     type Client: Clone + Send + Sync + 'static;
 
     const PROVIDER: Provider;
-    /// The setting that names the account, and the one that holds its token.
+    /// The setting that names the account, and the one that holds its token. The same one for a
+    /// provider that has no name to enter, because each token opens a single account: there
+    /// [`Self::account`] only tells apart what was read before and after the token was let go.
     const ACCOUNT: &'static str;
     const TOKEN: &'static str;
     /// The other plain settings a run needs, such as the email address the token belongs to.
@@ -198,9 +200,14 @@ async fn own_account<A: TokenAccount>(
         return Ok(None);
     }
     let keys = [&[A::ACCOUNT], A::REST].concat();
-    let saved = saved_settings::own_values(connection, workspace, A::PROVIDER, &keys).await?;
+    let saved = saved_settings::own_values(&mut *connection, workspace, A::PROVIDER, &keys).await?;
     let mut saved = saved.into_iter();
-    let account = saved.next().flatten().and_then(A::named);
+    let account = match saved.next().flatten() {
+        None if A::ACCOUNT == A::TOKEN => {
+            Some(saved_settings::connected_since(connection, workspace, A::PROVIDER).await?)
+        }
+        account => account.and_then(A::named),
+    };
     let rest = A::REST.iter().zip(saved).map(|(key, value)| {
         let optional = A::OPTIONAL.contains(key);
         value.or_else(|| optional.then(String::new))

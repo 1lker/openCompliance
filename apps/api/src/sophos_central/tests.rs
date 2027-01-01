@@ -366,10 +366,8 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     );
 
     let deployment = app(&pool, None)
-        .layer(Extension(rippling::Config::fixture(
-            &workspace,
-            fake_rippling.origin.clone(),
-            rippling_token,
+        .layer(Extension(rippling::Connector::of(
+            rippling::Config::fixture(&workspace, fake_rippling.origin.clone(), rippling_token),
         )))
         .layer(Extension(Config::fixture(
             &workspace,

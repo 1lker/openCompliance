@@ -25,6 +25,7 @@ use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_doppler::doppler;
 use open_compliance_hetzner::hetzner;
 use open_compliance_hibob::hibob;
+use open_compliance_hr::{deel, rippling};
 use open_compliance_kandji::kandji;
 use open_compliance_knowbe4::knowbe4;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
@@ -1610,8 +1611,9 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
     // The account as the connector's page and its runs name it. KnowBe4 names the region it is served
     // in, which two workspaces can share, Sentry and Terraform their address before the organization,
-    // and PostHog also the project after it.
+    // and PostHog also the project after it. The runs of Deel and Rippling name nothing but people.
     let read_as = |name: &str| match (provider, name) {
+        ("deel" | "rippling", _) => format!("ada@{}.example", accounts.id(name)),
         ("knowbe4", "moved") => "https://eu.api.knowbe4.com".to_owned(),
         ("knowbe4", _) => "https://us.api.knowbe4.com".to_owned(),
         ("posthog", "moved") => format!("us.posthog.com/{}/42", accounts.id(name)),
@@ -1626,7 +1628,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     // and the account its host name.
     let [north_account, south_account, moved_account] = ["north", "south", "moved"].map(|name| {
         let id = match provider {
-            "posthog" | "sentry" | "terraform" => accounts.id(name),
+            "deel" | "posthog" | "rippling" | "sentry" | "terraform" => accounts.id(name),
             _ => read_as(name),
         };
         if A::valid_account(&id) {
@@ -1639,6 +1641,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         "kandji" => ("api_host", "apiHost"),
         "auth0" | "hibob" | "personio" | "tailscale" => ("scope_id", "scopeId"),
         "onepassword" => ("account_id", "accountId"),
+        "deel" => ("receipt->'inputs'->'people'->0->>'workEmail'", ""),
+        "rippling" => ("receipt->'inputs'->'workers'->0->>'workEmail'", ""),
         "knowbe4" => ("base_url", "baseUrl"),
         "snowflake" => ("account", "account"),
         // Every workspace has the same target: the project is the name it gave.
@@ -1689,6 +1693,16 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         accounts.add(&token, &accounts.id("north"));
         (setting, token)
     });
+    // Where the token alone names the account, there is no other setting to save with it.
+    let token_only = account_setting == token_setting;
+    fn with<'a>(
+        account: Option<(&'static str, &'a str)>,
+        token: (&'static str, Option<&'a str>),
+    ) -> Vec<(&'static str, Option<&'a str>)> {
+        let account = account.map(|(setting, account)| (setting, Some(account)));
+        account.into_iter().chain([token]).collect()
+    }
+    let named_by = (!token_only).then_some(account_setting);
     let north = Admin::sign_in(pool, app, provider, "north", "nora").await;
     let south = Admin::sign_in(pool, app, provider, "south", "sam").await;
     let run_now = |workspace: &'static str, member: &'static str| {
@@ -1769,7 +1783,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let staff = |name: &str| {
         let names: &[&str] = match provider {
             "hibob" => &["ada", "ben"],
-            "personio" => &["ada"],
+            "deel" | "personio" | "rippling" => &["ada"],
             _ => &[],
         };
         let account = accounts.id(name);
@@ -1793,7 +1807,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let missing = run_now("north", "nora").await;
     assert_eq!(missing.0, StatusCode::NOT_FOUND);
     let own = (token_setting, Some(north_token.as_str()));
-    let mut all_wrong = vec![vec![(account_setting, Some(unfit)), own], vec![own]];
+    let mut all_wrong = vec![vec![(account_setting, Some(unfit))]];
+    if !token_only {
+        all_wrong[0].push(own);
+        all_wrong.push(vec![own]);
+    }
     all_wrong[0].extend(set(&north_rest));
     // An administrator of the installation may name these, but not one of a workspace: a host
     // outside the provider's own domain, and whichever account a token belongs to.
@@ -1842,7 +1860,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
 
     // A workspace that saved its account is read at once. One that did not has no connector,
     // whatever another one saved.
-    let mut changes = vec![(account_setting, Some(&*north_account)), own];
+    let mut changes = with(named_by.map(|key| (key, &*north_account)), own);
     changes.extend(set(&north_rest));
     changes.extend(
         second
@@ -1852,13 +1870,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let (status, saved) = north.save(&changes, false).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     let shown = north.read().await;
-    assert_eq!(
-        (
-            &shown["configured"],
-            shown.pointer(&format!("/{}", target.1))
-        ),
-        (&json!(true), Some(&json!(read_as("north"))))
-    );
+    assert_eq!(shown["configured"], true);
+    if !token_only {
+        let named = shown.pointer(&format!("/{}", target.1));
+        assert_eq!(named, Some(&json!(read_as("north"))));
+    }
     // Access reviews list it only when it reads accounts.
     let reads_accounts = connector_inventory::accounts::provider(provider).is_some();
     assert_eq!(north.reviewable().await, reads_accounts);
@@ -1870,7 +1886,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(people("north").await, staff("north"));
     assert_eq!(people("south").await, (false, Vec::new()));
     let token_of_south = (token_setting, Some(south_token.as_str()));
-    let mut of_south = vec![(account_setting, Some(&*south_account)), token_of_south];
+    let mut of_south = with(named_by.map(|key| (key, &*south_account)), token_of_south);
     of_south.extend(set(&south_rest));
     assert_eq!(south.save(&of_south, false).await.0, StatusCode::OK);
     let (_, inventory) = south.call("GET", "inventory", json!({})).await;
@@ -1954,12 +1970,17 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         assert_eq!(runs, [run("north"), run("south")]);
     }
 
+    let mut removal = vec![(account_setting, None), (token_setting, None)];
+    removal.extend(A::REST.iter().map(|key| (*key, None)));
+    removal.dedup();
+
     // Another account is saved in place, here while a run reads the earlier one: that run is not
-    // recorded, the new account is read at once, and the other workspace keeps its own.
-    let mut moved = vec![
-        (account_setting, Some(moved_account.as_str())),
-        (token_setting, Some(moved_token.as_str())),
-    ];
+    // recorded, the new account is read at once, and the other workspace keeps its own. A token
+    // that alone names the account has to be removed first.
+    let mut moved = with(
+        named_by.map(|key| (key, &*moved_account)),
+        (token_setting, Some(&*moved_token)),
+    );
     moved.extend(set(&moved_rest));
     let earlier = {
         let mut connection = pool.acquire().await.unwrap();
@@ -1970,7 +1991,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let (arrived, release) = accounts.hold(&accounts.id("north"));
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
-        let (status, body) = north.save(&moved, true).await;
+        if token_only {
+            let (status, body) = north.save(&removal, false).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        let (status, body) = north.save(&moved, !token_only).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         // The people of the earlier account count no more, before the new one is read.
         assert_eq!(people("north").await, (keeps_people, Vec::new()));
@@ -1983,8 +2008,6 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     assert!(token.is_none(), "a token goes only to its own account");
 
     // A run whose workspace removes its settings while the account is being read is not recorded.
-    let mut removal = vec![(account_setting, None), (token_setting, None)];
-    removal.extend(A::REST.iter().map(|key| (*key, None)));
     let mut whole = removal.clone();
     whole.extend(second.iter().map(|(setting, _)| (*setting, None)));
     all_due().await;
@@ -2408,6 +2431,12 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::named("SERVICE-", "");
     let origin = serve(accounts.clone(), hibob::test_support::own_company).await;
     workspaces_read_with_their_own_token::<hibob::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("org-", "");
+    let origin = serve(accounts.clone(), deel::test_support::own_organization).await;
+    workspaces_read_with_their_own_token::<deel::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("company-", "");
+    let origin = serve(accounts.clone(), rippling::test_support::own_company).await;
+    workspaces_read_with_their_own_token::<rippling::Config>(pool, &origin, accounts, None).await;
     // Personio's account is the client ID itself.
     let accounts = OwnAccounts::named("client-", "");
     let origin = serve(accounts.clone(), personio::test_support::own_account).await;

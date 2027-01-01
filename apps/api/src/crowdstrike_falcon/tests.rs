@@ -239,7 +239,7 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
     );
 
     let deployment = app(&pool, None)
-        .layer(Extension(rippling_config))
+        .layer(Extension(rippling::Connector::of(rippling_config)))
         .layer(Extension(falcon_config));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;

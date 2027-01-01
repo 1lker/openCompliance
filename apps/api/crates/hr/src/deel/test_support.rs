@@ -139,6 +139,19 @@ pub fn person(
     })
 }
 
+/// What Deel answers a token of the organization `account`: its ID and the one person it employs.
+pub fn own_organization(account: &str, uri: &Uri, _: &HeaderMap) -> Option<Value> {
+    match uri.path() {
+        "/rest/organizations" => Some(json!({"data": [{"id": account}]})),
+        "/rest/people" => {
+            let email = format!("ada@{account}.example");
+            let ada = person(ANA, Some("active"), Some("2024-01-08"), None, Some(&email));
+            Some(envelope(vec![ada], 0, 1, 50))
+        }
+        _ => None,
+    }
+}
+
 /// Wraps person rows in Deel's `GET /rest/people` JSON envelope.
 pub fn envelope(
     data: Vec<Value>,

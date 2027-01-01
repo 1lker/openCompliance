@@ -33,7 +33,7 @@ enum MdmClaim {
     Kandji(token_account::Claim),
     Intune(intune::Claim),
     JamfPro(jamf_pro::Claim),
-    Rippling(rippling::Claim),
+    Rippling(token_account::Claim),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -52,22 +52,22 @@ fn intune_config(ws: &str, file: PathBuf) -> Arc<intune::Config> {
     intune::Config::fixture(ws, intune::test_support::TENANT_ID, creds)
 }
 
-/// The claims of Kandji, whose schedule the shared part of the connectors keeps.
-mod kandji_claims {
+/// The claims of the connectors whose schedule their shared part keeps.
+mod shared_claims {
     use super::*;
 
-    pub(super) async fn claim_due(
+    pub(super) async fn claim_due<A: token_account::TokenAccount>(
         pool: &PgPool,
         ws: &str,
     ) -> Result<Option<token_account::Claim>, sqlx::Error> {
-        token_account::claim_due::<kandji::Config>(pool, Some(ws)).await
+        token_account::claim_due::<A>(pool, Some(ws)).await
     }
 
-    pub(super) async fn claim_now(
+    pub(super) async fn claim_now<A: token_account::TokenAccount>(
         connection: &mut sqlx::PgConnection,
         ws: &str,
     ) -> Result<Option<token_account::Claim>, sqlx::Error> {
-        token_account::claim_now::<kandji::Config>(connection, ws).await
+        token_account::claim_now::<A>(connection, ws).await
     }
 }
 
@@ -76,13 +76,16 @@ macro_rules! dispatch_claim {
         type T = MdmRaceTarget;
         type C = MdmClaim;
         match $target {
-            T::Kandji(..) => kandji_claims::$method($db, $ws)
+            T::Kandji(..) => shared_claims::$method::<kandji::Config>($db, $ws)
                 .await
                 .unwrap()
                 .map(C::Kandji),
             T::Intune(..) => intune::$method($db, $ws).await.unwrap().map(C::Intune),
             T::JamfPro(..) => jamf_pro::$method($db, $ws).await.unwrap().map(C::JamfPro),
-            T::Rippling(..) => rippling::$method($db, $ws).await.unwrap().map(C::Rippling),
+            T::Rippling(..) => shared_claims::$method::<rippling::Config>($db, $ws)
+                .await
+                .unwrap()
+                .map(C::Rippling),
         }
     }};
 }
@@ -106,7 +109,9 @@ impl MdmRaceTarget {
             ))),
             T::Intune(_, p) => b.layer(Extension(intune_config(ws, p))),
             T::JamfPro(o, p) => b.layer(Extension(jamf_pro::Config::fixture(ws, o, p))),
-            T::Rippling(o, p) => b.layer(Extension(rippling::Config::fixture(ws, o, p))),
+            T::Rippling(o, p) => b.layer(Extension(rippling::Connector::of(
+                rippling::Config::fixture(ws, o, p),
+            ))),
         }
     }
 

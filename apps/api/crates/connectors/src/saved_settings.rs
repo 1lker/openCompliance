@@ -71,6 +71,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Clerk,
     Provider::Cloudflare,
     Provider::Confluence,
+    Provider::Deel,
     Provider::Digitalocean,
     Provider::Doppler,
     Provider::Hetzner,
@@ -86,6 +87,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Personio,
     Provider::Posthog,
     Provider::Render,
+    Provider::Rippling,
     Provider::Sentry,
     Provider::Snowflake,
     Provider::Supabase,
@@ -334,6 +336,24 @@ pub async fn in_use<'e>(
         .await
 }
 
+/// What tells the account `workspace` connects now from those it left before: when it last had its
+/// settings again after a removal, or after a secret that nothing tied to the account before. Empty
+/// when it never left one.
+pub async fn connected_since<'e>(
+    executor: impl PgExecutor<'e>,
+    workspace: &str,
+    provider: Provider,
+) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT coalesce(max(restored_at)::text, '') FROM connector_settings_removals
+          WHERE workspace_id = $1 AND provider = $2",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_one(executor)
+    .await
+}
+
 /// The secret of a connector that keeps no connection of its own and reads its account with the
 /// saved settings every time; none for one that seals a copy of the secret with its connection.
 fn read_every_time(provider: Provider) -> Option<&'static str> {
@@ -345,6 +365,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Clerk
         | Provider::Cloudflare
         | Provider::Confluence
+        | Provider::Deel
         | Provider::Doppler
         | Provider::Hetzner
         | Provider::Hibob
@@ -356,6 +377,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Openai
         | Provider::Personio
         | Provider::Posthog
+        | Provider::Rippling
         | Provider::Sentry
         | Provider::Snowflake
         | Provider::Supabase

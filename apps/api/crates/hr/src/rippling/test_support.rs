@@ -171,6 +171,19 @@ pub fn device(
     })
 }
 
+/// What Rippling answers a token of the company `account`: its ID, one worker and their computer.
+pub fn own_company(account: &str, uri: &Uri, _: &HeaderMap) -> Option<Value> {
+    let email = format!("ada@{account}.example");
+    let results = match uri.path() {
+        "/companies" => vec![json!({"id": account})],
+        "/workers/" => vec![worker(ANA, "ACTIVE", "2024-01-08", None, &email)],
+        "/departments/" => vec![json!({"id": "dep-eng", "name": "Engineering"})],
+        "/devices/" => vec![device(ENCRYPTED, "MACOS", Some(true), Some(1), ANA)],
+        _ => return None,
+    };
+    Some(listing(results, None))
+}
+
 pub fn listing(results: Vec<Value>, next: Option<String>) -> Value {
     json!({ "__meta": {"redacted_fields": []}, "results": results, "next_link": next })
 }

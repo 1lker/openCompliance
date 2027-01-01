@@ -14,6 +14,10 @@ Your company needs the [Rippling API SKU](https://developer.rippling.com/documen
 
 The server reads Rippling right after the save and then every 24 hours; a token unused for more than 30 days expires, so keep the schedule on. Connected looks like this: the **Rippling** row on **Connectors** reads **Connected**, and the page shows the people roster and the device check.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Rippling company with its own token, and no other workspace can see or use it. To move to another company, remove the token first and then save the new one.
+
+When you remove the token, turn the connector off or disconnect it, the people it listed no longer count in the tests about people. After you connect it again, those tests wait for the next read.
+
 ## Create the API token
 
 1. Sign in to Rippling as a user with the **Create and manage API Tokens** permission and go to **Developer** > **API credentials** > **New API token**. Fill in **Name**, **Unique identifier** and **API version**. Creating a token notifies its owner, the API token admins and the company's super and full admins.

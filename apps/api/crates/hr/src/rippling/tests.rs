@@ -9,17 +9,21 @@ use super::{
         ANA, ENCRYPTED, FakeRippling, Page, device, listing, parameters, settings_from, token_file,
     },
 };
-use crate::connector_contract::CoverageState;
+use crate::{
+    connector_contract::CoverageState,
+    token_account::{TokenAccount as _, TokenSource},
+};
 
 const WORKSPACE: &str = "northwind";
 
 async fn collect(fake: &FakeRippling, parameters: Parameters) -> super::Collected {
     let (_directory, file) = token_file();
-    let config = Config {
-        workspace: WORKSPACE.to_owned(),
-        token_file: file,
-        rippling: client(fake, std::time::Duration::from_millis(1)),
-    };
+    let config = Config::new(
+        WORKSPACE.to_owned(),
+        String::new(),
+        TokenSource::File(file),
+        client(fake, std::time::Duration::from_millis(1)),
+    );
     observe(&config, &settings_from(&parameters), super::deadline()).await
 }
 
