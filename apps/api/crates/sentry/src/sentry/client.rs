@@ -7,7 +7,7 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::Utc;
-use open_compliance_connectors::http_support::build_server_client;
+use open_compliance_connectors::http_support::{build_accounts_client, build_server_client};
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{
@@ -182,6 +182,7 @@ fn next_cursor(headers: &HeaderMap) -> Result<Option<String>, ()> {
 }
 
 /// Read-only HTTP client for one Sentry origin.
+#[derive(Clone)]
 pub struct Sentry {
     client: Client,
     origin: Url,
@@ -198,14 +199,29 @@ impl fmt::Debug for Sentry {
 }
 
 impl Sentry {
+    /// The client for the Sentry at `origin`, which may be a self-hosted one.
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client =
-            build_server_client(&origin, REQUEST_TIMEOUT).map_err(|_| SourceError::Unavailable)?;
+        Self::with(build_server_client(&origin, REQUEST_TIMEOUT), origin)
+    }
+
+    /// A client for Sentry's own service at `origin`. [`Self::at`] picks one of its regions.
+    pub(super) fn for_own_service(origin: Url) -> Result<Self, SourceError> {
+        Self::with(build_accounts_client(&origin, REQUEST_TIMEOUT), origin)
+    }
+
+    fn with(client: reqwest::Result<Client>, origin: Url) -> Result<Self, SourceError> {
         Ok(Self {
-            client,
+            client: client.map_err(|_| SourceError::Unavailable)?,
             origin,
             backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    /// The same client for the Sentry at `host`, which `api_origin` made.
+    pub(super) fn at(mut self, host: &str) -> Self {
+        // It is a host name, so this never fails.
+        let _ = self.origin.set_host(Some(host));
+        self
     }
 
     fn page_url(&self, organization: &str, cursor: Option<&str>) -> Url {

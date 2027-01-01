@@ -81,7 +81,7 @@ pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Connector>>>;
 pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Config>>>;
 pub(crate) type TerraformConfig = Option<Extension<Arc<terraform::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
-pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
+pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Connector>>>;
 pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Connector>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Connector>>>;
@@ -322,7 +322,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             sentry: parts
                 .extensions
-                .get::<Arc<sentry::Config>>()
+                .get::<Arc<sentry::Connector>>()
                 .cloned()
                 .map(Extension),
             posthog: parts
@@ -1001,14 +1001,8 @@ pub(crate) async fn sources(
         "kubernetes_check_schedules",
     )
     .await?;
-    let (sentry, sentry_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Sentry,
-        sentry::routes::configured_for(&platforms.sentry, workspace).is_some(),
-        "sentry_check_schedules",
-    )
-    .await?;
+    let (sentry, sentry_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.sentry).await?;
     let (posthog, posthog_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,

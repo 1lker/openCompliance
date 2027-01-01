@@ -16,6 +16,8 @@ The **Connect Sentry** form asks for an optional **Sentry address**, **Organizat
 
 Connected looks like this: the **Sentry** row on **Connectors** reads **Connected** and the two-factor check shows a result.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Sentry organization with its own token, and no other workspace can see or use them. **Sentry address** takes only addresses of Sentry's own service there, such as `https://de.sentry.io`, not a self-hosted Sentry.
+
 ## Sentry settings
 
 | Setting | Value |

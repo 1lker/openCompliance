@@ -53,6 +53,8 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     const TOKEN: &'static str;
     /// The other plain settings a run needs, such as the email address the token belongs to.
     const REST: &'static [&'static str] = &[];
+    /// Those of [`Self::REST`] that a run does without. One that is not saved reads as empty.
+    const OPTIONAL: &'static [&'static str] = &[];
     /// Where the provider serves its API; the domain they share for one that serves each account at
     /// an address of its own.
     const ORIGIN: &'static str;
@@ -67,13 +69,13 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
         true
     }
 
-    /// The [`Self::target`] that a saved [`Self::ACCOUNT`] names: an address can be written in more
+    /// The [`Self::account`] that a saved [`Self::ACCOUNT`] names: an address can be written in more
     /// than one way.
     fn named(account: String) -> Option<String> {
         Some(account)
     }
 
-    fn new(workspace: String, target: String, token: TokenSource, client: Self::Client) -> Self;
+    fn new(workspace: String, account: String, token: TokenSource, client: Self::Client) -> Self;
 
     /// Takes the values of [`Self::REST`], in its order.
     fn with_rest(self, _rest: Vec<String>) -> Self {
@@ -87,6 +89,11 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     fn workspace(&self) -> &str;
 
     fn target(&self) -> &str;
+
+    /// What [`Self::ACCOUNT`] names: the target, unless that also holds one of [`Self::REST`].
+    fn account(&self) -> &str {
+        self.target()
+    }
 
     fn token(&self) -> &TokenSource;
 
@@ -172,8 +179,8 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
                 TokenSource::File(_) => Ok(true),
                 TokenSource::Saved { .. } => {
                     let own = own_account::<Self>(connection, self.workspace()).await?;
-                    Ok(own.is_some_and(|(target, rest)| {
-                        target == self.target() && rest == self.rest()
+                    Ok(own.is_some_and(|(account, rest)| {
+                        account == self.account() && rest == self.rest()
                     }))
                 }
             }
@@ -193,8 +200,12 @@ async fn own_account<A: TokenAccount>(
     let keys = [&[A::ACCOUNT], A::REST].concat();
     let saved = saved_settings::own_values(connection, workspace, A::PROVIDER, &keys).await?;
     let mut saved = saved.into_iter();
-    let target = saved.next().flatten().and_then(A::named);
-    Ok(target.zip(saved.collect()))
+    let account = saved.next().flatten().and_then(A::named);
+    let rest = A::REST.iter().zip(saved).map(|(key, value)| {
+        let optional = A::OPTIONAL.contains(key);
+        value.or_else(|| optional.then(String::new))
+    });
+    Ok(account.zip(rest.collect()))
 }
 
 /// Whether a workspace can connect with its own settings once `changes` are saved over `fields`.
@@ -207,7 +218,11 @@ pub fn valid_setup<A: TokenAccount>(fields: &[Current], changes: &[(String, Chan
             let value = changed.get(key);
             value.is_none_or(|value| A::valid_rest(key, value))
         })
-        && (!set(A::TOKEN) || (set(A::ACCOUNT) && A::REST.iter().all(|key| set(key))))
+        && (!set(A::TOKEN)
+            || (set(A::ACCOUNT)
+                && A::REST
+                    .iter()
+                    .all(|key| set(key) || A::OPTIONAL.contains(key))))
 }
 
 /// One such connector of this server.
@@ -267,12 +282,12 @@ impl<A: TokenAccount> Connector<A> {
                 client,
             } => {
                 let account = own_account::<A>(connection, workspace).await?;
-                Ok(account.map(|(target, rest)| {
+                Ok(account.map(|(account, rest)| {
                     let token = TokenSource::Saved {
                         pool: pool.clone(),
                         secrets: secrets.clone(),
                     };
-                    let account = A::new(workspace.to_owned(), target, token, client.clone());
+                    let account = A::new(workspace.to_owned(), account, token, client.clone());
                     Arc::new(account.with_rest(rest))
                 }))
             }

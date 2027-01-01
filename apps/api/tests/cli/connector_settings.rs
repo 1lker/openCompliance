@@ -29,6 +29,7 @@ use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
 use open_compliance_notion::notion;
 use open_compliance_onepassword::onepassword;
 use open_compliance_openai::openai;
+use open_compliance_sentry::sentry;
 use open_compliance_snowflake::snowflake;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
 use open_compliance_tailscale::tailscale;
@@ -1588,16 +1589,21 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     });
     let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
     // The account as the connector's page and its runs name it. KnowBe4 names the region it is served
-    // in, which two workspaces can share.
+    // in, which two workspaces can share, and Sentry its address before the organization.
     let read_as = |name: &str| match (provider, name) {
         ("knowbe4", "moved") => "https://eu.api.knowbe4.com".to_owned(),
         ("knowbe4", _) => "https://us.api.knowbe4.com".to_owned(),
+        ("sentry", "moved") => format!("sentry.io/{}", accounts.id(name)),
+        ("sentry", _) => format!("us.sentry.io/{}", accounts.id(name)),
         _ => accounts.id(name),
     };
     // Where the provider serves each account at an address of its own, the setting is the address
     // and the account its host name.
     let [north_account, south_account, moved_account] = ["north", "south", "moved"].map(|name| {
-        let id = read_as(name);
+        let id = match provider {
+            "sentry" => accounts.id(name),
+            _ => read_as(name),
+        };
         if A::valid_account(&id) {
             id
         } else {
@@ -1614,20 +1620,25 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     };
     // The other settings that go with an account's token, such as an email address.
     let rest = |name: &'static str| {
-        let value = move |key: &str| match key {
-            "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL" => "https://api.1password.eu".to_owned(),
-            key if key.ends_with("_CLIENT_ID") => client_id(name),
-            key if key.starts_with("OPEN_COMPLIANCE_SNOWFLAKE_") => "READER".to_owned(),
-            _ => format!("admin@{name}.example"),
+        let value = move |key: &str| {
+            Some(match key {
+                // Another account is saved without the setting it can do without.
+                "OPEN_COMPLIANCE_SENTRY_URL" if name == "moved" => return None,
+                "OPEN_COMPLIANCE_SENTRY_URL" => "https://us.sentry.io".to_owned(),
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL" => "https://api.1password.eu".to_owned(),
+                key if key.ends_with("_CLIENT_ID") => client_id(name),
+                key if key.starts_with("OPEN_COMPLIANCE_SNOWFLAKE_") => "READER".to_owned(),
+                _ => format!("admin@{name}.example"),
+            })
         };
         A::REST.iter().map(move |key| (*key, value(key)))
     };
     let [north_rest, south_rest, moved_rest] =
         ["north", "south", "moved"].map(|name| rest(name).collect::<Vec<_>>());
     fn set<'a>(
-        rest: &'a [(&'static str, String)],
+        rest: &'a [(&'static str, Option<String>)],
     ) -> impl Iterator<Item = (&'static str, Option<&'a str>)> {
-        rest.iter().map(|(key, value)| (*key, Some(value.as_str())))
+        rest.iter().map(|(key, value)| (*key, value.as_deref()))
     }
     let [north_token, north_next, south_token, moved_token] =
         ["north", "north", "south", "moved"].map(|name| accounts.open(name));
@@ -1717,17 +1728,23 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     // An administrator of the installation may name these, but not one of a workspace: a host
     // outside the provider's own domain, and whichever account a token belongs to.
     let not_own = match provider {
-        "auth0" => Some("auth.north.example"),
-        "tailscale" => Some("-"),
+        "auth0" => Some((account_setting, "auth.north.example")),
+        "sentry" => Some(("OPEN_COMPLIANCE_SENTRY_URL", "https://sentry.north.example")),
+        "tailscale" => Some((account_setting, "-")),
         _ => None,
     };
-    if let Some(account) = not_own {
-        let mut wrong = vec![(account_setting, Some(account)), own];
+    if let Some((setting, value)) = not_own {
+        let mut wrong = vec![(account_setting, Some(&*north_account)), own];
         wrong.extend(set(&north_rest));
+        wrong.retain(|(key, _)| *key != setting);
+        wrong.push((setting, Some(value)));
         all_wrong.push(wrong);
     }
     for (missing, _) in &north_rest {
         for value in [None, Some("no address")] {
+            if value.is_none() && A::OPTIONAL.contains(missing) {
+                continue;
+            }
             let mut wrong = vec![(account_setting, Some(&*north_account)), own];
             wrong.extend(value.map(|value| (*missing, Some(value))));
             all_wrong.push(wrong);
@@ -2286,6 +2303,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::of_length(8, "").signing(snowflake::test_support::KEYS);
     let origin = snowflake::test_support::serve_own(accounts.clone()).await;
     workspaces_read_with_their_own_token::<snowflake::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("team-", "");
+    let origin = serve(accounts.clone(), sentry::test_support::own_organization).await;
+    workspaces_read_with_their_own_token::<sentry::Config>(pool, &origin, accounts, None).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

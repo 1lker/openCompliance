@@ -473,10 +473,7 @@ pub(super) async fn start_and_layer(
     let kubernetes_schedule = kubernetes
         .clone()
         .map(|config| tokio::spawn(kubernetes::schedule(state.pool.clone(), config)));
-    let sentry = enabled_or_off("Sentry", sentry::Config::load(&state.access, oidc));
-    let sentry_schedule = sentry
-        .clone()
-        .map(|config| tokio::spawn(sentry::schedule(state.pool.clone(), config)));
+    let (sentry, sentry_schedule) = account_connector(state, oidc, "Sentry", sentry::Config::load);
     let posthog = enabled_or_off("PostHog", posthog::Config::load(&state.access, oidc));
     let posthog_schedule = posthog
         .clone()

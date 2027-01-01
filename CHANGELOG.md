@@ -81,6 +81,7 @@ You can go straight to this release from any earlier version; coming from 0.5.0 
 - Shared installations: each workspace can also connect its own 1Password account from Connectors.
 - Shared installations: each workspace can also connect its own KnowBe4 console from Connectors.
 - Shared installations: each workspace can also connect its own Snowflake account from Connectors.
+- Shared installations: each workspace can also connect its own Sentry organization on sentry.io from Connectors.
 
 ## 0.6.0 (2026-12-28)
 
