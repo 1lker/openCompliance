@@ -359,6 +359,39 @@ pub(super) async fn earlier_editions(
     .map_err(database_unavailable)
 }
 
+/// The edition in use now in place of the given one, following every move and every edition the
+/// framework editor continued it in. `None` for an edition that nothing took the place of.
+pub async fn edition_in_use(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    origin: Origin,
+    framework: &str,
+    edition: &str,
+) -> Result<Option<String>, AppError> {
+    // The editor records no move: the next edition of the framework took the place of the one before.
+    sqlx::query_scalar(
+        "WITH RECURSIVE line AS (
+             SELECT id, edition, superseded, moved_to_pack_id, false AS later FROM framework_packs
+             WHERE workspace_id = $1 AND origin = $2 AND framework = $3 AND edition = $4
+             UNION
+             SELECT next.id, next.edition, next.superseded, next.moved_to_pack_id, true
+             FROM line JOIN framework_packs next
+               ON next.workspace_id = $1 AND next.id = COALESCE(line.moved_to_pack_id, (
+                      SELECT min(after.id) FROM framework_packs after
+                      WHERE after.workspace_id = $1 AND after.origin = $2 AND after.framework = $3
+                        AND after.id > line.id))
+             WHERE line.superseded)
+         SELECT edition FROM line WHERE later AND NOT superseded",
+    )
+    .bind(workspace_id)
+    .bind(origin)
+    .bind(framework)
+    .bind(edition)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_unavailable)
+}
+
 #[derive(Deserialize)]
 pub struct ComparisonQuery {
     from: String,

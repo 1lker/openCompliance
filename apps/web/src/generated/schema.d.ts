@@ -30027,6 +30027,11 @@ export interface components {
             /** @description Controls not retired by the end of the earlier period. */
             controls: components["schemas"]["CarriedControl"][];
             engagement: components["schemas"]["AuditEngagement"];
+            /**
+             * @description The edition in use in place of the engagement's framework edition, which the new
+             *     engagement starts with. Absent while nothing took that edition's place.
+             */
+            frameworkEditionInUse?: string | null;
             /** @description Records that ended by the end of the earlier period, which are not offered. */
             leftOut: components["schemas"]["LeftOutRecord"][];
             /** @description Policies published and not retired by the end of the earlier period. */
@@ -32489,6 +32494,8 @@ export interface components {
              *     readable but are listed nowhere else.
              */
             earlierEditions?: string[];
+            /** @description The edition in use in place of this earlier one. */
+            editionInUse?: string | null;
             /** @description A later edition of this framework that the workspace can move to. */
             laterEdition?: string | null;
             levels?: components["schemas"]["FrameworkLevels"] | null;

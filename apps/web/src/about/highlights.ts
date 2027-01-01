@@ -15,6 +15,7 @@ const SHOWN = 3;
  * only ever names what it already has.
  */
 const HIGHLIGHTS = [
+  { id: "laterEdition", release: "0.7.0", day: "2026-12-30", view: "frameworks" },
   { id: "chooseMenu", release: "0.6.0", day: "2026-12-28", view: "setup-check" },
   { id: "knownExploited", release: "0.5.0", day: "2026-12-26", view: "vulnerabilities" },
   { id: "ownData", release: "0.5.0", day: "2026-12-26", view: "tests" },

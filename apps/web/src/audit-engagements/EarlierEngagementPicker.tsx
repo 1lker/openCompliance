@@ -4,6 +4,8 @@ import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { ControlScopeError } from "../controls/transport";
+import { frameworkName } from "../framework-packs/frameworkFamilies";
+import { formatPackEdition } from "../framework-packs/pack-display";
 import { sameAccess } from "../shared/access";
 import { formatDate } from "../ui/format";
 import { ContentStack, PageFailure, TightStack } from "../ui/layout";
@@ -11,7 +13,7 @@ import { personName } from "../ui/personName";
 import { describedItem, SearchPicker } from "../ui/pickers/SearchPicker";
 import { Notice } from "../ui/states/Notice";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import type { CarriedField, EngagementCarryOver, takenCounts } from "./carryOver";
+import { carriedPack, type CarriedField, type EngagementCarryOver, type takenCounts } from "./carryOver";
 import { dayBefore } from "./helpers";
 import { listAuditEngagements } from "./transport";
 import type { AuditEngagement } from "./types";
@@ -62,6 +64,15 @@ function keptFields(kept: readonly CarriedField[]): string {
   return translate("keptAsYouEnteredFields", { fields: listed(kept.map((field) => names[field])) });
 }
 
+/** That the framework's edition is not the earlier engagement's, while the form still holds the one that replaced it. */
+function replacedEdition({ source }: EarlierEngagement, chosenPack: string | undefined): string[] {
+  const pack = source?.engagement.frameworkPack;
+  if (!pack || !source.frameworkEditionInUse || chosenPack !== carriedPack(source)) return [];
+  return [translate("earlierFrameworkEditionWasReplaced", {
+    name: frameworkName(pack), from: formatPackEdition(pack), to: formatPackEdition({ ...pack, edition: source.frameworkEditionInUse }),
+  })];
+}
+
 /** Who and what the new engagement does not get, each by name with the reason. */
 function notTakenOver({ reviewers, requests, leftOut }: EngagementCarryOver): string[] {
   const owners = new Map(requests.flatMap(({ owner, ownerAnswers }) => (owner && !ownerAnswers ? [[owner.id, personName(owner)]] : [])));
@@ -79,9 +90,11 @@ function notTakenOver({ reviewers, requests, leftOut }: EngagementCarryOver): st
  * The earlier engagement a new one takes its scope, team and requests from, and what came of it. The form's own
  * fields hold what was taken over, so everything can still be changed.
  */
-export function EarlierEngagementPicker({ access, value, disabled, onChoose, onRetry, onAccessError }: {
+export function EarlierEngagementPicker({ access, value, chosenPack, disabled, onChoose, onRetry, onAccessError }: {
   access: WorkspaceAccess;
   value: EarlierEngagement | undefined;
+  /** The key of the framework edition the form holds now. */
+  chosenPack: string | undefined;
   disabled: boolean;
   onChoose: (engagement: AuditEngagement | null) => void;
   onRetry: () => void;
@@ -91,7 +104,7 @@ export function EarlierEngagementPicker({ access, value, disabled, onChoose, onR
   const kept = value?.kept ?? [];
   const taken = value ? takenOver(value) : [];
   const left = value?.source
-    ? [...(kept.length > 0 ? [keptFields(kept)] : []), ...notTakenOver(value.source), auditT("evidenceAnswersAndApprovalsStayBehind")]
+    ? [...(kept.length > 0 ? [keptFields(kept)] : []), ...replacedEdition(value, chosenPack), ...notTakenOver(value.source), auditT("evidenceAnswersAndApprovalsStayBehind")]
     : [];
   return (
     <ContentStack>

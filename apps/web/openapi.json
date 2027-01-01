@@ -159986,6 +159986,13 @@
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
+          "frameworkEditionInUse": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The edition in use in place of the engagement's framework edition, which the new\nengagement starts with. Absent while nothing took that edition's place."
+          },
           "leftOut": {
             "type": "array",
             "items": {
@@ -168618,6 +168625,13 @@
               "type": "string"
             },
             "description": "Editions of this framework that this one took the place of, the latest first. They stay\nreadable but are listed nowhere else."
+          },
+          "editionInUse": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The edition in use in place of this earlier one."
           },
           "laterEdition": {
             "type": [

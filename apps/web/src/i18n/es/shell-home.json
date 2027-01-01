@@ -2240,6 +2240,7 @@
     "failed": "No se pudieron cargar las notas de versión",
     "onGitHub": "Versiones en GitHub",
     "news": {
+      "laterEdition": "Cambiar a una nueva edición",
       "chooseMenu": "Elegir el menú del equipo",
       "knownExploited": "Vulnerabilidades explotadas",
       "ownData": "Pruebas con datos propios",

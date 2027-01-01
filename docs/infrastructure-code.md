@@ -187,7 +187,7 @@ ends = 2027-03-31
 
 ## Use the settings of your workspace
 
-If you run Open Compliance, the check can use what your workspace has decided already. This needs a server and an `oc` newer than 0.6.0. `--server` reads two things:
+If you run Open Compliance, the check can use what your workspace has decided already. This needs a server and `oc` 0.7.0 or newer. `--server` reads two things:
 
 - **The backup limit** of the test "RDS databases have automated backups". If the settings file asks for more days, the file wins.
 - **The approved exceptions** in force for the tests of the AWS connector. A result they cover still says that a requirement is broken, does not fail the check, and names the exception by its number.
@@ -220,7 +220,7 @@ In the Action:
 
 ## Show the result on the test's page
 
-With `--report` a pull request's job also sends its answer to your workspace. The page of each AWS test then lists, under **In pull requests**, which pull requests would leave the test failed, before they are merged. This needs a server and an `oc` newer than 0.6.0.
+With `--report` a pull request's job also sends its answer to your workspace. The page of each AWS test then lists, under **In pull requests**, which pull requests would leave the test failed, before they are merged. This needs a server and `oc` 0.7.0 or newer.
 
 The token needs **Send code check results** (`push_code_check_results`), beside **Read code check settings** when you use both. In the Action, add a name for the plan:
 
