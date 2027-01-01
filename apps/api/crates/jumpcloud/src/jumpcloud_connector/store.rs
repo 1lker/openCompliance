@@ -292,8 +292,11 @@ pub(crate) async fn disconnect(
 pub(crate) async fn due_workspaces(
     executor: impl sqlx::PgExecutor<'_>,
 ) -> Result<Vec<String>, sqlx::Error> {
-    let in_use =
-        saved_settings::in_use_sql("c.workspace_id", Provider::Jumpcloud, super::API_KEY_FILE);
+    let in_use = saved_settings::in_use_sql(
+        "c.workspace_id",
+        Provider::Jumpcloud,
+        &[super::API_KEY_FILE],
+    );
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT c.workspace_id FROM jumpcloud_connections c
           WHERE c.enabled AND c.next_due_at <= statement_timestamp()

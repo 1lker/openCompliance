@@ -133057,13 +133057,13 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a BambooHR company configured in the deployment settings."
+            "description": "Whether this workspace has a BambooHR company connected: in the deployment settings or, on a\nserver that hosts several workspaces, with the settings it saved."
           },
           "credentialSource": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/BamboohrCredentialSource",
-                "description": "Authentication mode configured on the server; null when unconfigured."
+                "description": "Kind of secret that is configured; null when unconfigured."
               },
               {
                 "type": "null"
@@ -133138,7 +133138,7 @@
       },
       "BamboohrCredentialSource": {
         "type": "string",
-        "description": "Which BambooHR authentication mode is configured on the server.",
+        "description": "Which kind of secret opens the BambooHR company.",
         "enum": [
           "api_key",
           "access_token"

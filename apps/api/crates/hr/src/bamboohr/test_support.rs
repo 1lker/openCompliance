@@ -14,6 +14,7 @@ use axum::{
     http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
+use open_compliance_connectors::token_account::test_support::asks_host;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
@@ -143,6 +144,17 @@ pub fn employee(
         "addressLine1": "99 Private Lane",
         "payRate": "200000",
         "ssn": "000-00-0000"
+    })
+}
+
+/// What BambooHR answers a secret of the company `subdomain` when it is asked at that company's own
+/// address: the one person it employs.
+pub fn own_company(subdomain: &str, uri: &Uri, headers: &HeaderMap) -> Option<Value> {
+    let host = format!("{subdomain}.bamboohr.com");
+    (asks_host(headers, &host) && uri.path() == "/api/v1/employees").then(|| {
+        let email = format!("ada@{subdomain}.example");
+        let ada = employee(ANA, Some("Active"), Some("2024-01-08"), None, Some(&email));
+        envelope(vec![ada], 1, None)
     })
 }
 

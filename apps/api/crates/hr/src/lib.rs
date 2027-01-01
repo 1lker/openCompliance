@@ -83,7 +83,7 @@ fn load_hr_connectors_with(
 }
 
 /// Loads Rippling, BambooHR, and Deel configurations from deployment settings. A server that hosts
-/// several workspaces has no such settings: there each workspace connects its own Rippling and Deel.
+/// several workspaces has no such settings: there each workspace connects its own.
 pub fn load_hr_connectors(
     policy: &access::AccessPolicy,
     oidc_configured: bool,

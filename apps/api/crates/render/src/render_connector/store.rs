@@ -278,7 +278,11 @@ pub(crate) async fn claim_due(
               WHERE {} AND {}
               ORDER BY s.next_due_at, s.workspace_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED)",
             due("s"),
-            saved_settings::in_use_sql("s.workspace_id", Provider::Render, super::TOKEN_FILE_ENV),
+            saved_settings::in_use_sql(
+                "s.workspace_id",
+                Provider::Render,
+                &[super::TOKEN_FILE_ENV]
+            ),
         ),
     };
     let mut tx = pool.begin().await?;

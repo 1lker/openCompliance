@@ -68,6 +68,7 @@ impl<'a> Scope<'a> {
 pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Anthropic,
     Provider::Auth0,
+    Provider::Bamboohr,
     Provider::Clerk,
     Provider::Cloudflare,
     Provider::Confluence,
@@ -309,14 +310,15 @@ pub async fn saved_at<'e>(
 }
 
 /// The SQL condition that the workspace named by the expression `workspace` connects `provider`
-/// with settings of its own: it saved `key` and has not turned the connector off. `workspace` and
-/// `key` come from the source, never from a request.
-pub fn in_use_sql(workspace: &'static str, provider: Provider, key: &'static str) -> String {
+/// with settings of its own: it saved one of `keys` and has not turned the connector off.
+/// `workspace` and `keys` come from the source, never from a request.
+pub fn in_use_sql(workspace: &'static str, provider: Provider, keys: &[&'static str]) -> String {
     let provider = provider.as_str();
+    let keys = keys.join("', '");
     format!(
         "(EXISTS (SELECT FROM connector_settings own
                    WHERE own.workspace_id = {workspace} AND own.provider = '{provider}'
-                     AND own.setting = '{key}')
+                     AND own.setting IN ('{keys}'))
           AND NOT EXISTS (SELECT FROM connector_switches off
                            WHERE off.workspace_id = {workspace} AND off.provider = '{provider}'))"
     )
@@ -327,9 +329,9 @@ pub async fn in_use<'e>(
     executor: impl PgExecutor<'e>,
     workspace: &str,
     provider: Provider,
-    key: &'static str,
+    keys: &[&'static str],
 ) -> Result<bool, sqlx::Error> {
-    let condition = in_use_sql("$1", provider, key);
+    let condition = in_use_sql("$1", provider, keys);
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {condition}")))
         .bind(workspace)
         .fetch_one(executor)
@@ -355,13 +357,15 @@ pub async fn connected_since<'e>(
 }
 
 /// The secret of a connector that keeps no connection of its own and reads its account with the
-/// saved settings every time; none for one that seals a copy of the secret with its connection.
-fn read_every_time(provider: Provider) -> Option<&'static str> {
+/// saved settings every time, or each of the secrets that can take its place; none for one that
+/// seals a copy of the secret with its connection.
+fn read_every_time(provider: Provider) -> Option<Vec<&'static str>> {
     match provider {
-        // Their one secret field that is not optional in the registry, so the key is written in
-        // one place.
+        // Their secret field that is not optional in the registry or one of its alternatives, so
+        // the key is written in one place.
         Provider::Anthropic
         | Provider::Auth0
+        | Provider::Bamboohr
         | Provider::Clerk
         | Provider::Cloudflare
         | Provider::Confluence
@@ -384,10 +388,10 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Tailscale
         | Provider::Terraform
         | Provider::Vercel => {
-            let mut fields = connection(provider)?.fields.iter();
-            fields
-                .find(|field| field.secret && !field.optional)
-                .map(|field| field.key)
+            let fields = connection(provider)?.fields.iter();
+            let secrets =
+                fields.filter(|field| field.secret && (!field.optional || field.alternative));
+            Some(secrets.map(|field| field.key).collect())
         }
         _ => None,
     }
@@ -399,8 +403,8 @@ pub async fn connected<'e>(
     workspace: &str,
     provider: Provider,
 ) -> Result<bool, sqlx::Error> {
-    if let Some(key) = read_every_time(provider) {
-        return in_use(executor, workspace, provider, key).await;
+    if let Some(keys) = read_every_time(provider) {
+        return in_use(executor, workspace, provider, &keys).await;
     }
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT FROM {}_connections WHERE workspace_id = $1)",

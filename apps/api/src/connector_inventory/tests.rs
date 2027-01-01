@@ -1510,7 +1510,8 @@ async fn hr_disconnect_is_deadlock_free_under_concurrent_retention_updates_and_l
         oidc: None,
         github: None,
     };
-    let router = crate::app(state, Path::new("unused")).layer(Extension(bamboohr_cfg));
+    let router = crate::app(state, Path::new("unused"))
+        .layer(Extension(crate::bamboohr::Connector::of(bamboohr_cfg)));
     let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
 
     // Seed an active BambooHR roster row so retention rule updates lock `hr_rosters` (`L4(PR.3)`)

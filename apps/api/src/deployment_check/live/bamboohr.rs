@@ -5,9 +5,11 @@
 
 use std::sync::Arc;
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
-    bamboohr::{Config, CredentialSource, SETTINGS, client::AuthHeader},
+    bamboohr::{Config, CredentialSource, SETTINGS},
 };
 
 use super::{
@@ -101,7 +103,8 @@ pub(super) async fn probes(
 /// Checks that the configured API key or OAuth access token file is readable and holds a valid
 /// credential, without printing or logging its contents.
 pub(crate) async fn credential_check(config: &Config) -> Option<CredentialSource> {
-    AuthHeader::read_from_credentials(config.credentials())
+    config
+        .read_credential()
         .await
         .map(|_| config.credential_source())
 }

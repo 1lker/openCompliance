@@ -270,7 +270,7 @@ impl Config {
         match &self.serves {
             Serves::Workspace { id, .. } => Ok(id == workspace),
             Serves::EachWorkspace(_) => {
-                saved_settings::in_use(connection, workspace, Provider::Render, TOKEN_FILE_ENV)
+                saved_settings::in_use(connection, workspace, Provider::Render, &[TOKEN_FILE_ENV])
                     .await
             }
         }

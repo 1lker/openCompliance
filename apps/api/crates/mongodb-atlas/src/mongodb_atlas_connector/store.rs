@@ -274,7 +274,7 @@ pub(crate) async fn claim_due(
             saved_settings::in_use_sql(
                 "s.workspace_id",
                 Provider::MongodbAtlas,
-                super::CLIENT_SECRET_FILE
+                &[super::CLIENT_SECRET_FILE]
             ),
         ),
     };

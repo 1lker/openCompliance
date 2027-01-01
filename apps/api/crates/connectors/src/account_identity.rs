@@ -39,9 +39,9 @@ pub async fn claim(
 pub async fn claim_own(
     pool: &PgPool,
     provider: Provider,
-    token: &'static str,
+    tokens: &[&'static str],
 ) -> Result<Option<(String, i64)>, sqlx::Error> {
-    let in_use = saved_settings::in_use_sql("a.workspace_id", provider, token);
+    let in_use = saved_settings::in_use_sql("a.workspace_id", provider, tokens);
     sqlx::query_as(AssertSqlSafe(format!(
         "UPDATE connector_account_identities SET lease_until=statement_timestamp()+interval '60 seconds'
          WHERE provider=$1 AND workspace_id=(

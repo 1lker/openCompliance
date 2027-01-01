@@ -328,7 +328,7 @@ impl Config {
                     connection,
                     workspace,
                     Provider::MongodbAtlas,
-                    CLIENT_SECRET_FILE,
+                    &[CLIENT_SECRET_FILE],
                 )
                 .await
             }

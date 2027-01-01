@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    aws_connector, azure, azure_devops, bamboohr, bitbucket,
+    aws_connector, azure, azure_devops, bitbucket,
     connector_contract::{Provider, health},
     connector_inventory::{
         self, Bootstrap, Connector, SecretReference, describe, lock_provider,
@@ -632,19 +632,7 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = bamboohr::routes::configured_for(&platforms.bamboohr, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Bamboohr,
-            resources: vec![config.subdomain().to_owned()],
-            selected_by_id: false,
-            secret: config.secret_reference(),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.bamboohr, database, workspace).await?);
     // The token reads one Deel organization, which no setting names: the resource is the target
     // its check names.
     items.extend(account_read(&platforms.deel, database, workspace).await?);
@@ -853,7 +841,9 @@ async fn is_hr_configured(
             .await?
             .is_some(),
         Provider::Bamboohr => {
-            bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some()
+            token_account::configured_for(&platforms.bamboohr, connection, workspace)
+                .await?
+                .is_some()
         }
         Provider::Deel => token_account::configured_for(&platforms.deel, connection, workspace)
             .await?
