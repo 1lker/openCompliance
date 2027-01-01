@@ -273,7 +273,12 @@ async fn reply(
     body: Bytes,
 ) -> Response {
     let post = method == Method::POST;
-    let grants = ["/oauth/token", "/oauth/tokens", "/auth/token"];
+    let grants = [
+        "/oauth/token",
+        "/oauth/tokens",
+        "/oauth2/token",
+        "/auth/token",
+    ];
     if post && grants.iter().any(|path| uri.path().ends_with(path)) {
         return match accounts.access_token(&headers, &body) {
             Some(token) => {

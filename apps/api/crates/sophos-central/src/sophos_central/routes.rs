@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, PROVIDER, RunTrigger,
+    Config, Connector, Failure, PROVIDER, RunTrigger,
     rules::{
         self, Assessment, Outcome, Parameters, Receipt, SERVICE_PRINCIPAL_READ_ONLY_ROLE,
         SourceError,
@@ -27,8 +27,9 @@ use crate::{
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
-    connector_inventory::{self, CollectionState, ConnectedFence},
+    connector_inventory::{self, CollectionState},
     errors,
+    token_account::{self, configured_for},
 };
 
 /// Built-in Sophos Central role required by this connector.
@@ -100,7 +101,8 @@ pub struct Run {
 #[schema(as = SophosCentralConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has a Sophos Central credential configured in deployment settings.
+    /// Whether this workspace has a Sophos Central tenant configured: in the deployment settings or,
+    /// on a server that hosts several workspaces, with the client ID and secret it saved.
     configured: bool,
     /// Non-secret Sophos API client ID when configured; null otherwise.
     #[schema(required = true)]
@@ -131,15 +133,7 @@ pub struct Connection {
     latest_run: Option<Run>,
 }
 
-pub type SophosCentralConfig = Option<Extension<Arc<Config>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(sophos: &SophosCentralConfig, workspace: &str) -> Option<Arc<Config>> {
-    sophos
-        .as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+pub type SophosCentralConfig = Option<Extension<Arc<Connector>>>;
 
 fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
     if member.workspace_id != workspace || member.member_id != member_id {
@@ -318,7 +312,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&sophos, &member.workspace_id);
+    let config = configured_for(&sophos, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -351,16 +347,13 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&sophos, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&sophos, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::lock_connected_fence(&mut tx, &member.workspace_id, PROVIDER)
-            .await
-            .map_err(errors::database_unavailable)?
-    else {
-        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
-    };
-    let claim = super::claim_now_with_fence(&mut tx, &member.workspace_id, inventory_fence)
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, PROVIDER).await?;
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::SophosCentralRunInProgress))?;
@@ -409,7 +402,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&sophos, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&sophos, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

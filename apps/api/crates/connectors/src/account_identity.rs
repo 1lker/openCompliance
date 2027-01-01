@@ -123,6 +123,7 @@ pub fn tracked(provider: Provider) -> bool {
             | Provider::Notion
             | Provider::Pagerduty
             | Provider::Snyk
+            | Provider::SophosCentral
     )
 }
 

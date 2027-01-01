@@ -36,6 +36,7 @@ use open_compliance_personio::personio;
 use open_compliance_posthog::posthog;
 use open_compliance_sentry::sentry;
 use open_compliance_snowflake::snowflake;
+use open_compliance_sophos_central::sophos_central;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
 use open_compliance_tailscale::tailscale;
 use open_compliance_terraform::terraform;
@@ -538,7 +539,7 @@ impl Admin {
     }
 
     async fn on_connector(&self, method: &str, action: &str, body: Value) -> (StatusCode, Value) {
-        let action = format!("{}/{action}", self.connector);
+        let action = format!("{}/{action}", self.connector.replace('_', "-"));
         self.call(method, &action, body).await
     }
 
@@ -555,7 +556,9 @@ impl Admin {
     }
 
     async fn read(&self) -> Value {
-        let (status, body) = self.call("GET", self.connector, json!({})).await;
+        let (status, body) = self
+            .call("GET", &self.connector.replace('_', "-"), json!({}))
+            .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body
     }
@@ -1630,6 +1633,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let [north_account, south_account, moved_account] = ["north", "south", "moved"].map(|name| {
         let id = match provider {
             "deel" | "posthog" | "rippling" | "sentry" | "terraform" => accounts.id(name),
+            // The setting is the client, which Sophos puts in the tenant it was made in.
+            "sophos_central" => client_id(name),
             _ => read_as(name),
         };
         if A::valid_account(&id) {
@@ -1647,6 +1652,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         "bamboohr" => ("subdomain", "subdomain"),
         "knowbe4" => ("base_url", "baseUrl"),
         "snowflake" => ("account", "account"),
+        // The page names the client before a run has read which tenant it opens.
+        "sophos_central" => ("tenant_id", "clientId"),
         // Every workspace has the same target: the project is the name it gave.
         "hetzner" => (
             "receipt->'inputs'->'projects'->0->>'name'",
@@ -1886,7 +1893,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(shown["configured"], true);
     if !token_only {
         let named = shown.pointer(&format!("/{}", target.1));
-        assert_eq!(named, Some(&json!(read_as("north"))));
+        let account = match provider {
+            "sophos_central" => north_account.clone(),
+            _ => read_as("north"),
+        };
+        assert_eq!(named, Some(&json!(account)));
     }
     // Access reviews list it only when it reads accounts.
     let reads_accounts = connector_inventory::accounts::provider(provider).is_some();
@@ -1966,6 +1977,18 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         let (status, body) = north.save(&[next], true).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
+    if provider == "sophos_central" {
+        // Sophos gives a new client with every new secret. Both are replaced together, and only by
+        // a client of the same tenant.
+        let of_south = [(account_setting, Some(&*south_account)), token_of_south];
+        let (refused, body) = north.save(&of_south, true).await;
+        assert_eq!(refused, StatusCode::CONFLICT, "{body}");
+        let client = client_id("north-next");
+        let (status, body) = north
+            .save(&[(account_setting, Some(&*client)), next], true)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
     accounts.take_used();
     all_due().await;
     assert_eq!(collect().await, [run("north"), run("south")]);
@@ -2025,7 +2048,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
 
     // Another account is saved in place, here while a run reads the earlier one: that run is not
     // recorded, the new account is read at once, and the other workspace keeps its own. A token
-    // that alone names the account has to be removed first.
+    // that alone names the account has to be removed first, and so has a client of Sophos.
+    let removed_first = token_only || provider == "sophos_central";
     let mut moved = with(
         named_by.map(|key| (key, &*moved_account)),
         (token_setting, Some(&*moved_token)),
@@ -2040,11 +2064,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let (arrived, release) = accounts.hold(&accounts.id("north"));
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
-        if token_only {
+        if removed_first {
             let (status, body) = north.save(&removal, false).await;
             assert_eq!(status, StatusCode::OK, "{body}");
         }
-        let (status, body) = north.save(&moved, !token_only).await;
+        let (status, body) = north.save(&moved, !removed_first).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         // The people of the earlier account count no more, before the new one is read.
         assert_eq!(people("north").await, (keeps_people, Vec::new()));
@@ -2468,6 +2492,10 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::under(".atlassian.net", "ATATT-");
     let origin = serve(accounts.clone(), confluence::test_support::own_site).await;
     workspaces_read_with_their_own_token::<confluence::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::uuids("");
+    let origin = serve(accounts.clone(), sophos_central::test_support::own_tenant).await;
+    workspaces_read_with_their_own_token::<sophos_central::Config>(pool, &origin, accounts, None)
+        .await;
     let accounts = OwnAccounts::under(".zendesk.com", "");
     let origin = serve(accounts.clone(), zendesk::test_support::own_account).await;
     workspaces_read_with_their_own_token::<zendesk::Config>(pool, &origin, accounts, None).await;

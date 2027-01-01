@@ -9,7 +9,7 @@ pub mod sophos_central;
 
 use open_compliance_connectors::{
     connector_contract, connector_inventory, device_roster, http_support, secret_file,
-    test_settings,
+    test_settings, token_account,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,

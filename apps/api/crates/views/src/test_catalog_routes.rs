@@ -101,7 +101,7 @@ pub(crate) type DeelConfig = Option<Extension<Arc<deel::Connector>>>;
 pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 pub(crate) type SnykConfig = Option<Extension<Arc<snyk::Config>>>;
-pub(crate) type SophosCentralConfig = Option<Extension<Arc<sophos_central::Config>>>;
+pub(crate) type SophosCentralConfig = Option<Extension<Arc<sophos_central::Connector>>>;
 pub(crate) type SnowflakeConfig = Option<Extension<Arc<snowflake::Connector>>>;
 pub(crate) type TenableVmConfig = Option<Extension<Arc<tenable_vm::Config>>>;
 pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
@@ -422,7 +422,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             sophos_central: parts
                 .extensions
-                .get::<Arc<sophos_central::Config>>()
+                .get::<Arc<sophos_central::Connector>>()
                 .cloned()
                 .map(Extension),
             snowflake: parts
@@ -1298,40 +1298,7 @@ pub(crate) async fn sources(
         None
     };
     let (sophos_central, sophos_central_interval_hours) =
-        if sophos_central::routes::configured_for(&platforms.sophos_central, workspace).is_some() {
-            let state = match connector_inventory::collection_state(
-                tx,
-                workspace,
-                Provider::SophosCentral,
-                true,
-            )
-            .await
-            .map_err(errors::database_unavailable)?
-            {
-                CollectionState::Connected => {
-                    match health::current(tx, workspace, Provider::SophosCentral)
-                        .await
-                        .map_err(errors::database_unavailable)?
-                    {
-                        HealthState::NotConfigured => HealthState::Configured,
-                        recorded => recorded,
-                    }
-                }
-                CollectionState::NotConfigured | CollectionState::Disconnected => {
-                    HealthState::NotConfigured
-                }
-            };
-            let interval = if state != HealthState::NotConfigured {
-                sophos_central::interval_hours(tx, workspace)
-                    .await
-                    .map_err(errors::database_unavailable)?
-            } else {
-                None
-            };
-            (state, interval)
-        } else {
-            (HealthState::NotConfigured, None)
-        };
+        account_health_and_schedule(tx, workspace, &platforms.sophos_central).await?;
     let (snowflake, snowflake_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.snowflake).await?;
     let people_joins = open_compliance_hr::people_joins::store::health_state(tx, workspace)

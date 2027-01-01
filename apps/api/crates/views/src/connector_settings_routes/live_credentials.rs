@@ -99,6 +99,7 @@ fn paired_identifier(provider: Provider) -> Option<&'static str> {
     match provider {
         Provider::Aws => Some("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"),
         Provider::Oci => Some("OPEN_COMPLIANCE_OCI_FINGERPRINT"),
+        Provider::SophosCentral => Some("OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID"),
         _ => None,
     }
 }
@@ -346,12 +347,13 @@ pub(super) async fn verify(
             .any(|(key, _)| connection.field(key).is_some_and(|field| field.secret))
     {
         // A pair is verified whole: one half opens no account by itself.
+        let secret = |key: &str| connection.field(key).is_some_and(|field| field.secret);
         let whole = replacing
             && fields
                 .iter()
                 .filter(|field| field.field.secret && field.source == Source::App)
                 .count()
-                == changes.len();
+                == changes.iter().filter(|(key, _)| secret(key)).count();
         if whole {
             let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
             fence.identity = account_identity::verified(&mut conn, workspace, provider, false)
@@ -401,6 +403,10 @@ pub(super) async fn verify(
             }
             Provider::Knowbe4 => {
                 let config = read_account!(knowbe4);
+                Box::pin(config.accepts_replacement(&proposed, account)).await
+            }
+            Provider::SophosCentral => {
+                let config = read_account!(sophos_central);
                 Box::pin(config.accepts_replacement(&proposed, account)).await
             }
             Provider::Pagerduty => same_account!(pagerduty),
@@ -563,7 +569,6 @@ pub(super) async fn verify(
             Provider::Fleet => verify!(fleet),
             Provider::JamfPro => verify!(jamf_pro),
             Provider::CrowdstrikeFalcon => verify!(crowdstrike_falcon),
-            Provider::SophosCentral => verify!(sophos_central),
             Provider::Snowflake => verify_account!(snowflake),
             Provider::Jira => verify!(jira),
             Provider::Linear => verify!(linear),

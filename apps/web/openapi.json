@@ -236128,7 +236128,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Sophos Central credential configured in deployment settings."
+            "description": "Whether this workspace has a Sophos Central tenant configured: in the deployment settings or,\non a server that hosts several workspaces, with the client ID and secret it saved."
           },
           "dataRegion": {
             "type": [

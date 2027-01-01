@@ -933,9 +933,10 @@ impl Configured {
             }
         }
         listed.push((Provider::Snyk, Listed::Only(snyk_scopes)));
-        let mut sophos_central_scopes = BTreeSet::new();
         let mut sophos_central_decided = false;
-        if sophos_central::routes::configured_for(&platforms.sophos_central, workspace).is_some() {
+        let sophos_central =
+            token_account::configured_for(&platforms.sophos_central, connection, workspace).await?;
+        if sophos_central.is_some() {
             names.insert(
                 (
                     Provider::SophosCentral.as_str(),
@@ -944,13 +945,12 @@ impl Configured {
                 ),
                 sophos_central::TARGET_NAME.to_owned(),
             );
-            sophos_central_scopes.insert(sophos_central::TARGET_ID.to_owned());
             let settings =
                 test_settings::resolve(connection, workspace, &sophos_central::PARAMETERS).await?;
             sophos_central_decided =
                 sophos_central::latest_run_decided(connection, workspace, &settings).await?;
         }
-        listed.push((Provider::SophosCentral, Listed::Only(sophos_central_scopes)));
+        listed.push(one_account(sophos_central.as_deref()));
         let mut snowflake_decided = BTreeSet::new();
         let snowflake =
             token_account::configured_for(&platforms.snowflake, connection, workspace).await?;

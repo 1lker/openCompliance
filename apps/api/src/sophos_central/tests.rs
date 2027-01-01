@@ -8,12 +8,13 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{DateTime, Duration, Utc};
+use open_compliance_connectors::token_account::{claim_due, claim_now};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, PROVIDER, RunError, claim_due, claim_now, deadline,
+    Config, Connector, PROVIDER, RunError, deadline,
     rules::{
         EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, Outcome,
         RULE, Receipt, SERVICE_PRINCIPAL_READ_ONLY_ROLE,
@@ -209,12 +210,12 @@ async fn sophos_central_role_boundaries_and_cross_workspace_isolation() {
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
 
-    let deployment = app(&pool, None).layer(Extension(Config::fixture(
+    let deployment = app(&pool, None).layer(Extension(Connector::of(Config::fixture(
         &workspace,
         fake_sophos.origin(),
         CLIENT_ID,
         secret_path,
-    )));
+    ))));
 
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     let other_operator = sign_in(&pool, &deployment, &other_workspace, "sam", Role::Operator).await;
@@ -369,12 +370,12 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
         .layer(Extension(rippling::Connector::of(
             rippling::Config::fixture(&workspace, fake_rippling.origin.clone(), rippling_token),
         )))
-        .layer(Extension(Config::fixture(
+        .layer(Extension(Connector::of(Config::fixture(
             &workspace,
             fake_sophos.origin(),
             CLIENT_ID,
             sophos_secret,
-        )));
+        ))));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
 
@@ -654,7 +655,10 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     .await
     .unwrap();
     assert!(
-        claim_due(&pool, &workspace).await.unwrap().is_none(),
+        claim_due::<Config>(&pool, Some(&workspace))
+            .await
+            .unwrap()
+            .is_none(),
         "claim_due must return None while disconnected"
     );
     let due_after: DateTime<Utc> = sqlx::query_scalar(
@@ -701,11 +705,11 @@ async fn sophos_central_first_disconnect_and_reconnect_fence_block_stale_claims(
     );
 
     let config = Config::fixture(&workspace, fake_sophos.origin(), CLIENT_ID, sophos_secret);
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config.clone())));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     // 1. Confirm zero connector_inventory rows exist yet (first-ever disconnect scenario) and
-    //    take a pre-disconnect claim (inventory_fence == None).
+    //    take a pre-disconnect claim (connected_at == None).
     assert_eq!(
         count(
             &pool,
@@ -718,7 +722,7 @@ async fn sophos_central_first_disconnect_and_reconnect_fence_block_stale_claims(
     );
     let pre_disconnect_claim = {
         let mut conn = pool.acquire().await.unwrap();
-        claim_now(&mut conn, &workspace)
+        claim_now::<Config>(&mut conn, &workspace)
             .await
             .unwrap()
             .expect("initial claim before first disconnect")
@@ -822,7 +826,7 @@ async fn sophos_central_first_disconnect_and_reconnect_fence_block_stale_claims(
     .execute(&pool)
     .await
     .unwrap();
-    let stale_scheduled = claim_due(&pool, &workspace)
+    let stale_scheduled = claim_due::<Config>(&pool, Some(&workspace))
         .await
         .unwrap()
         .expect("scheduled claim while connected");
@@ -870,7 +874,7 @@ async fn sophos_central_first_disconnect_and_reconnect_fence_block_stale_claims(
     .execute(&pool)
     .await
     .unwrap();
-    let fresh_claim = claim_due(&pool, &workspace)
+    let fresh_claim = claim_due::<Config>(&pool, Some(&workspace))
         .await
         .unwrap()
         .expect("fresh scheduled claim after reconnect");

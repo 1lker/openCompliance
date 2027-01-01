@@ -9,34 +9,36 @@ mod roster_join;
 pub mod routes;
 mod rule_support;
 pub mod rules;
+pub mod schedule;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
-#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 use utoipa::ToSchema;
 
+pub use self::schedule::{deadline, run, run_logged, run_now, run_scheduled};
 use self::{
     client::{ClientSecret, SophosCentral, TokenFailure},
     rules::{Inputs, Outcome, Receipt, SourceError},
 };
+use open_compliance_connectors::saved_settings::Candidate;
+
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
-    connector_inventory::{self, CollectionState, SecretReference},
-    device_roster,
+    connector_inventory, device_roster,
     test_settings::{self, Settings},
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 pub use self::rules::{CATALOG, JUDGE, PARAMETER_INPUTS, PARAMETERS, RULE, TARGET_ID, TARGET_NAME};
@@ -56,13 +58,12 @@ pub const SETTINGS: [&str; 3] = [WORKSPACE, CLIENT_ID, CLIENT_SECRET_FILE];
 /// The Activity event recorded when an operator triggers a manual Sophos Central run.
 pub const COLLECTED: &str = "sophos_central_collected";
 
-/// Deployment settings for one workspace's Sophos Central connection. The client secret file is
-/// read fresh at run time so rotation requires no restart; neither the file path nor secret
-/// contents ever print in `Debug`.
+/// The Sophos Central tenant that one workspace reads. The client secret is read when each run
+/// starts, so a rotated one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     client_id: String,
-    client_secret_file: PathBuf,
+    secret: TokenSource,
     sophos: SophosCentral,
 }
 
@@ -80,42 +81,108 @@ fn valid_client_id(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
+/// The Sophos Central connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = SophosCentral;
+
+    const PROVIDER: Provider = PROVIDER;
+    const ACCOUNT: &'static str = CLIENT_ID;
+    const TOKEN: &'static str = CLIENT_SECRET_FILE;
+    const ORIGIN: &'static str = client::AUTH_ORIGIN;
+
+    fn client(origin: Url) -> Option<SophosCentral> {
+        SophosCentral::at(origin)
+    }
+
+    fn valid_account(account: &str) -> bool {
+        valid_client_id(account.trim())
+    }
+
+    fn new(
+        workspace: String,
+        client_id: String,
+        secret: TokenSource,
+        sophos: SophosCentral,
+    ) -> Self {
+        Self {
+            workspace,
+            client_id,
+            secret,
+            sophos,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The same for every tenant: no setting names it, and a run records the one it read.
+    fn target(&self) -> &str {
+        TARGET_ID
+    }
+
+    fn account(&self) -> &str {
+        &self.client_id
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.secret
+    }
+
+    /// The ID of the tenant the client belongs to. Sophos gives a new client ID with every new
+    /// secret, so the client ID does not say whether two credentials open the same tenant.
+    async fn named_by_provider(&self) -> Option<String> {
+        let secret = self.read_token(ClientSecret::new).await?;
+        let until = deadline();
+        let access = self.sophos.token(&self.client_id, &secret, until).await;
+        let tenant = self.sophos.whoami(&access.ok()?, until).await;
+        Some(tenant.ok()?.tenant_id)
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, RunTrigger::Scheduled, None).await
+    }
+}
+
 impl Config {
-    /// Check the submitted credential with the configured client and target only.
-    pub async fn accepts_replacement(&self, value: &str) -> bool {
-        let Some(token) = ClientSecret::new(value) else {
+    /// Whether the proposed secret, with the client ID proposed along with it or else the one in
+    /// use, opens the tenant with the ID `expected` and may list its endpoints.
+    pub async fn accepts_replacement(&self, candidate: &Candidate<'_>, expected: &str) -> bool {
+        let client_id = candidate.get(CLIENT_ID).unwrap_or(&self.client_id).trim();
+        let Some(secret) = candidate
+            .get(CLIENT_SECRET_FILE)
+            .and_then(ClientSecret::new)
+        else {
             return false;
         };
+        if !valid_client_id(client_id) {
+            return false;
+        }
         let until = deadline();
-        let Ok(access) = self.sophos.token(&self.client_id, &token, until).await else {
+        let Ok(access) = self.sophos.token(client_id, &secret, until).await else {
             return false;
         };
         let Ok(tenant) = self.sophos.whoami(&access, until).await else {
             return false;
         };
-        self.sophos
-            .endpoints(&tenant, &access, until)
-            .await
-            .error
-            .is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
+        tenant.tenant_id == expected
+            && self
+                .sophos
+                .endpoints(&tenant, &access, until)
+                .await
+                .error
+                .is_none()
     }
 
     pub fn client_id(&self) -> &str {
         &self.client_id
-    }
-
-    /// Where the client secret is read from; the secret itself stays in memory only.
-    pub fn client_secret_file(&self) -> String {
-        self.client_secret_file.display().to_string()
-    }
-
-    /// Connector inventory secret reference for this deployment bootstrap.
-    pub fn secret_reference(&self) -> SecretReference {
-        SecretReference::file(self.client_secret_file())
     }
 
     /// Reads deployment settings at startup. Returns `Ok(None)` when none of the Sophos Central
@@ -166,13 +233,11 @@ impl Config {
                     "must name the client secret file on the server",
                 )
             })?;
-        let sophos = SophosCentral::production()
-            .map_err(|_| io::Error::other("no HTTPS client for Sophos Central"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             client_id,
-            client_secret_file,
-            sophos,
+            secret: TokenSource::File(client_secret_file),
+            sophos: Self::production()?,
         })))
     }
 
@@ -187,27 +252,8 @@ impl Config {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             client_id: client_id.to_owned(),
-            client_secret_file,
-            sophos: SophosCentral::fixture(origin).unwrap(),
-        })
-    }
-
-    /// A fixture connector using a custom retry backoff unit so rate-limit tests run quickly.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_with_backoff(
-        workspace: &str,
-        origin: Url,
-        client_id: &str,
-        client_secret_file: PathBuf,
-        backoff_unit: Duration,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            client_id: client_id.to_owned(),
-            client_secret_file,
-            sophos: SophosCentral::fixture(origin)
-                .unwrap()
-                .with_backoff_unit(backoff_unit),
+            secret: TokenSource::File(client_secret_file),
+            sophos: SophosCentral::at(origin).unwrap(),
         })
     }
 }
@@ -226,7 +272,7 @@ pub enum RunTrigger {
 #[serde(rename_all = "snake_case")]
 #[schema(as = SophosCentralRunFailure)]
 pub enum Failure {
-    /// The client secret file could not be read or held no usable secret.
+    /// The client secret could not be read or is not a usable one.
     SecretUnreadable,
     /// Sophos Identity refused the client credentials (invalid, revoked, or expired).
     TokenRefused,
@@ -277,13 +323,7 @@ pub async fn observe(
     let mut inputs = Inputs::empty(started_at);
     inputs.roster = roster;
 
-    let secret = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::SophosCentral,
-        CLIENT_SECRET_FILE,
-        &config.client_secret_file,
-        ClientSecret::new,
-    )
-    .await;
+    let secret = config.read_token(ClientSecret::new).await;
 
     let failure = match secret {
         None => {
@@ -393,20 +433,6 @@ impl From<store::StoreError> for RunError {
     fn from(_: store::StoreError) -> Self {
         Self::Store
     }
-}
-
-/// Deadline for a run holding the schedule lease.
-pub fn deadline() -> tokio::time::Instant {
-    tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
-}
-
-/// A run's hold on the workspace's schedule row and its connector inventory change fence:
-/// only the newest claim from the same connected session may record.
-#[derive(Clone, Debug)]
-pub struct Claim {
-    pub(crate) workspace: String,
-    pub(crate) fence: i64,
-    pub(crate) inventory_fence: Option<DateTime<Utc>>,
 }
 
 pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
@@ -524,258 +550,12 @@ pub async fn latest_run_decided(
     ))
 }
 
-/// The enabled schedule interval in hours for `workspace`, if any.
-pub async fn interval_hours(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<i32>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT interval_hours FROM sophos_central_check_schedules
-         WHERE workspace_id = $1 AND enabled",
-    )
-    .bind(workspace)
-    .fetch_optional(connection)
-    .await
-}
-
 /// Current recorded connection health for `workspace`.
 pub async fn health(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<HealthState, sqlx::Error> {
     health::current(connection, workspace, PROVIDER).await
-}
-
-/// Executes one claimed run and records it if it still holds the newest claim fence; releases its
-/// own lease on every exit path.
-pub async fn run(
-    pool: &PgPool,
-    config: &Config,
-    claim: &Claim,
-    deadline: tokio::time::Instant,
-    trigger: RunTrigger,
-    member: Option<&str>,
-) -> Result<RunSummary, RunError> {
-    let recorded = async {
-        let mut connection = pool.acquire().await?;
-        let state = connector_inventory::collection_state(
-            &mut connection,
-            &config.workspace,
-            PROVIDER,
-            true,
-        )
-        .await?;
-        if state == CollectionState::Disconnected {
-            return Err(RunError::Disconnected);
-        }
-        drop(connection);
-        let collected = collect(pool, config, deadline).await?;
-        let mut tx = pool.begin().await?;
-        if !connector_inventory::lock_connected_since(
-            &mut tx,
-            &config.workspace,
-            PROVIDER,
-            claim.inventory_fence,
-        )
-        .await?
-        {
-            return Err(RunError::Disconnected);
-        }
-        if !lock_claim(&mut tx, claim).await? {
-            return Err(RunError::Superseded);
-        }
-        let summary = write_run(&mut tx, config, trigger, member, collected).await?;
-        release(&mut tx, claim).await?;
-        tx.commit().await?;
-        Ok(summary)
-    }
-    .await;
-    if recorded.is_err() {
-        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
-    }
-    recorded
-}
-
-/// Executes a claimed manual run on behalf of `member`.
-pub async fn run_now(
-    pool: &PgPool,
-    config: &Config,
-    claim: &Claim,
-    deadline: tokio::time::Instant,
-    member: &str,
-) -> Result<RunSummary, RunError> {
-    run(
-        pool,
-        config,
-        claim,
-        deadline,
-        RunTrigger::Manual,
-        Some(member),
-    )
-    .await
-}
-
-/// Executes a claimed scheduled run.
-pub async fn run_scheduled(
-    pool: &PgPool,
-    config: &Config,
-    claim: &Claim,
-    deadline: tokio::time::Instant,
-) -> Result<RunSummary, RunError> {
-    run(pool, config, claim, deadline, RunTrigger::Scheduled, None).await
-}
-
-/// Runs a claimed collection with failures logged; a failed run is recorded and the schedule
-/// continues.
-pub async fn run_logged(
-    pool: &PgPool,
-    config: &Config,
-    claim: &Claim,
-    deadline: tokio::time::Instant,
-    trigger: RunTrigger,
-    member: Option<&str>,
-) {
-    match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
-        Err(RunError::Superseded) => {
-            tracing::warn!(
-                "Sophos Central run outlived its lease and a later run took it; it recorded nothing"
-            );
-        }
-        Err(RunError::Store) => tracing::error!("Sophos Central run could not be recorded"),
-    }
-}
-
-const TAKE: &str = "claim_fence = sophos_central_check_schedules.claim_fence + 1,
-     lease_until = statement_timestamp() + make_interval(secs => $1)";
-
-/// Claims the workspace's schedule when enabled, due, connected, collection is not paused, and no
-/// run currently holds the lease.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
-        return Ok(None);
-    }
-    let connector_inventory::ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::lock_connected_fence(&mut tx, workspace, PROVIDER).await?
-    else {
-        return Ok(None);
-    };
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "UPDATE sophos_central_check_schedules
-         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-        inventory_fence,
-    });
-    tx.commit().await?;
-    Ok(claim)
-}
-
-pub(crate) async fn claim_now_with_fence(
-    connection: &mut PgConnection,
-    workspace: &str,
-    inventory_fence: Option<DateTime<Utc>>,
-) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(crate::connector_contract::schedule::claim_manual(
-        connection,
-        crate::connector_contract::Provider::SophosCentral,
-        workspace,
-    )
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-        inventory_fence,
-    }))
-}
-
-/// Takes the lease for a manual run in the caller's transaction; returns `None` while another run
-/// holds the lease.
-pub async fn claim_now(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Claim>, sqlx::Error> {
-    connector_inventory::lock_provider(&mut *connection, workspace, PROVIDER).await?;
-    let inventory_fence = connector_inventory::changed_at(connection, workspace, PROVIDER).await?;
-    claim_now_with_fence(connection, workspace, inventory_fence).await
-}
-
-async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM sophos_central_check_schedules
-         WHERE workspace_id = $1 AND claim_fence = $2
-         FOR UPDATE",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .fetch_optional(connection)
-    .await?
-    .is_some())
-}
-
-async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE sophos_central_check_schedules SET lease_until = NULL
-         WHERE workspace_id = $1 AND claim_fence = $2",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// Background scheduler loop: polls the workspace's schedule and runs due checks while connected.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let disconnected = match pool.acquire().await {
-            Ok(mut connection) => connector_inventory::collection_state(
-                &mut connection,
-                &config.workspace,
-                PROVIDER,
-                true,
-            )
-            .await
-            .map(|state| state == CollectionState::Disconnected),
-            Err(error) => Err(error),
-        };
-        match disconnected {
-            Ok(true) => continue,
-            Ok(false) => {}
-            Err(_) => {
-                tracing::error!("Sophos Central connection state could not be read");
-                continue;
-            }
-        }
-        let deadline = deadline();
-        match claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => {
-                run_logged(
-                    &pool,
-                    &config,
-                    &claim,
-                    deadline,
-                    RunTrigger::Scheduled,
-                    None,
-                )
-                .await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("Sophos Central schedule could not be read"),
-        }
-    }
 }
 
 #[cfg(test)]

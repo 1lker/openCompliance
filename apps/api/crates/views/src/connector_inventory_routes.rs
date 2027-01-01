@@ -29,7 +29,7 @@ use crate::{
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_cloud, google_routes, intune, jamf_pro, jira, jumpcloud_connector, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector, pagerduty_connector,
-    qualys_vmdr, render_connector, rippling, sentinelone, snyk, sophos_central, tenable_vm,
+    qualys_vmdr, render_connector, rippling, sentinelone, snyk, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
@@ -772,21 +772,7 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) =
-        sophos_central::routes::configured_for(&platforms.sophos_central, workspace)
-    {
-        items.push(Bootstrap {
-            provider: Provider::SophosCentral,
-            resources: vec![sophos_central::TARGET_ID.to_owned()],
-            selected_by_id: false,
-            secret: config.secret_reference(),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.sophos_central, database, workspace).await?);
     items.extend(account_read(&platforms.snowflake, database, workspace).await?);
     if let Some(config) = tenable_vm::routes::configured_for(&platforms.tenable_vm, workspace) {
         items.push(Bootstrap {

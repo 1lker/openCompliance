@@ -354,6 +354,19 @@ fn pop_or_last(queue: &Mutex<Vec<Page>>) -> Option<Page> {
     }
 }
 
+/// What Sophos answers an access token of the tenant with the ID `tenant`, which has no endpoints
+/// yet.
+pub fn own_tenant(tenant: &str, uri: &Uri, headers: &HeaderMap) -> Option<Value> {
+    let host = headers.get(header::HOST)?.to_str().ok()?;
+    match uri.path() {
+        "/whoami/v1" => Some(whoami_body(tenant, &format!("http://{host}"))),
+        "/endpoint/v1/endpoints" if headers.get("x-tenant-id")?.to_str().ok()? == tenant => {
+            Some(endpoints_page(Vec::new(), 1, 1, 0, None))
+        }
+        _ => None,
+    }
+}
+
 async fn handle(
     State(state): State<ServerState>,
     method: Method,
