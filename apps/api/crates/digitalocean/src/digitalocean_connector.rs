@@ -153,7 +153,7 @@ impl Config {
                     connection,
                     workspace,
                     Provider::Digitalocean,
-                    TOKEN_FILE_SETTING,
+                    &[TOKEN_FILE_SETTING],
                 )
                 .await
             }

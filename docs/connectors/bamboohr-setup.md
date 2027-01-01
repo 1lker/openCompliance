@@ -13,6 +13,10 @@ The **Connect BambooHR** form asks for **Company subdomain** and an **API key** 
 
 Connected looks like this: the **BambooHR** row on **Connectors** reads **Connected**, and the roster check shows a result. The roster then feeds the leaver checks of other connectors.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own BambooHR company with its own API key or access token, and no other workspace can see or use it.
+
+When you remove the settings, turn the connector off or disconnect it, the people it listed no longer count in the tests about people. After you connect it again, those tests wait for the next read.
+
 ## Combining multiple HR sources
 
 A workspace may connect **one or more HR connectors** (`Rippling`, `BambooHR`, `Deel`, and `Personio`) at the same time — for example employees in BambooHR and contractors in Deel. Open Compliance composes all connected, non-disconnected HR rosters into one shared people roster (`hr_rosters`) for every downstream offboarding, account-linking, policy-distribution, and people-joins check:

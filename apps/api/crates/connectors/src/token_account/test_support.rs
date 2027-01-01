@@ -180,6 +180,8 @@ impl OwnAccounts {
     /// The account the token of a request opens; none for the provider's usual token.
     pub async fn opened_by(&self, headers: &HeaderMap) -> Option<String> {
         let token = match (basic(headers), headers.get(header::AUTHORIZATION)) {
+            // BambooHR takes its key as the user name, with a fixed password.
+            (Some((key, password)), _) if password == "x" => key,
             (Some((_, token)), _) => token,
             (None, Some(value)) => value.to_str().ok()?.strip_prefix("Bearer ")?.to_owned(),
             (None, None) => headers.get("x-api-key")?.to_str().ok()?.to_owned(),

@@ -21999,7 +21999,10 @@ export interface components {
         };
         BamboohrConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a BambooHR company configured in the deployment settings. */
+            /**
+             * @description Whether this workspace has a BambooHR company connected: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the settings it saved.
+             */
             configured: boolean;
             credentialSource: components["schemas"]["BamboohrCredentialSource"] | null;
             /** @description True when the connector was disconnected on the Connectors screen. */
@@ -22020,7 +22023,7 @@ export interface components {
             subdomain: string | null;
         };
         /**
-         * @description Which BambooHR authentication mode is configured on the server.
+         * @description Which kind of secret opens the BambooHR company.
          * @enum {string}
          */
         BamboohrCredentialSource: "api_key" | "access_token";

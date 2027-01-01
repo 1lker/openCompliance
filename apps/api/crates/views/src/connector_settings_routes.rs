@@ -24,7 +24,8 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    anthropic, auth0, aws_connector, azure_devops, bitbucket, clerk, cloudflare, confluence,
+    anthropic, auth0, aws_connector, azure_devops, bamboohr, bitbucket, clerk, cloudflare,
+    confluence,
     connector_contract::{Provider, schedule},
     connector_inventory, deel, device_roster, digitalocean_connector, doppler, errors, gitlab,
     hetzner, hibob, jumpcloud_connector, kandji, knowbe4, mongodb_atlas_connector, netlify, notion,
@@ -701,6 +702,7 @@ pub async fn save(
         let valid_setup = match connection.provider {
             Provider::Anthropic => Some(valid_setup::<anthropic::Config> as ValidSetup),
             Provider::Auth0 => Some(valid_setup::<auth0::Config> as ValidSetup),
+            Provider::Bamboohr => Some(valid_setup::<bamboohr::Config> as ValidSetup),
             Provider::Clerk => Some(valid_setup::<clerk::Config> as ValidSetup),
             Provider::Cloudflare => Some(valid_setup::<cloudflare::Config> as ValidSetup),
             Provider::Confluence => Some(valid_setup::<confluence::Config> as ValidSetup),

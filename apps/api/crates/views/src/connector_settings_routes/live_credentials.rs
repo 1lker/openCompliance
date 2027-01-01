@@ -568,7 +568,7 @@ pub(super) async fn verify(
             Provider::Snowflake => verify_account!(snowflake),
             Provider::Jira => verify!(jira),
             Provider::Linear => verify!(linear),
-            Provider::Bamboohr => verify!(bamboohr),
+            Provider::Bamboohr => verify_account!(bamboohr),
             Provider::Okta => {
                 let config =
                     crate::okta_connector::routes::configured_for(&configs.okta, workspace)

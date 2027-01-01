@@ -16,16 +16,16 @@ use tokio::task::JoinHandle;
 
 use crate::{
     AppState, access::AccessPolicy, access_reviews, audit_engagement, auth0, aws_connector, azure,
-    azure_devops, azure_entra_groups, bamboohr, bitbucket, check_drafts, cloudflare,
-    config::DueSoonWindow, control_register, crowdstrike_falcon, datadog, devices,
-    digitalocean_connector, email_domain, entra, evidence_documents, evidence_retention, fleet,
-    github_routes, github_schedule, gitlab, google_cloud, google_routes, google_schedule,
-    handoff_package, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, new_hires, notifications,
-    offboarding, okta_connector, onepassword, ops_metrics, pagerduty_connector, people_source,
-    personio, platform_migration, qualys_vmdr, render_connector, sentinelone, signin_throttle,
-    slack_connector, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm, test_owners,
-    vercel, vulnerabilities, websites,
+    azure_devops, azure_entra_groups, bitbucket, check_drafts, cloudflare, config::DueSoonWindow,
+    control_register, crowdstrike_falcon, datadog, devices, digitalocean_connector, email_domain,
+    entra, evidence_documents, evidence_retention, fleet, github_routes, github_schedule, gitlab,
+    google_cloud, google_routes, google_schedule, handoff_package, hibob, intune, jamf_pro, jira,
+    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    mongodb_atlas_connector, netlify, new_hires, notifications, offboarding, okta_connector,
+    onepassword, ops_metrics, pagerduty_connector, people_source, personio, platform_migration,
+    qualys_vmdr, render_connector, sentinelone, signin_throttle, slack_connector, snowflake, snyk,
+    sophos_central, supabase, tailscale, tenable_vm, test_owners, vercel, vulnerabilities,
+    websites,
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
@@ -535,9 +535,7 @@ pub(super) async fn start_and_layer(
     let pagerduty_schedule = pagerduty
         .clone()
         .map(|config| tokio::spawn(pagerduty_connector::schedule(state.pool.clone(), config)));
-    let bamboohr_schedule = bamboohr
-        .clone()
-        .map(|config| tokio::spawn(bamboohr::schedule(state.pool.clone(), config)));
+    let (bamboohr, bamboohr_schedule) = loaded_account_connector(state, "BambooHR", bamboohr);
     let (deel, deel_schedule) = loaded_account_connector(state, "Deel", deel);
     let jira = enabled_or_off("Jira", jira::Config::load(&state.access, oidc));
     let jira_schedule = jira

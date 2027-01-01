@@ -96,7 +96,7 @@ pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
 pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Connector>>>;
 pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Connector>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
-pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
+pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Connector>>>;
 pub(crate) type DeelConfig = Option<Extension<Arc<deel::Connector>>>;
 pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
@@ -392,7 +392,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             bamboohr: parts
                 .extensions
-                .get::<Arc<bamboohr::Config>>()
+                .get::<Arc<bamboohr::Connector>>()
                 .cloned()
                 .map(Extension),
             deel: parts
@@ -1212,14 +1212,8 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    let (bamboohr, bamboohr_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Bamboohr,
-        bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some(),
-        "bamboohr_check_schedules",
-    )
-    .await?;
+    let (bamboohr, bamboohr_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.bamboohr).await?;
     let (deel, deel_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.deel).await?;
     // Jira Cloud is configured by the deployment for one workspace; before its first run it reads

@@ -20,7 +20,7 @@ use crate::{
     notion, oci, openai, posthog, sentry, terraform, zendesk,
 };
 use crate::{
-    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket,
+    auth0, aws_connector, azure, azure_devops, bitbucket,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
     crowdstrike_falcon, datadog, deel, digitalocean_connector, fleet,
@@ -842,15 +842,7 @@ impl Configured {
             pagerduty_scopes.insert(target_id);
         }
         listed.push((Provider::Pagerduty, Listed::Only(pagerduty_scopes)));
-        listed.push((
-            Provider::Bamboohr,
-            Listed::Only(
-                match bamboohr::routes::configured_for(&platforms.bamboohr, workspace) {
-                    Some(config) => BTreeSet::from([config.subdomain().to_owned()]),
-                    None => BTreeSet::new(),
-                },
-            ),
-        ));
+        listed.push(account_read(&platforms.bamboohr, connection, workspace).await?);
         let deel = account_read(&platforms.deel, connection, workspace).await?;
         names.insert(
             (

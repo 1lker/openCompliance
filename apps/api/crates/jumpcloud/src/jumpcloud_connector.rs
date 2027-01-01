@@ -360,7 +360,7 @@ impl Config {
                 &mut *connection,
                 workspace,
                 Provider::Jumpcloud,
-                API_KEY_FILE,
+                &[API_KEY_FILE],
             )
             .await?
         {

@@ -302,7 +302,7 @@ pub(crate) async fn claim_due(
             saved_settings::in_use_sql(
                 "s.workspace_id",
                 Provider::Digitalocean,
-                super::TOKEN_FILE_SETTING
+                &[super::TOKEN_FILE_SETTING]
             ),
         ),
     };

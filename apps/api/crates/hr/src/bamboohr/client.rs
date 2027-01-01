@@ -2,17 +2,12 @@
 //! employee listings that keep only roster fields and never read or store personal PII.
 //! Credentials stay in memory only and never print, log, or enter receipts.
 
-use std::{
-    collections::BTreeSet,
-    fmt,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{NaiveDate, Utc};
-use open_compliance_connectors::http::retry_after;
+use open_compliance_connectors::{http::retry_after, http_support::build_accounts_client};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use url::Url;
@@ -91,54 +86,13 @@ pub fn valid_subdomain(value: &str) -> Option<String> {
     Some(candidate)
 }
 
-/// Production BambooHR origin for a validated company subdomain (`https://{subdomain}.bamboohr.com`).
-pub(crate) fn origin_for_subdomain(subdomain: &str) -> Option<Url> {
-    let normalized = valid_subdomain(subdomain)?;
-    Url::parse(&format!("https://{normalized}.bamboohr.com")).ok()
-}
-
-/// Which BambooHR authentication mode is configured on the server.
+/// Which kind of secret opens the BambooHR company.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = BamboohrCredentialSource)]
 pub enum CredentialSource {
     ApiKey,
     AccessToken,
-}
-
-/// Configured credential file on disk; its path is not printed in `Debug`.
-#[derive(Clone)]
-pub enum Credentials {
-    ApiKey(PathBuf),
-    AccessToken(PathBuf),
-}
-
-impl fmt::Debug for Credentials {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Credentials")
-            .field("source", &self.source())
-            .finish_non_exhaustive()
-    }
-}
-
-impl Credentials {
-    pub fn source(&self) -> CredentialSource {
-        match self {
-            Self::ApiKey(_) => CredentialSource::ApiKey,
-            Self::AccessToken(_) => CredentialSource::AccessToken,
-        }
-    }
-
-    pub fn file(&self) -> &Path {
-        match self {
-            Self::ApiKey(path) | Self::AccessToken(path) => path.as_path(),
-        }
-    }
-
-    pub fn file_display(&self) -> String {
-        self.file().display().to_string()
-    }
 }
 
 /// Sensitive `Authorization` header value (`Basic` or `Bearer`). Never prints.
@@ -182,19 +136,12 @@ impl AuthHeader {
         Some(Self(header))
     }
 
-    /// Reads and validates the configured credential file from disk.
-    pub async fn read_from_credentials(credentials: &Credentials) -> Option<Self> {
-        let (key, parse): (&str, fn(&str) -> Option<Self>) = match credentials {
-            Credentials::ApiKey(_) => (super::API_KEY_FILE, Self::from_api_key),
-            Credentials::AccessToken(_) => (super::ACCESS_TOKEN_FILE, Self::from_access_token),
-        };
-        open_compliance_connectors::saved_settings::credential(
-            super::PROVIDER,
-            key,
-            credentials.file(),
-            parse,
-        )
-        .await
+    /// The header for a secret of the kind `source`.
+    pub fn new(source: CredentialSource, raw: &str) -> Option<Self> {
+        match source {
+            CredentialSource::ApiKey => Self::from_api_key(raw),
+            CredentialSource::AccessToken => Self::from_access_token(raw),
+        }
     }
 
     #[cfg(test)]
@@ -358,7 +305,8 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
     })
 }
 
-/// BambooHR REST API client pinned to one validated company origin.
+/// BambooHR REST API client, pinned to one validated company by [`Self::at`].
+#[derive(Clone)]
 pub struct BambooHr {
     client: Client,
     origin: Url,
@@ -377,19 +325,25 @@ impl fmt::Debug for BambooHr {
 
 impl BambooHr {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(open_compliance_core::http_defaults::REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
-            .map_err(|_| SourceError::Unavailable)?;
+        let client = build_accounts_client(
+            &origin,
+            open_compliance_core::http_defaults::REQUEST_TIMEOUT,
+        )
+        .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
             backoff_unit: BACKOFF_UNIT,
             max_pages: MAX_PAGES,
         })
+    }
+
+    /// The same client for the company at `subdomain`, which [`valid_subdomain`] made.
+    pub(super) fn at(mut self, subdomain: &str) -> Self {
+        // It is a host name, so this never fails.
+        let host = format!("{subdomain}.bamboohr.com");
+        let _ = self.origin.set_host(Some(&host));
+        self
     }
 
     /// Overrides the backoff base unit in tests so retry tests stay fast.

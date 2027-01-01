@@ -25,7 +25,7 @@ use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_doppler::doppler;
 use open_compliance_hetzner::hetzner;
 use open_compliance_hibob::hibob;
-use open_compliance_hr::{deel, rippling};
+use open_compliance_hr::{bamboohr, deel, rippling};
 use open_compliance_kandji::kandji;
 use open_compliance_knowbe4::knowbe4;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
@@ -1643,6 +1643,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         "onepassword" => ("account_id", "accountId"),
         "deel" => ("receipt->'inputs'->'people'->0->>'workEmail'", ""),
         "rippling" => ("receipt->'inputs'->'workers'->0->>'workEmail'", ""),
+        "bamboohr" => ("subdomain", "subdomain"),
         "knowbe4" => ("base_url", "baseUrl"),
         "snowflake" => ("account", "account"),
         // Every workspace has the same target: the project is the name it gave.
@@ -1783,7 +1784,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let staff = |name: &str| {
         let names: &[&str] = match provider {
             "hibob" => &["ada", "ben"],
-            "deel" | "personio" | "rippling" => &["ada"],
+            "bamboohr" | "deel" | "personio" | "rippling" => &["ada"],
             _ => &[],
         };
         let account = accounts.id(name);
@@ -1851,6 +1852,14 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
             wrong.extend(value.map(|value| (*missing, Some(value))));
             all_wrong.push(wrong);
         }
+    }
+    // The other kinds of token the provider takes: one of them at a time.
+    let other_kinds = || A::TOKENS.iter().filter(move |key| **key != token_setting);
+    for other in other_kinds() {
+        let mut wrong = vec![(account_setting, Some(&*north_account)), own];
+        wrong.extend(set(&north_rest));
+        wrong.push((*other, Some(&*north_next)));
+        all_wrong.push(wrong);
     }
     for wrong in all_wrong {
         let (status, body) = north.save(&wrong, false).await;
@@ -1968,6 +1977,29 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
             release.notify_one();
         });
         assert_eq!(runs, [run("north"), run("south")]);
+    }
+    // One kind of token takes the place of the other for the same account, here while a run reads
+    // with the earlier one: that run is not recorded, and the account is read again at once.
+    for other in other_kinds() {
+        for (from, to, token) in [
+            (token_setting, *other, &north_token),
+            (*other, token_setting, &north_next),
+        ] {
+            all_due().await;
+            let (arrived, release) = accounts.hold(&accounts.id("north"));
+            let (runs, _) = tokio::join!(collect(), async {
+                arrived.notified().await;
+                let changes = [(from, None), (to, Some(token.as_str()))];
+                let (status, body) = north.save(&changes, true).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                release.notify_one();
+            });
+            assert_eq!(runs, [run("north"), run("south")]);
+            accounts.take_used();
+            all_due().await;
+            assert_eq!(collect().await, [run("north"), run("south")]);
+            assert_used([token, &south_token]);
+        }
     }
 
     let mut removal = vec![(account_setting, None), (token_setting, None)];
@@ -2431,6 +2463,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::named("SERVICE-", "");
     let origin = serve(accounts.clone(), hibob::test_support::own_company).await;
     workspaces_read_with_their_own_token::<hibob::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("", "");
+    let origin = serve(accounts.clone(), bamboohr::test_support::own_company).await;
+    workspaces_read_with_their_own_token::<bamboohr::Config>(pool, &origin, accounts, None).await;
     let accounts = OwnAccounts::named("org-", "");
     let origin = serve(accounts.clone(), deel::test_support::own_organization).await;
     workspaces_read_with_their_own_token::<deel::Config>(pool, &origin, accounts, None).await;

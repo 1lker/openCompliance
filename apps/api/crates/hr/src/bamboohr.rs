@@ -1,7 +1,7 @@
 //! BambooHR connector: reads one company's unfiltered employee directory (`GET /api/v1/employees`)
 //! into the shared `hr_roster`, evaluates `bamboohr.roster-complete@1`, and keeps a full receipt
 //! that replays offline. Supports either a BambooHR API key (HTTP Basic Auth) or an OAuth 2.0
-//! access token (Bearer), read fresh from its server file on every run.
+//! access token (Bearer), read fresh on every run.
 
 pub mod client;
 pub mod routes;
@@ -14,17 +14,16 @@ use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
-#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 use utoipa::ToSchema;
 
-use self::{
-    client::{AuthHeader, BambooHr, origin_for_subdomain, valid_subdomain},
-    rules::{Inputs, Receipt, SourceError},
-};
 pub use self::{
-    client::{CredentialSource, Credentials},
+    client::CredentialSource,
     rules::{CATALOG, COLLECTOR_VERSION, RULE},
+};
+use self::{
+    client::{AuthHeader, BambooHr, valid_subdomain},
+    rules::{Inputs, Receipt, SourceError},
 };
 use crate::{
     access,
@@ -32,11 +31,12 @@ use crate::{
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
+        schedule::LEASE_SECONDS,
         store,
     },
-    connector_inventory::{self, CollectionState, SecretReference},
+    connector_inventory::{self, CollectionState},
     hr_roster,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 pub const PROVIDER: Provider = Provider::Bamboohr;
@@ -60,13 +60,13 @@ pub enum FixtureCredentials {
     AccessToken(PathBuf),
 }
 
-/// BambooHR deployment configuration for one workspace and company subdomain.
-/// The API key or OAuth access token is read from its server file when each run starts so rotation
-/// needs no restart; neither the file path nor secret contents ever print in `Debug`.
+/// The BambooHR company that one workspace reads. The API key or OAuth access token is read when
+/// each run starts, so a replaced one needs no restart; it never prints, nor does its file's path.
 pub struct Config {
     workspace: String,
     subdomain: String,
-    credentials: Credentials,
+    source: CredentialSource,
+    secret: TokenSource,
     bamboohr: BambooHr,
 }
 
@@ -76,15 +76,89 @@ impl fmt::Debug for Config {
             .debug_struct("Config")
             .field("workspace", &self.workspace)
             .field("subdomain", &self.subdomain)
-            .field("credential_source", &self.credentials.source())
+            .field("credential_source", &self.source)
             .finish_non_exhaustive()
     }
 }
 
-fn build_credentials(
+/// The BambooHR connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = BambooHr;
+
+    const PROVIDER: Provider = Provider::Bamboohr;
+    const ACCOUNT: &'static str = SUBDOMAIN;
+    const TOKEN: &'static str = API_KEY_FILE;
+    const TOKENS: &'static [&'static str] = &[API_KEY_FILE, ACCESS_TOKEN_FILE];
+    const ORIGIN: &'static str = "https://bamboohr.com/";
+
+    fn client(origin: Url) -> Option<BambooHr> {
+        BambooHr::new(origin).ok()
+    }
+
+    fn valid_account(subdomain: &str) -> bool {
+        valid_subdomain(subdomain).is_some()
+    }
+
+    fn named(subdomain: String) -> Option<String> {
+        valid_subdomain(&subdomain)
+    }
+
+    fn new(workspace: String, subdomain: String, secret: TokenSource, bamboohr: BambooHr) -> Self {
+        let bamboohr = bamboohr.at(&subdomain);
+        Self {
+            workspace,
+            subdomain,
+            source: CredentialSource::ApiKey,
+            secret,
+            bamboohr,
+        }
+    }
+
+    fn with_token_in(self, setting: &'static str) -> Self {
+        let source = if setting == ACCESS_TOKEN_FILE {
+            CredentialSource::AccessToken
+        } else {
+            CredentialSource::ApiKey
+        };
+        Self { source, ..self }
+    }
+
+    fn token_setting(&self) -> &'static str {
+        match self.source {
+            CredentialSource::ApiKey => API_KEY_FILE,
+            CredentialSource::AccessToken => ACCESS_TOKEN_FILE,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    fn target(&self) -> &str {
+        &self.subdomain
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.secret
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
+/// The one credential file the settings name, and the setting that names it.
+fn credential_file(
     api_key_file: Option<String>,
     access_token_file: Option<String>,
-) -> io::Result<Credentials> {
+) -> io::Result<(&'static str, PathBuf)> {
     let parse_path = |key: &str, value: String| {
         let trimmed = value.trim();
         (!trimmed.is_empty())
@@ -96,11 +170,8 @@ fn build_credentials(
             API_KEY_FILE,
             "and OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE are both set; set only one",
         )),
-        (Some(path), None) => Ok(Credentials::ApiKey(parse_path(API_KEY_FILE, path)?)),
-        (None, Some(path)) => Ok(Credentials::AccessToken(parse_path(
-            ACCESS_TOKEN_FILE,
-            path,
-        )?)),
+        (Some(path), None) => Ok((API_KEY_FILE, parse_path(API_KEY_FILE, path)?)),
+        (None, Some(path)) => Ok((ACCESS_TOKEN_FILE, parse_path(ACCESS_TOKEN_FILE, path)?)),
         (None, None) => Err(invalid_setting(
             API_KEY_FILE,
             "or OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE must name a credential file on the server",
@@ -111,11 +182,7 @@ fn build_credentials(
 impl Config {
     /// Check the submitted credential with the configured client and target only.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
-        let auth = match &self.credentials {
-            Credentials::ApiKey(_) => AuthHeader::from_api_key(value),
-            Credentials::AccessToken(_) => AuthHeader::from_access_token(value),
-        };
-        let Some(auth) = auth else {
+        let Some(auth) = AuthHeader::new(self.source, value) else {
             return false;
         };
         self.bamboohr
@@ -125,8 +192,10 @@ impl Config {
             .is_none()
     }
 
-    pub fn workspace(&self) -> &str {
-        &self.workspace
+    /// The API key or access token as it stands now, if it can be read and used.
+    pub async fn read_credential(&self) -> Option<AuthHeader> {
+        self.read_token(|value| AuthHeader::new(self.source, value))
+            .await
     }
 
     pub fn subdomain(&self) -> &str {
@@ -137,17 +206,8 @@ impl Config {
         format!("BambooHR ({})", self.subdomain)
     }
 
-    pub fn credentials(&self) -> &Credentials {
-        &self.credentials
-    }
-
     pub fn credential_source(&self) -> CredentialSource {
-        self.credentials.source()
-    }
-
-    /// Connector inventory secret reference for this deployment bootstrap.
-    pub fn secret_reference(&self) -> SecretReference {
-        SecretReference::file(self.credentials.file_display())
+        self.source
     }
 
     /// Reads the BambooHR settings at startup. Returns `Ok(None)` when none are set.
@@ -188,17 +248,10 @@ impl Config {
                     "must be a valid BambooHR company subdomain (letters, digits, and hyphens)",
                 )
             })?;
-        let credentials = build_credentials(read(API_KEY_FILE), read(ACCESS_TOKEN_FILE))?;
-        let origin = origin_for_subdomain(&subdomain)
-            .ok_or_else(|| io::Error::other("invalid BambooHR subdomain origin"))?;
-        let bamboohr =
-            BambooHr::new(origin).map_err(|_| io::Error::other("no HTTPS client for BambooHR"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            subdomain,
-            credentials,
-            bamboohr,
-        })))
+        let (setting, path) = credential_file(read(API_KEY_FILE), read(ACCESS_TOKEN_FILE))?;
+        let secret = TokenSource::File(path);
+        let account = Self::new(workspace, subdomain, secret, Self::production()?);
+        Ok(Some(Arc::new(account.with_token_in(setting))))
     }
 
     /// A connector pointed at `origin`, such as a synthetic BambooHR server in tests.
@@ -209,19 +262,17 @@ impl Config {
         origin: Url,
         credentials: FixtureCredentials,
     ) -> Arc<Self> {
-        let credentials = match credentials {
-            FixtureCredentials::ApiKey(path) => Credentials::ApiKey(path),
-            FixtureCredentials::AccessToken(path) => Credentials::AccessToken(path),
+        let (setting, path) = match credentials {
+            FixtureCredentials::ApiKey(path) => (API_KEY_FILE, path),
+            FixtureCredentials::AccessToken(path) => (ACCESS_TOKEN_FILE, path),
         };
         let subdomain = valid_subdomain(subdomain).expect("valid fixture subdomain");
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            subdomain,
-            credentials,
-            bamboohr: BambooHr::new(origin)
-                .unwrap()
-                .with_backoff_unit(Duration::from_millis(1)),
-        })
+        let bamboohr = BambooHr::new(origin)
+            .unwrap()
+            .with_backoff_unit(Duration::from_millis(1));
+        let secret = TokenSource::File(path);
+        let account = Self::new(workspace.to_owned(), subdomain, secret, bamboohr);
+        Arc::new(account.with_token_in(setting))
     }
 }
 
@@ -239,7 +290,7 @@ pub enum Trigger {
 #[serde(rename_all = "snake_case")]
 #[schema(as = BamboohrRunFailure)]
 pub enum Failure {
-    /// The API key or OAuth access token file could not be read or held an invalid credential.
+    /// The API key or OAuth access token could not be read or cannot be one.
     CredentialUnreadable,
     /// BambooHR refused the credential with HTTP 401 on page 1.
     CredentialRefused,
@@ -262,7 +313,7 @@ pub struct Collected {
     pub health: HealthChange,
 }
 
-/// Reads the BambooHR company for one run with no database: reads the credential file fresh,
+/// Reads the BambooHR company for one run with no database: reads the credential fresh,
 /// lists every employee, and assesses the roster.
 pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collected {
     let started_at = Utc::now();
@@ -274,7 +325,7 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
         restricted_fields: Vec::new(),
     };
 
-    let failure = match AuthHeader::read_from_credentials(&config.credentials).await {
+    let failure = match config.read_credential().await {
         None => {
             inputs.employees_error = Some(SourceError::Authentication);
             Some(Failure::CredentialUnreadable)
@@ -325,15 +376,6 @@ impl From<store::StoreError> for RunError {
 /// When a run that is about to take the lease must stop reading: its budget is the lease.
 pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
-}
-
-/// A run's hold on the workspace's schedule row and its connector inventory change fence: only the
-/// newest claim from the same connected session may record.
-#[derive(Clone, Debug)]
-pub struct Claim {
-    pub(crate) workspace: String,
-    pub(crate) fence: i64,
-    inventory_fence: Option<DateTime<Utc>>,
 }
 
 /// Whether a run finished without a connection or provider gap.
@@ -469,28 +511,32 @@ pub async fn run(
             &mut tx,
             &config.workspace,
             PROVIDER,
-            claim.inventory_fence,
+            claim.connected_at,
         )
         .await?
         {
             return Err(RunError::Disconnected);
         }
-        if !lock_claim(&mut tx, claim).await? {
+        if !token_account::lock_claim::<Config>(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
+        if !config.still_set_up(&mut tx).await? {
+            return Err(RunError::Disconnected);
+        }
         let id = write_run(&mut tx, config, trigger, member, collected).await?;
-        release(&mut tx, claim).await?;
+        token_account::release::<Config>(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
     }
     .await;
     if recorded.is_err() {
-        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
+        token_account::release_unrecorded::<Config>(pool, claim).await;
     }
     recorded
 }
 
-/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on.
+/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on. Returns
+/// whether the database took what the run had to say.
 pub async fn run_logged(
     pool: &PgPool,
     config: &Config,
@@ -498,119 +544,19 @@ pub async fn run_logged(
     deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
-) {
+) -> bool {
     match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
+        Ok(_) | Err(RunError::Disconnected) => true,
         Err(RunError::Superseded) => {
             tracing::warn!(
+                workspace = %claim.workspace,
                 "BambooHR run recorded nothing: a later run took its lease, or its people roster was erased while it read"
             );
+            true
         }
-        Err(RunError::Store) => tracing::error!("BambooHR run could not be recorded"),
-    }
-}
-
-/// Takes the claim and a fresh lease; `$1` is the lease in seconds.
-const TAKE: &str = "claim_fence = bamboohr_check_schedules.claim_fence + 1,
-     lease_until = statement_timestamp() + make_interval(secs => $1)";
-
-/// Claims the workspace's schedule when an operator enabled it, the connector is connected, a run
-/// is due, and no run holds the lease. A workspace whose schedule was never enabled is never due.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
-        return Ok(None);
-    }
-    let connector_inventory::ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::connected_fence(&mut tx, workspace, PROVIDER).await?
-    else {
-        return Ok(None);
-    };
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "UPDATE bamboohr_check_schedules
-         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-        inventory_fence,
-    });
-    tx.commit().await?;
-    Ok(claim)
-}
-
-pub(crate) async fn claim_now_with_fence(
-    connection: &mut PgConnection,
-    workspace: &str,
-    inventory_fence: Option<DateTime<Utc>>,
-) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(crate::connector_contract::schedule::claim_manual(
-        connection,
-        crate::connector_contract::Provider::Bamboohr,
-        workspace,
-    )
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-        inventory_fence,
-    }))
-}
-
-/// Takes the lease for a run the operator asked for, with or without a saved schedule, in the
-/// caller's transaction. Returns `None` while another run holds the lease.
-pub async fn claim_now(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Claim>, sqlx::Error> {
-    let inventory_fence = connector_inventory::changed_at(connection, workspace, PROVIDER).await?;
-    claim_now_with_fence(connection, workspace, inventory_fence).await
-}
-
-async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM bamboohr_check_schedules
-         WHERE workspace_id = $1 AND claim_fence = $2
-         FOR UPDATE",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .fetch_optional(connection)
-    .await?
-    .is_some())
-}
-
-async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE bamboohr_check_schedules SET lease_until = NULL
-         WHERE workspace_id = $1 AND claim_fence = $2",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// Runs the check whenever the operator's schedule is due.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let deadline = deadline();
-        match claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => {
-                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("BambooHR schedule could not be read"),
+        Err(RunError::Store) => {
+            tracing::error!(workspace = %claim.workspace, "BambooHR run could not be recorded");
+            false
         }
     }
 }

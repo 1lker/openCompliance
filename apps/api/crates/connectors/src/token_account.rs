@@ -53,6 +53,9 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     /// [`Self::account`] only tells apart what was read before and after the token was let go.
     const ACCOUNT: &'static str;
     const TOKEN: &'static str;
+    /// Every setting that can hold the token, for a provider that takes one of several kinds. A
+    /// workspace saves one of them.
+    const TOKENS: &'static [&'static str] = &[Self::TOKEN];
     /// The other plain settings a run needs, such as the email address the token belongs to.
     const REST: &'static [&'static str] = &[];
     /// Those of [`Self::REST`] that a run does without. One that is not saved reads as empty.
@@ -86,6 +89,15 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
 
     fn rest(&self) -> &[String] {
         &[]
+    }
+
+    /// Takes the one of [`Self::TOKENS`] that holds the token.
+    fn with_token_in(self, _setting: &'static str) -> Self {
+        self
+    }
+
+    fn token_setting(&self) -> &'static str {
+        Self::TOKEN
     }
 
     fn workspace(&self) -> &str;
@@ -135,7 +147,7 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     fn secret_reference(&self) -> SecretReference {
         match self.token_file() {
             Some(path) => SecretReference::file(path.display().to_string()),
-            None => SecretReference::setting(Self::TOKEN),
+            None => SecretReference::setting(self.token_setting()),
         }
     }
 
@@ -147,7 +159,8 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
         async move {
             match self.token() {
                 TokenSource::File(path) => {
-                    saved_settings::credential(Self::PROVIDER, Self::TOKEN, path, parse).await
+                    saved_settings::credential(Self::PROVIDER, self.token_setting(), path, parse)
+                        .await
                 }
                 TokenSource::Saved { pool, secrets } => {
                     let mut tx = pool.begin().await.ok()?;
@@ -156,7 +169,7 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
                             &mut *tx,
                             self.workspace(),
                             Self::PROVIDER,
-                            Self::TOKEN,
+                            self.token_setting(),
                             parse,
                         )
                         .await
@@ -170,8 +183,8 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     }
 
     /// Whether the workspace still reads this account: it did not remove its own settings, save
-    /// another account or turn the connector off. The installation's settings change with a
-    /// restart or a reload, which replaces this account.
+    /// another account or another kind of token, or turn the connector off. The installation's
+    /// settings change with a restart or a reload, which replaces this account.
     fn still_set_up(
         &self,
         connection: &mut PgConnection,
@@ -181,8 +194,10 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
                 TokenSource::File(_) => Ok(true),
                 TokenSource::Saved { .. } => {
                     let own = own_account::<Self>(connection, self.workspace()).await?;
-                    Ok(own.is_some_and(|(account, rest)| {
-                        account == self.account() && rest == self.rest()
+                    Ok(own.is_some_and(|own| {
+                        own.account == self.account()
+                            && own.token == self.token_setting()
+                            && own.rest == self.rest()
                     }))
                 }
             }
@@ -190,15 +205,30 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     }
 }
 
-/// The account `workspace` saved for itself, with [`TokenAccount::REST`], while its own settings
-/// are in use.
+/// What a workspace saved for itself.
+struct OwnAccount {
+    account: String,
+    /// The one of [`TokenAccount::TOKENS`] that it saved.
+    token: &'static str,
+    /// See [`TokenAccount::REST`].
+    rest: Vec<String>,
+}
+
+/// The account `workspace` saved for itself, while its own settings are in use.
 async fn own_account<A: TokenAccount>(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<Option<(String, Vec<String>)>, sqlx::Error> {
-    if !saved_settings::in_use(&mut *connection, workspace, A::PROVIDER, A::TOKEN).await? {
-        return Ok(None);
+) -> Result<Option<OwnAccount>, sqlx::Error> {
+    let mut saved = None;
+    for token in A::TOKENS {
+        if saved_settings::in_use(&mut *connection, workspace, A::PROVIDER, &[token]).await? {
+            saved = Some(*token);
+            break;
+        }
     }
+    let Some(token) = saved else {
+        return Ok(None);
+    };
     let keys = [&[A::ACCOUNT], A::REST].concat();
     let saved = saved_settings::own_values(&mut *connection, workspace, A::PROVIDER, &keys).await?;
     let mut saved = saved.into_iter();
@@ -212,21 +242,30 @@ async fn own_account<A: TokenAccount>(
         let optional = A::OPTIONAL.contains(key);
         value.or_else(|| optional.then(String::new))
     });
-    Ok(account.zip(rest.collect()))
+    Ok(account
+        .zip(rest.collect())
+        .map(|(account, rest)| OwnAccount {
+            account,
+            token,
+            rest,
+        }))
 }
 
 /// Whether a workspace can connect with its own settings once `changes` are saved over `fields`.
-/// No start of the server would report that the account cannot be one, or that a token has none.
+/// No start of the server would report that the account cannot be one, that a token has none, or
+/// that two kinds of token are saved.
 pub fn valid_setup<A: TokenAccount>(fields: &[Current], changes: &[(String, Change)]) -> bool {
     let set = |key| saved_settings::set_after(fields, changes, key);
     let changed = Candidate(changes);
+    let tokens = A::TOKENS.iter().filter(|key| set(key)).count();
     changed.get(A::ACCOUNT).is_none_or(A::valid_account)
         && A::REST.iter().all(|key| {
             let value = changed.get(key);
             value.is_none_or(|value| A::valid_rest(key, value))
         })
-        && (!set(A::TOKEN)
-            || (set(A::ACCOUNT)
+        && (tokens == 0
+            || (tokens == 1
+                && set(A::ACCOUNT)
                 && A::REST
                     .iter()
                     .all(|key| set(key) || A::OPTIONAL.contains(key))))
@@ -288,14 +327,14 @@ impl<A: TokenAccount> Connector<A> {
                 secrets,
                 client,
             } => {
-                let account = own_account::<A>(connection, workspace).await?;
-                Ok(account.map(|(account, rest)| {
+                let own = own_account::<A>(connection, workspace).await?;
+                Ok(own.map(|own| {
                     let token = TokenSource::Saved {
                         pool: pool.clone(),
                         secrets: secrets.clone(),
                     };
-                    let account = A::new(workspace.to_owned(), account, token, client.clone());
-                    Arc::new(account.with_rest(rest))
+                    let account = A::new(workspace.to_owned(), own.account, token, client.clone());
+                    Arc::new(account.with_rest(own.rest).with_token_in(own.token))
                 }))
             }
         }
@@ -321,7 +360,7 @@ impl<A: TokenAccount> Connector<A> {
             return Ok(());
         }
         while let Some((workspace, request)) =
-            account_identity::claim_own(pool, A::PROVIDER, A::TOKEN).await?
+            account_identity::claim_own(pool, A::PROVIDER, A::TOKENS).await?
         {
             let source = {
                 let mut connection = pool.acquire().await?;
@@ -396,7 +435,7 @@ pub async fn claim_due<A: TokenAccount>(
               WHERE {} AND {}
               ORDER BY s.next_due_at, s.workspace_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED)",
             due("s"),
-            saved_settings::in_use_sql("s.workspace_id", A::PROVIDER, A::TOKEN),
+            saved_settings::in_use_sql("s.workspace_id", A::PROVIDER, A::TOKENS),
         ),
     };
     let mut tx = pool.begin().await?;
