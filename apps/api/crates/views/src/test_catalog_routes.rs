@@ -85,7 +85,7 @@ pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Connector>>>;
 pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Connector>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Connector>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Connector>>>;
-pub(crate) type ZendeskConfig = Option<Extension<Arc<zendesk::Config>>>;
+pub(crate) type ZendeskConfig = Option<Extension<Arc<zendesk::Connector>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
@@ -342,7 +342,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             zendesk: parts
                 .extensions
-                .get::<Arc<zendesk::Config>>()
+                .get::<Arc<zendesk::Connector>>()
                 .cloned()
                 .map(Extension),
             azure_devops: parts
@@ -954,14 +954,8 @@ pub(crate) async fn sources(
         account_health_and_schedule(tx, workspace, &platforms.notion).await?;
     let (confluence, confluence_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.confluence).await?;
-    let (zendesk, zendesk_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Zendesk,
-        zendesk::routes::configured_for(&platforms.zendesk, workspace).is_some(),
-        "zendesk_check_schedules",
-    )
-    .await?;
+    let (zendesk, zendesk_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.zendesk).await?;
     let azure_devops_row =
         if azure_devops::routes::configured_for(&platforms.azure_devops, workspace).is_some() {
             sqlx::query_as::<_, (Option<i32>, bool)>(

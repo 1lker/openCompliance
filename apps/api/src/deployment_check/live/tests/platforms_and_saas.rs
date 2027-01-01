@@ -87,6 +87,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         use open_compliance_connectors::{
             connector_contract::Provider,
             saved_settings::{self, Change, Current, Source},
+            token_account::TokenAccount,
         };
         let connection = saved_settings::connection(Provider::Zendesk).unwrap();
         let mut fields: Vec<_> = connection
@@ -152,7 +153,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         let config = Config::from_settings(&policy, true, lookup(&settings))
             .unwrap()
             .unwrap();
-        assert_eq!(config.secret_setting(), settings[3].0);
+        assert_eq!(config.token_setting(), settings[3].0);
         assert!(!format!("{config:?}").contains("northwind-app"));
         settings.push(("OPEN_COMPLIANCE_ZENDESK_EMAIL", "admin@example.com"));
         settings.push(("OPEN_COMPLIANCE_ZENDESK_API_TOKEN_FILE", "/run/secrets/api"));
@@ -161,7 +162,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         let legacy = Config::from_settings(&policy, true, lookup(&settings))
             .unwrap()
             .unwrap();
-        assert_eq!(legacy.secret_setting(), settings[3].0);
+        assert_eq!(legacy.token_setting(), settings[3].0);
 
         let server = serve(Router::new()
             .route("/oauth/tokens", post(|body: String| async move {

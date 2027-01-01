@@ -13,7 +13,7 @@ use crate::{
     github_inventory::{self, EditCheck},
     github_routes,
     test_catalog_routes::PlatformConfigs,
-    token_account::configured_for,
+    token_account::{TokenAccount, configured_for},
 };
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
@@ -546,9 +546,8 @@ pub(super) async fn verify(
             Provider::Auth0 => verify_account!(auth0),
             Provider::Confluence => verify_account!(confluence),
             Provider::Zendesk => {
-                let config = crate::zendesk::routes::configured_for(&configs.zendesk, workspace)
-                    .ok_or_else(changed)?;
-                if key != config.secret_setting() {
+                let config = read_account!(zendesk);
+                if key != config.token_setting() {
                     return Err(errors::invalid());
                 }
                 Box::pin(config.accepts_replacement(value.trim())).await

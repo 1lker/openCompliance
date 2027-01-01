@@ -57949,7 +57949,10 @@ export interface components {
         };
         ZendeskConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Zendesk account configured. */
+            /**
+             * @description Whether this workspace has a Zendesk account configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the subdomain and credential it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now

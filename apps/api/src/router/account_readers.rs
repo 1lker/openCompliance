@@ -58,6 +58,7 @@ impl Inventory for Configs {
                 Provider::Snowflake => account!(snowflake),
                 Provider::Supabase => account!(supabase),
                 Provider::Vercel => account!(vercel),
+                Provider::Zendesk => account!(zendesk),
                 Provider::Jumpcloud => set_up!(jumpcloud_connector),
                 Provider::MongodbAtlas => set_up!(mongodb_atlas_connector),
                 Provider::Render => set_up!(render_connector),
@@ -113,7 +114,6 @@ impl Configs {
         // For a database-managed target the platform binds the current connection
         // under the workspace key. An empty filter never selects another workspace.
         Some(match provider {
-            Provider::Zendesk => bound!(zendesk).target().to_owned(),
             Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
             Provider::Slack => bound!(slack_connector).team_id().to_owned(),
             Provider::Bitbucket => installed!(bitbucket),

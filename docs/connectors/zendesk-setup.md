@@ -14,6 +14,8 @@ The server seals the saved secret. Each run uses the [client credentials grant](
 
 Use **Edit connection** to change the subdomain, the client ID, the admin email or the secret, or to switch between the two methods. A new secret for the same account is checked with Zendesk before it is saved. For server-managed settings, replace both settings of the old method together and restart. Never configure both pairs.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Zendesk account with its own credential, and no other workspace can see or use it.
+
 ## Zendesk settings
 
 | Setting | Value |

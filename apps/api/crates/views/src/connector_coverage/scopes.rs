@@ -702,10 +702,10 @@ impl Configured {
             }
         }
         listed.push(one_account(confluence.as_deref()));
-        let mut zendesk_scopes = BTreeSet::new();
         let mut zendesk_decided = BTreeSet::new();
-        if let Some(config) = zendesk::routes::configured_for(&platforms.zendesk, workspace) {
-            zendesk_scopes.insert(config.target().to_owned());
+        let zendesk =
+            token_account::configured_for(&platforms.zendesk, connection, workspace).await?;
+        if let Some(config) = &zendesk {
             for rule in zendesk::rules::RULES {
                 if zendesk::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -714,7 +714,7 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Zendesk, Listed::Only(zendesk_scopes)));
+        listed.push(one_account(zendesk.as_deref()));
         // CrowdStrike Falcon reads the deployment's cloud base URL. Keeping that target in scope
         // preserves unread scopes, partial reasons, and earlier complete run times while
         // `crowdstrike_decided` tracks per-rule decidedness so each rule stays uncovered unless

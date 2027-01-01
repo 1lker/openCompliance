@@ -95,6 +95,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Tailscale,
     Provider::Terraform,
     Provider::Vercel,
+    Provider::Zendesk,
 ];
 
 /// The first part of the additional data of a workspace's own setting. No provider has this name,
@@ -387,7 +388,8 @@ fn read_every_time(provider: Provider) -> Option<Vec<&'static str>> {
         | Provider::Supabase
         | Provider::Tailscale
         | Provider::Terraform
-        | Provider::Vercel => {
+        | Provider::Vercel
+        | Provider::Zendesk => {
             let fields = connection(provider)?.fields.iter();
             let secrets =
                 fields.filter(|field| field.secret && (!field.optional || field.alternative));

@@ -273,9 +273,15 @@ async fn reply(
     body: Bytes,
 ) -> Response {
     let post = method == Method::POST;
-    if post && (uri.path().ends_with("/oauth/token") || uri.path().ends_with("/auth/token")) {
+    let grants = ["/oauth/token", "/oauth/tokens", "/auth/token"];
+    if post && grants.iter().any(|path| uri.path().ends_with(path)) {
         return match accounts.access_token(&headers, &body) {
-            Some(token) => Json(json!({"access_token": token})).into_response(),
+            Some(token) => {
+                let asked = form_urlencoded::parse(&body).find(|(key, _)| key == "scope");
+                let scope = asked.map(|(_, scope)| scope);
+                let grant = json!({"access_token": token, "token_type": "bearer", "scope": scope});
+                Json(grant).into_response()
+            }
             None => StatusCode::UNAUTHORIZED.into_response(),
         };
     }
