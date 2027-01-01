@@ -2432,6 +2432,7 @@ fn device_os_currency_result(
     let overrides =
         test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
     let no_overrides = BTreeMap::new();
+    let run_date = run.finished_at.date_naive();
     let max_sync_age_days = settings.days(MAX_SYNC_AGE_DAYS.key);
 
     let mut active_chromeos: usize = 0;
@@ -2483,6 +2484,7 @@ fn device_os_currency_result(
                     let decision = catalog.evaluate_gws_device_currency(
                         ver.platform.as_str(),
                         &ver_str,
+                        run_date,
                         &overrides,
                     );
                     let provenance = decision.provenance_summary();
@@ -2496,6 +2498,7 @@ fn device_os_currency_result(
                                 catalog.evaluate_gws_device_currency(
                                     ver.platform.as_str(),
                                     &ver_str,
+                                    run_date,
                                     &no_overrides,
                                 )
                             } else {
@@ -2635,6 +2638,7 @@ fn device_os_currency_result(
                     let decision = catalog.evaluate_gws_device_currency(
                         ver.platform.as_str(),
                         &ver_str,
+                        run_date,
                         &overrides,
                     );
                     let provenance = decision.provenance_summary();
@@ -2648,6 +2652,7 @@ fn device_os_currency_result(
                                 catalog.evaluate_gws_device_currency(
                                     ver.platform.as_str(),
                                     &ver_str,
+                                    run_date,
                                     &no_overrides,
                                 )
                             } else {

@@ -298,7 +298,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
                   : <TextLink href={workspaceHref("connectors")}>{t("customTests.openConnectors")}</TextLink>} />
             </MetadataListItem>
           )}
-          {(!test || (entry.state !== "reported" && entry.state !== "source_disconnected")) && (
+          {(!test || !["reported", "source_disconnected", "source_waiting"].includes(entry.state)) && (
             <MetadataListItem label={t("rules.state")}><ReportStateText entry={entry} /></MetadataListItem>
           )}
           <MetadataListItem label={t("rules.latest")}>

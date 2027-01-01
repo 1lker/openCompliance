@@ -43928,7 +43928,17 @@
             }
           },
           "404": {
-            "description": "The source is not connected or was never collected, or unavailable in the public demo",
+            "description": "The source is not connected, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "source_not_read_yet: the source is connected but was not read since",
             "content": {
               "application/json": {
                 "schema": {
@@ -101611,6 +101621,168 @@
         "x-required-capability": "api_token:record_changes"
       }
     },
+    "/api/v1/code-check-results": {
+      "post": {
+        "tags": [
+          "code_checks"
+        ],
+        "operationId": "sendCodeCheckResults",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeCheckReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The report replaced the earlier one of the same pull request and plan, unless that one comes from a later run and is less than a day old (push_code_check_results). It is no evidence and changes no test's result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredCodeCheckReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or program access denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The report could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:push_code_check_results"
+      }
+    },
+    "/api/v1/code-check-settings": {
+      "get": {
+        "tags": [
+          "check_review::exceptions::code_check"
+        ],
+        "operationId": "getCodeCheckSettings",
+        "responses": {
+          "200": {
+            "description": "Limits and approved exceptions for the check of infrastructure code (read_code_check_settings)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeCheckSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or program access denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Settings unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:read_code_check_settings"
+      }
+    },
     "/api/v1/connector-runs": {
       "post": {
         "tags": [
@@ -125273,6 +125445,8 @@
           "upload_evidence",
           "record_changes",
           "read_records",
+          "read_code_check_settings",
+          "push_code_check_results",
           "create_evidence",
           "run_connector_check",
           "export_audit_handoff",
@@ -139097,6 +139271,215 @@
         },
         "additionalProperties": false
       },
+      "CodeCheck": {
+        "type": "object",
+        "description": "What the check of infrastructure code said about one plan of a pull request.",
+        "required": [
+          "url",
+          "repository",
+          "pullRequest",
+          "plan",
+          "result",
+          "isNew",
+          "isExcepted",
+          "resources",
+          "resourceCount",
+          "reportedAt"
+        ],
+        "properties": {
+          "isExcepted": {
+            "type": "boolean",
+            "description": "Whether exceptions cover every resource that does not pass."
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Whether the change brings this result or makes it worse."
+          },
+          "plan": {
+            "type": "string",
+            "description": "Which plan of the pull request it is."
+          },
+          "pullRequest": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "repository": {
+            "type": "string",
+            "description": "The repository's owner and name."
+          },
+          "resourceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many resources do not pass."
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first resources that do not pass."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CodeCheckOutcome"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeCheckException": {
+        "type": "object",
+        "description": "An approved exception in force for one test on one AWS account.",
+        "required": [
+          "id",
+          "test",
+          "account",
+          "wholeTest",
+          "resources",
+          "expiresAt"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The AWS account the test ran on."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "description": "Exception ID."
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The resources it accepts, named as the connector's results name them."
+          },
+          "test": {
+            "type": "string",
+            "description": "The test's rule ID."
+          },
+          "wholeTest": {
+            "type": "boolean",
+            "description": "Whether it accepts every failure of the test on this account. `resources` is empty then."
+          }
+        }
+      },
+      "CodeCheckOutcome": {
+        "type": "string",
+        "description": "What the check said about one test.",
+        "enum": [
+          "failed",
+          "insufficient_evidence",
+          "passed"
+        ]
+      },
+      "CodeCheckReport": {
+        "type": "object",
+        "required": [
+          "url",
+          "plan",
+          "run",
+          "results"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string",
+            "description": "Which plan of the pull request it is, such as an environment. At most 64 characters."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeCheckResult"
+            },
+            "description": "One result for each test that had something to read."
+          },
+          "run": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The number of the job's run. For a day, a report of an earlier run than the stored one is not stored.",
+            "minimum": 1
+          },
+          "url": {
+            "type": "string",
+            "description": "The https address of the pull request, `https://<host>/<owner>/<repository>/pull/<number>`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CodeCheckResult": {
+        "type": "object",
+        "required": [
+          "test",
+          "result",
+          "isNew",
+          "isExcepted",
+          "resources",
+          "resourceCount"
+        ],
+        "properties": {
+          "isExcepted": {
+            "type": "boolean",
+            "description": "Whether exceptions cover every resource that does not pass. False when the test passes."
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Whether the change brings this result or makes it worse. False when the test passes."
+          },
+          "resourceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many resources do not pass.",
+            "minimum": 0
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first resources that do not pass, by their address in the plan. At most 3."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CodeCheckOutcome"
+          },
+          "test": {
+            "type": "string",
+            "description": "The test's rule ID."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CodeCheckSettings": {
+        "type": "object",
+        "required": [
+          "backupDays",
+          "exceptions"
+        ],
+        "properties": {
+          "backupDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The fewest days a database must keep its automated backups.",
+            "minimum": 0
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeCheckException"
+            }
+          }
+        }
+      },
       "CodeHost": {
         "type": "string",
         "description": "Where source code lives.",
@@ -148621,6 +149004,7 @@
           "reported",
           "not_reported",
           "source_disconnected",
+          "source_waiting",
           "retired"
         ]
       },
@@ -149226,7 +149610,8 @@
         "type": "object",
         "required": [
           "access",
-          "sources"
+          "sources",
+          "waiting"
         ],
         "properties": {
           "access": {
@@ -149238,6 +149623,13 @@
               "$ref": "#/components/schemas/CustomTestSourceChoice"
             },
             "description": "Only sources whose connector is connected and has collected resources at least once, and the\nlists the workspace sent at least once."
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestSource"
+            },
+            "description": "The sources left out of `sources` although they are connected: they were not read since. A\ntest on one runs after its next read."
           }
         }
       },
@@ -159594,6 +159986,13 @@
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
+          "frameworkEditionInUse": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The edition in use in place of the engagement's framework edition, which the new\nengagement starts with. Absent while nothing took that edition's place."
+          },
           "leftOut": {
             "type": "array",
             "items": {
@@ -161912,6 +162311,7 @@
           "sophos_central_run_in_progress",
           "source_authentication_failed",
           "source_coverage_incomplete",
+          "source_not_read_yet",
           "source_page_limit",
           "source_rate_limited",
           "source_scope_unavailable",
@@ -168225,6 +168625,13 @@
               "type": "string"
             },
             "description": "Editions of this framework that this one took the place of, the latest first. They stay\nreadable but are listed nowhere else."
+          },
+          "editionInUse": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The edition in use in place of this earlier one."
           },
           "laterEdition": {
             "type": [
@@ -236747,6 +237154,18 @@
         },
         "additionalProperties": false
       },
+      "StoredCodeCheckReport": {
+        "type": "object",
+        "required": [
+          "stored"
+        ],
+        "properties": {
+          "stored": {
+            "type": "boolean",
+            "description": "False when the report of a later run was stored less than a day ago."
+          }
+        }
+      },
       "StoredEvidenceFile": {
         "type": "object",
         "description": "A stored document version that evidence carries.",
@@ -241068,6 +241487,7 @@
           "entry",
           "applicability",
           "leftOut",
+          "codeChecks",
           "runs",
           "controls",
           "intendedControls",
@@ -241089,6 +241509,13 @@
           "applicability": {
             "$ref": "#/components/schemas/TestApplicability",
             "description": "What members decided about whether the test applies to the workspace."
+          },
+          "codeChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeCheck"
+            },
+            "description": "What the check of infrastructure code said about the latest pull requests, for 90 days. No\nevidence, and no part of the test's result. Empty for a reviewer."
           },
           "controls": {
             "type": "array",

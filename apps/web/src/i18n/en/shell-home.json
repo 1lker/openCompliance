@@ -1158,6 +1158,7 @@
     "custom_list_created": "added a list",
     "custom_list_removed": "removed a list",
     "custom_list_sent": "sent records to a list",
+    "code_check_sent": "sent the result of a code check",
     "member_added": "added member",
     "custom_role_created": "created custom role",
     "custom_role_deleted": "deleted a custom role",
@@ -1640,6 +1641,7 @@
     "custom_list_created": "added list <target/>",
     "custom_list_removed": "removed list <target/>",
     "custom_list_sent": "sent records to list <target/>",
+    "code_check_sent": "sent the result of a code check · <target/>",
     "member_added": "added member <target/>",
     "custom_role_created": "created custom role <target/>",
     "custom_role_deleted": "deleted custom role <target/>",
@@ -2197,6 +2199,7 @@
     "failed": "Could not load the changelog",
     "onGitHub": "Releases on GitHub",
     "news": {
+      "laterEdition": "Move to a later edition",
       "chooseMenu": "Choose the team's menu",
       "knownExploited": "Exploited vulnerabilities",
       "ownData": "Tests on your own data",

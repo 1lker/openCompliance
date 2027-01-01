@@ -2,7 +2,9 @@
 //! own stricter limits, and the exceptions somebody answers for until a day. A file that cannot
 //! be read as a whole is refused, so a typing error never loosens the check.
 
-use std::{collections::HashMap, fs::File, io::Read, path::Path, time::SystemTime};
+use std::{
+    collections::HashMap, fs::File, io::Read, ops::RangeInclusive, path::Path, time::SystemTime,
+};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_posture::database::DEFAULT_RETENTION_DAYS;
@@ -19,6 +21,8 @@ const MAX_EXCEPTION_DAYS: i64 = 366;
 /// The longest time RDS keeps automated backups.
 /// https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html
 const MAX_BACKUP_DAYS: u16 = 35;
+/// The backup limits a workspace may choose. A file may only be stricter than our own.
+pub const BACKUP_DAYS_OF_AWS: RangeInclusive<u16> = 1..=MAX_BACKUP_DAYS;
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
@@ -33,18 +37,21 @@ pub struct Settings {
     pub exceptions: Vec<Exception>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Limits {
-    /// The least number of days a database keeps its backups.
-    pub backup_days: u16,
+    backup_days: Option<u16>,
 }
 
-impl Default for Limits {
-    fn default() -> Self {
-        Self {
-            backup_days: DEFAULT_RETENTION_DAYS,
-        }
+impl Limits {
+    /// The least number of days a database keeps its backups.
+    pub fn backup_days(&self) -> u16 {
+        self.backup_days.unwrap_or(DEFAULT_RETENTION_DAYS)
+    }
+
+    /// Takes the limit of the workspace, unless the file asks for more.
+    pub fn meet(&mut self, backup_days: u16) {
+        self.backup_days = self.backup_days.max(Some(backup_days));
     }
 }
 
@@ -156,7 +163,7 @@ impl Settings {
         for key in &settings.frameworks {
             framework(key)?;
         }
-        let days = settings.limits.backup_days;
+        let days = settings.limits.backup_days();
         if !(DEFAULT_RETENTION_DAYS..=MAX_BACKUP_DAYS).contains(&days) {
             return Err(Refused::with("checkBackupDays", days.to_string()));
         }

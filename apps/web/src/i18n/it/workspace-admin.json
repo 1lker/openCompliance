@@ -3283,6 +3283,7 @@
     "checks": "Verifiche"
   },
   "areas": {
+    "loading": "Caricamento delle funzionalità",
     "shown": "Di nuovo nel menu: {{area}}",
     "hidden": "Tolto dal menu: {{area}}. I record restano.",
     "failed": "Impossibile salvare la modifica. Riprovare.",
@@ -3317,9 +3318,9 @@
     "turnOff": "Togli dal menu",
     "keepOn": "Lascia nel menu",
     "inUse": "Ancora nel menu: {{area}} contiene lavoro in corso.",
-    "part": "Il contenuto delle funzionalità",
-    "loadError": "Impossibile caricare il contenuto delle funzionalità",
-    "refreshError": "Impossibile aggiornare il contenuto delle funzionalità",
+    "part": "Funzionalità",
+    "loadError": "Impossibile caricare le funzionalità",
+    "refreshError": "Impossibile aggiornare le funzionalità",
     "waiting": {
       "public_page": "La sua pagina pubblica è online",
       "waiting_requests": "Ci sono richieste in attesa di decisione",

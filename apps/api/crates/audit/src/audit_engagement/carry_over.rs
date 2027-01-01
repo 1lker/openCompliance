@@ -25,6 +25,7 @@ use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
     errors::{self, invalid},
+    framework_packs::editions::edition_in_use,
     people::{PersonRef, person_sql},
     valid_id,
     validation::positive_id,
@@ -139,6 +140,11 @@ pub struct CarriedRequest {
 pub struct EngagementCarryOver {
     access: Member,
     engagement: AuditEngagement,
+    /// The edition in use in place of the engagement's framework edition, which the new
+    /// engagement starts with. Absent while nothing took that edition's place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    framework_edition_in_use: Option<String>,
     /// Scope entries in scope on a day after the earlier period.
     scope_entries: Vec<assurance::ScopeEntryRef>,
     /// Controls not retired by the end of the earlier period.
@@ -209,6 +215,19 @@ pub async fn read(
 ) -> Result<Json<EngagementCarryOver>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let framework_edition_in_use = match &engagement.framework_pack {
+        Some(pack) => {
+            edition_in_use(
+                &mut tx,
+                &member.workspace_id,
+                pack.origin,
+                &pack.framework,
+                &pack.edition,
+            )
+            .await?
+        }
+        None => None,
+    };
     let scope_entries = assurance::scope_after(&mut tx, &engagement).await?;
     let controls = controls(&mut tx, &engagement).await?;
     let policies = policies(&mut tx, &engagement).await?;
@@ -227,6 +246,7 @@ pub async fn read(
     Ok(Json(EngagementCarryOver {
         access: member,
         engagement,
+        framework_edition_in_use,
         scope_entries,
         controls,
         policies,

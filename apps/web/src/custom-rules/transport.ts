@@ -33,6 +33,7 @@ export type NewCustomTest = Omit<CreateCustomTestBody, "requestId">;
 type ReviseCustomTestBody = components["schemas"]["ReviseCustomTest"];
 export type CustomTestRevision = Omit<ReviseCustomTestBody, "requestId" | "version">;
 export type CustomTestEvaluation = components["schemas"]["CustomTestEvaluation"];
+export type CustomTestSources = Pick<components["schemas"]["CustomTestSources"], "sources" | "waiting">;
 export type CustomTestResource = components["schemas"]["CustomTestResource"];
 export type CustomTestSourceChoice = components["schemas"]["CustomTestSourceChoice"];
 export type CustomTestPreview = Pick<components["schemas"]["CustomTestPreview"], "result" | "evaluation">;
@@ -117,7 +118,7 @@ function isCounts(value: unknown): value is CustomResultCounts {
 function isCustomEntry(value: unknown): value is CustomCatalogEntry {
   return isRecord(value) && isDefinition(value.rule)
     && (value.state === "reported" || value.state === "not_reported" || value.state === "source_disconnected"
-      || value.state === "retired")
+      || value.state === "source_waiting" || value.state === "retired")
     && isNullableTimestamp(value.latestReportedAt)
     && isCounts(value.results);
 }
@@ -218,11 +219,12 @@ function isSourceChoice(value: unknown): value is CustomTestSourceChoice {
       && Array.isArray(choice.operators) && choice.operators.length > 0 && Array.isArray(choice.options));
 }
 
-/** The connected sources a custom test can judge, with the facts each one's conditions may read. */
-export async function readCustomTestSources(access: WorkspaceAccess, signal: AbortSignal): Promise<CustomTestSourceChoice[]> {
-  const { sources } = await requestControlPayload(`${testsPath}/sources`, access, { signal });
-  if (!Array.isArray(sources) || !sources.every(isSourceChoice)) throw new Error("Invalid custom test sources");
-  return sources;
+/** The connected sources a custom test can judge, with the facts each one's conditions may read, and those not read yet. */
+export async function readCustomTestSources(access: WorkspaceAccess, signal: AbortSignal): Promise<CustomTestSources> {
+  const { sources, waiting } = await requestControlPayload(`${testsPath}/sources`, access, { signal });
+  if (!Array.isArray(sources) || !sources.every(isSourceChoice)
+    || !Array.isArray(waiting) || !waiting.every(isNonEmptyString)) throw new Error("Invalid custom test sources");
+  return { sources, waiting: waiting as CustomTestSources["waiting"] };
 }
 
 /** What the conditions find in the data collected last. Nothing is saved. */

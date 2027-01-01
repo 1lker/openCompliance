@@ -56,7 +56,7 @@ use open_compliance_connectors::{
     test_title_search, token_account,
 };
 use open_compliance_controls::{
-    check_review, check_review_store, control_register, devices, evidence_documents,
+    check_review, check_review_store, code_checks, control_register, devices, evidence_documents,
     external_findings, framework_packs, isms_registers, left_out_resources, people_register,
     test_applicability, test_catalog,
 };

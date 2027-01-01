@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
     process::Command,
     time::Duration,
@@ -206,6 +206,8 @@ fn the_cli_keeps_secrets_and_never_passes_what_a_plan_leaves_open() {
         assert!(!String::from_utf8_lossy(&output.stderr).contains(&secret));
     }
     a_plan_is_judged_without_a_token(executable, &secret);
+    listener.set_nonblocking(false).unwrap();
+    only_what_the_server_approved_passes(executable, &listener, &origin, &secret);
 }
 
 /// Runs `oc check plan` on `plan` with no server and no token: the exit status and the findings.
@@ -690,4 +692,207 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
         .0,
         2
     );
+}
+
+/// With `--server`, an exception approved for a running account covers that account's resource
+/// alone, and an answer that is not whole stops the check.
+fn only_what_the_server_approved_passes(
+    executable: &str,
+    listener: &TcpListener,
+    origin: &str,
+    secret: &str,
+) {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let running = serde_json::json!({
+        "arn": "arn:aws:rds:eu-central-1:111122223333:db:main", "identifier": "main",
+        "engine": "postgres", "publicly_accessible": true, "storage_encrypted": true,
+        "backup_retention_period": 7,
+    });
+    let plan = |actions: &[&str]| {
+        serde_json::json!({
+            "format_version": "1.2", "complete": true, "planned_values": {},
+            "configuration": {"root_module": {"resources": []}},
+            "resource_changes": [{
+                "address": "aws_db_instance.main", "mode": "managed", "type": "aws_db_instance",
+                "name": "main", "change": {
+                    "actions": actions, "before": running, "after": running, "after_unknown": {},
+                },
+            }],
+        })
+    };
+    // A server with two disks. The exception names the second one alone, which stays as it is.
+    let server = |encrypted: bool, sizes: [u8; 2]| {
+        let with = |size: u8| {
+            serde_json::json!({
+                "arn": "arn:aws:ec2:eu-central-1:111122223333:instance/i-1", "id": "i-1",
+                "metadata_options": [{"http_tokens": "required"}],
+                "root_block_device": [{"volume_id": "vol-1", "volume_size": size, "encrypted": encrypted}],
+                "ebs_block_device": [{"volume_id": "vol-2", "device_name": "/dev/sdb", "encrypted": false}],
+            })
+        };
+        let mut plan = plan(&["update"]);
+        let resource = &mut plan["resource_changes"][0];
+        resource["type"] = "aws_instance".into();
+        resource["change"]["before"] = with(sizes[0]);
+        resource["change"]["after"] = with(sizes[1]);
+        plan
+    };
+    let name = "rds/eu-central-1/DB instance main (postgres)";
+    let approved = |days: u8, account: &str, resources: &[&str]| {
+        serde_json::json!({"backupDays": days, "exceptions": [{
+            "id": "7", "test": "aws-rds-not-public", "account": account,
+            "wholeTest": resources.is_empty(), "resources": resources,
+            "expiresAt": "2999-01-01T00:00:00Z",
+        }]})
+    };
+    let (here, there) = ("111122223333", "444455556666");
+    let mut disk = approved(7, here, &["ebs-volume/eu-central-1/vol-2"]);
+    disk["exceptions"][0]["test"] = "aws-ec2-ebs-volumes-encrypted".into();
+    let mut partial = approved(7, here, &[]);
+    let one = partial["exceptions"][0].as_object_mut().unwrap();
+    one.remove("wholeTest");
+    let (same, replaced) = (&["no-op"][..], &["delete", "create"][..]);
+    for (plan, http, answer, status) in [
+        (plan(same), "200 OK", approved(7, here, &[name]), 0),
+        (plan(same), "200 OK", approved(7, here, &[]), 0),
+        (plan(same), "200 OK", approved(7, there, &[name]), 1),
+        (plan(same), "200 OK", approved(7, there, &[]), 1),
+        (
+            plan(same),
+            "200 OK",
+            approved(7, here, &["rds/eu-west-1/x"]),
+            1,
+        ),
+        // The new one is not what somebody accepted.
+        (plan(replaced), "200 OK", approved(7, here, &[name]), 1),
+        (server(true, [10, 20]), "200 OK", disk.clone(), 1),
+        (server(true, [10, 10]), "200 OK", disk.clone(), 0),
+        (server(false, [10, 10]), "200 OK", disk.clone(), 1),
+        (server(false, [10, 20]), "200 OK", disk, 1),
+        // The workspace asks for longer backups than these.
+        (plan(same), "200 OK", approved(14, here, &[name]), 1),
+        (plan(same), "200 OK", partial, 2),
+        (
+            plan(same),
+            "403 Forbidden",
+            serde_json::json!({"message": secret}),
+            2,
+        ),
+        (
+            plan(same),
+            "307 Temporary Redirect\r\nLocation: /other",
+            approved(7, here, &[]),
+            2,
+        ),
+    ] {
+        fs::write(file.path(), plan.to_string()).unwrap();
+        let child = Command::new(executable)
+            .env("OPEN_COMPLIANCE_URL", origin)
+            .env("OPEN_COMPLIANCE_API_TOKEN", secret)
+            .args(["check", "plan", "--server"])
+            .arg(file.path())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (mut stream, _) = listener.accept().unwrap();
+        let headers: Vec<String> = BufReader::new(&stream)
+            .lines()
+            .map(Result::unwrap)
+            .take_while(|line| !line.is_empty())
+            .collect();
+        assert_eq!(headers[0], "GET /api/v1/code-check-settings HTTP/1.1");
+        let body = answer.to_string();
+        write!(
+            stream,
+            "HTTP/1.1 {http}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let output = child.wait_with_output().unwrap();
+        let printed = [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap());
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{http} {body} {printed:?}"
+        );
+        assert!(!printed.concat().contains(secret));
+    }
+
+    // With `--report` the pull request's job sends the result and the address, nothing else of the
+    // plan. An answer that did not arrive never ends as a clean check.
+    let mut in_order = plan(same);
+    in_order["resource_changes"][0]["change"]["before"]["publicly_accessible"] = false.into();
+    in_order["resource_changes"][0]["change"]["after"]["publicly_accessible"] = false.into();
+    for (plan, git_ref, http, status) in [
+        (&in_order, "refs/pull/7/merge", Some("200 OK"), 0),
+        (
+            &in_order,
+            "refs/pull/7/merge",
+            Some("503 Service Unavailable"),
+            2,
+        ),
+        (&plan(same), "refs/pull/7/merge", Some("200 OK"), 1),
+        (&in_order, "refs/heads/main", None, 0),
+    ] {
+        fs::write(file.path(), plan.to_string()).unwrap();
+        let child = Command::new(executable)
+            .env("OPEN_COMPLIANCE_URL", origin)
+            .env("OPEN_COMPLIANCE_API_TOKEN", secret)
+            .env("GITHUB_SERVER_URL", "https://github.com")
+            .env("GITHUB_REPOSITORY", "acme/infra")
+            .env("GITHUB_RUN_ID", "20")
+            .env("GITHUB_REF", git_ref)
+            .args(["check", "plan", "--report", "production"])
+            .arg(file.path())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        if let Some(http) = http {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let sent: Value = serde_json::from_slice(&body).unwrap();
+            let failed = status == 1;
+            let of = |test: &str, failed: bool| {
+                serde_json::json!({
+                    "test": test, "result": if failed { "failed" } else { "passed" },
+                    "isNew": false, "isExcepted": false, "resourceCount": u8::from(failed),
+                    "resources": if failed { vec!["aws_db_instance.main"] } else { vec![] },
+                })
+            };
+            let results = [
+                of("aws-rds-backups-enabled", false),
+                of("aws-rds-encrypted", false),
+                of("aws-rds-not-public", failed),
+            ];
+            let expected = serde_json::json!({
+                "url": "https://github.com/acme/infra/pull/7", "plan": "production", "run": 20,
+                "results": results,
+            });
+            assert_eq!(sent, expected);
+            let body = r#"{"stored":true}"#;
+            write!(
+                stream,
+                "HTTP/1.1 {http}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(status), "{http:?} {output:?}");
+    }
 }

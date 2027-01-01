@@ -32,7 +32,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"create-control",
             "title":"Inspect sample logs","objective":"Review the sample log.","scope":"Sandbox",
-            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2099-03-01"
         })),
     )
     .await;
@@ -139,6 +139,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     );
     assert_eq!(delete_call(&app, &unmap, Some(&foreign)).await, missing);
     assert_eq!(first["pack"]["superseded"], true);
+    assert_eq!(first["editionInUse"], "v2");
     let (_, linked) = call(
         &app,
         &format!(
@@ -467,7 +468,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         Some(json!({
             "workspaceId":workspace,"memberId":"operator","requestId":"create-second",
             "title":"Keep paper copies","objective":"Keep a copy.","scope":"Sandbox",
-            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2099-03-01"
         })),
     )
     .await;
@@ -510,7 +511,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     write(
         format!("/api/controls/{id}/evidence-requests"),
         json!({"requestId":"ask","expectedRevision":1,"assigneeMemberId":"operator",
-            "prompt":"Provide the paper copy log.","dueOn":"2027-03-01"}),
+            "prompt":"Provide the paper copy log.","dueOn":"2099-03-01"}),
     )
     .await;
     let told = async |request: &str| {
@@ -619,8 +620,12 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     // The earlier edition stays as it was judged, and takes no new mapping.
     let (_, kept) = call(&app, &path("2024", "requirements"), Some(&operator), None).await;
     assert_eq!(
-        (&kept["superseded"], &kept["counts"]["mapped"]),
-        (&json!(true), &json!(3))
+        (
+            &kept["superseded"],
+            &kept["editionInUse"],
+            &kept["counts"]["mapped"]
+        ),
+        (&json!(true), &json!("2026"), &json!(3))
     );
 
     // A shipped edition that the product no longer ships stays listed, and moves to the one that ships.
@@ -747,4 +752,35 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         json!(recorded),
         json!(["Moving checks (2024 → 2026)", "ISO/IEC 27001 (2013 → 2022)"])
     );
+
+    // With the later edition switched off no shipped framework is active, so every test counts: the replaced edition
+    // decides about none. Just before the move it was the active one.
+    open_compliance_controls::test_catalog::direct::sync_rule_frameworks(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO framework_pack_activations (workspace_id, pack_id, active, recorded_by_member_id, request_id)
+         SELECT workspace_id, id, false, 'operator', 'shipped-off' FROM framework_packs
+         WHERE workspace_id = $1 AND origin = 'shipped' AND edition = '2022'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let left_out: (bool, bool, bool) = sqlx::query_as(
+        "SELECT bool_or(NOT test_rule_needed($1, 'aws', rule.rule_id)),
+                bool_or(NOT test_rule_needed($1, 'aws', rule.rule_id, statement_timestamp())),
+                bool_and(NOT test_rule_needed($1, 'aws', rule.rule_id, move.began))
+         FROM (SELECT DISTINCT rule_id FROM shipped_test_rule_frameworks ORDER BY rule_id LIMIT 20) rule
+         JOIN framework_packs earlier
+           ON earlier.workspace_id = $1 AND earlier.origin = 'shipped' AND earlier.edition = '2013'
+         CROSS JOIN LATERAL (
+             SELECT min(a.recorded_at) AS began FROM framework_pack_activations a
+             WHERE (a.workspace_id, a.pack_id) = ($1, earlier.moved_to_pack_id)) move",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left_out, (false, false, true));
 }
