@@ -151695,7 +151695,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Deel organization configured in the deployment settings."
+            "description": "Whether this workspace has a Deel organization connected: in the deployment settings or, on a\nserver that hosts several workspaces, with the token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -225674,7 +225674,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Rippling company connected in the deployment settings."
+            "description": "Whether this workspace has a Rippling company connected: in the deployment settings or, on a\nserver that hosts several workspaces, with the token it saved."
           },
           "disconnected": {
             "type": "boolean",

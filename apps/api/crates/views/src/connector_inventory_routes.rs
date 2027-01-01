@@ -149,7 +149,7 @@ type AzureConfig = Option<Extension<Arc<azure::Config>>>;
 type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 type EntraConfig = Option<Extension<Arc<entra::Config>>>;
 type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
-type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+type RipplingConfig = Option<Extension<Arc<rippling::Connector>>>;
 type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
 
 fn unsupported() -> AppError {
@@ -364,19 +364,7 @@ async fn bootstraps(
     }
     // The token reads one Rippling company, which no setting names: the resource is the target
     // its checks name.
-    if let Some(config) = rippling::routes::configured_for(rippling, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Rippling,
-            resources: vec![rippling::rules::TARGET.to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(rippling, database, workspace).await?);
     if let Some(config) =
         jumpcloud_connector::routes::configured_for(jumpcloud, database, workspace)
             .await
@@ -659,19 +647,7 @@ async fn bootstraps(
     }
     // The token reads one Deel organization, which no setting names: the resource is the target
     // its check names.
-    if let Some(config) = deel::routes::configured_for(&platforms.deel, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Deel,
-            resources: vec![deel::rules::TARGET_ID.to_owned()],
-            selected_by_id: false,
-            secret: config.secret_reference(),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.deel, database, workspace).await?);
     // Keep any unconfigured HR provider that `hr_roster::latest` still treats as active (via an
     // eligible `hr_rosters` row or an active `connector_inventory` row) visible and disconnectable
     // on /connectors so operators can disconnect it after removing its server settings.
@@ -873,11 +849,15 @@ async fn is_hr_configured(
     platforms: &PlatformConfigs,
 ) -> Result<bool, sqlx::Error> {
     Ok(match provider {
-        Provider::Rippling => rippling::routes::configured_for(rippling, workspace).is_some(),
+        Provider::Rippling => token_account::configured_for(rippling, connection, workspace)
+            .await?
+            .is_some(),
         Provider::Bamboohr => {
             bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some()
         }
-        Provider::Deel => deel::routes::configured_for(&platforms.deel, workspace).is_some(),
+        Provider::Deel => token_account::configured_for(&platforms.deel, connection, workspace)
+            .await?
+            .is_some(),
         Provider::Personio => {
             token_account::configured_for(&platforms.personio, connection, workspace)
                 .await?

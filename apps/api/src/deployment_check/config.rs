@@ -96,7 +96,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::rippling::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::rippling::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid
@@ -517,7 +519,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::deel::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::deel::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid

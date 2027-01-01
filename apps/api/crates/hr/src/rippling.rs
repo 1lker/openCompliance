@@ -14,14 +14,14 @@ pub mod test_support;
 use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::device_roster;
+use open_compliance_connectors::{device_roster, saved_settings::Candidate};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use url::Url;
 use utoipa::ToSchema;
 
 use self::{
-    client::Rippling,
+    client::{Rippling, Token},
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 use crate::{
@@ -30,11 +30,12 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
+        schedule::LEASE_SECONDS,
         store,
     },
     connector_inventory, hr_roster,
     test_settings::{self, Settings},
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 pub(crate) const WORKSPACE: &str = "OPEN_COMPLIANCE_RIPPLING_WORKSPACE";
@@ -44,11 +45,13 @@ const SETTINGS: [&str; 2] = [WORKSPACE, TOKEN_FILE];
 /// The Activity event of a run an operator started.
 pub(crate) const COLLECTED: &str = "rippling_collected";
 
-/// The Rippling connection settings of this installation. The token is read from its file when
-/// a run starts, so a rotated token needs no restart; it never prints.
+/// The Rippling company that one workspace reads. The token is read when each run starts, so a
+/// replaced one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
-    token_file: PathBuf,
+    /// See [`TokenAccount::ACCOUNT`]: no setting names the company.
+    connected_since: String,
+    secret: TokenSource,
     rippling: Rippling,
 }
 
@@ -61,14 +64,79 @@ impl fmt::Debug for Config {
     }
 }
 
-impl Config {
-    pub fn workspace(&self) -> &str {
+/// The Rippling connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Rippling;
+
+    const PROVIDER: Provider = Provider::Rippling;
+    const ACCOUNT: &'static str = TOKEN_FILE;
+    const TOKEN: &'static str = TOKEN_FILE;
+    const ORIGIN: &'static str = client::API_ORIGIN;
+
+    fn client(origin: Url) -> Option<Rippling> {
+        Rippling::new(origin).ok()
+    }
+
+    fn valid_account(token: &str) -> bool {
+        Token::new(token).is_some()
+    }
+
+    fn new(
+        workspace: String,
+        connected_since: String,
+        secret: TokenSource,
+        rippling: Rippling,
+    ) -> Self {
+        Self {
+            workspace,
+            connected_since,
+            secret,
+            rippling,
+        }
+    }
+
+    fn workspace(&self) -> &str {
         &self.workspace
     }
 
-    /// Where the API token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
+    /// The same for every company: the checks name none.
+    fn target(&self) -> &str {
+        rules::TARGET
+    }
+
+    fn account(&self) -> &str {
+        &self.connected_since
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.secret
+    }
+
+    async fn named_by_provider(&self) -> Option<String> {
+        let token = self.read_token(Token::new).await?;
+        self.rippling.company_id(&token, deadline()).await
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
+impl Config {
+    /// Whether the proposed token opens the Rippling company with the ID `expected`.
+    pub async fn accepts_replacement(&self, candidate: &Candidate<'_>, expected: &str) -> bool {
+        let Some(token) = candidate.get(TOKEN_FILE).and_then(Token::new) else {
+            return false;
+        };
+        let id = self.rippling.company_id(&token, deadline()).await;
+        id.as_deref() == Some(expected)
     }
 
     /// Reads the settings at startup. `None` when no Rippling setting is present. A connector
@@ -108,24 +176,26 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(TOKEN_FILE, "must name the API token file on the server")
             })?;
-        let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
-        let rippling =
-            Rippling::new(origin).map_err(|_| io::Error::other("no HTTPS client for Rippling"))?;
-        Ok(Some(Arc::new(Self {
+        let secret = TokenSource::File(token_file);
+        let client = Self::production()?;
+        Ok(Some(Arc::new(Self::new(
             workspace,
-            token_file,
-            rippling,
-        })))
+            String::new(),
+            secret,
+            client,
+        ))))
     }
 
     /// A connector served from `origin`, such as a synthetic Rippling in tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fixture(workspace: &str, origin: Url, token_file: PathBuf) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            token_file,
-            rippling: Rippling::new(origin).unwrap(),
-        })
+        let rippling = Rippling::new(origin).unwrap();
+        Arc::new(Self::new(
+            workspace.to_owned(),
+            String::new(),
+            TokenSource::File(token_file),
+            rippling,
+        ))
     }
 }
 
@@ -211,7 +281,7 @@ pub async fn observe(
         devices: Vec::new(),
         devices_error: None,
     };
-    let token = config.active_credential().await;
+    let token = config.read_token(Token::new).await;
 
     let failure = match token {
         None => {
@@ -292,15 +362,6 @@ impl From<store::StoreError> for RunError {
 /// When a run that is about to take the lease must stop reading: its budget is the lease.
 pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
-}
-
-/// A run's hold on the workspace's schedule row and its connector inventory change fence: only the
-/// newest claim from the same connected session may record.
-#[derive(Clone, Debug)]
-pub struct Claim {
-    pub(crate) workspace: String,
-    pub(crate) fence: i64,
-    inventory_fence: Option<DateTime<Utc>>,
 }
 
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
@@ -468,28 +529,32 @@ pub async fn run(
             &mut tx,
             &config.workspace,
             Provider::Rippling,
-            claim.inventory_fence,
+            claim.connected_at,
         )
         .await?
         {
             return Err(RunError::Disconnected);
         }
-        if !lock_claim(&mut tx, claim).await? {
+        if !token_account::lock_claim::<Config>(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
+        if !config.still_set_up(&mut tx).await? {
+            return Err(RunError::Disconnected);
+        }
         let id = write_run(&mut tx, config, trigger, member, collected).await?;
-        release(&mut tx, claim).await?;
+        token_account::release::<Config>(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
     }
     .await;
     if recorded.is_err() {
-        release_unrecorded(pool, Provider::Rippling, &claim.workspace, claim.fence).await;
+        token_account::release_unrecorded::<Config>(pool, claim).await;
     }
     recorded
 }
 
-/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on.
+/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on. Returns
+/// whether the database took what the run had to say.
 pub async fn run_logged(
     pool: &PgPool,
     config: &Config,
@@ -497,123 +562,19 @@ pub async fn run_logged(
     deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
-) {
+) -> bool {
     match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
+        Ok(_) | Err(RunError::Disconnected) => true,
         Err(RunError::Superseded) => {
             tracing::warn!(
+                workspace = %claim.workspace,
                 "Rippling run recorded nothing: a later run took its lease, or its people roster was erased while it read"
             );
+            true
         }
-        Err(RunError::Store) => tracing::error!("Rippling run could not be recorded"),
-    }
-}
-
-/// Takes the claim and a fresh lease; `$1` is the lease in seconds.
-const TAKE: &str = "claim_fence = rippling_check_schedules.claim_fence + 1,
-     lease_until = statement_timestamp() + make_interval(secs => $1)";
-
-/// Claims the workspace's schedule when an operator enabled it, the connector is connected, a run
-/// is due and no run holds the lease: it moves the next due time one interval on and takes the
-/// lease, so another server does not run it too. A workspace whose schedule was never enabled is
-/// never due.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
-        return Ok(None);
-    }
-    let connector_inventory::ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::connected_fence(&mut tx, workspace, Provider::Rippling).await?
-    else {
-        return Ok(None);
-    };
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "UPDATE rippling_check_schedules
-         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-        inventory_fence,
-    });
-    tx.commit().await?;
-    Ok(claim)
-}
-
-pub(crate) async fn claim_now_with_fence(
-    connection: &mut PgConnection,
-    workspace: &str,
-    inventory_fence: Option<DateTime<Utc>>,
-) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(crate::connector_contract::schedule::claim_manual(
-        connection,
-        crate::connector_contract::Provider::Rippling,
-        workspace,
-    )
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-        inventory_fence,
-    }))
-}
-
-/// Takes the lease for a run the operator asked for, with or without a saved schedule, in the
-/// caller's transaction. None while another run holds it. The next scheduled run keeps its time.
-pub async fn claim_now(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Claim>, sqlx::Error> {
-    let inventory_fence =
-        connector_inventory::changed_at(connection, workspace, Provider::Rippling).await?;
-    claim_now_with_fence(connection, workspace, inventory_fence).await
-}
-
-async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM rippling_check_schedules
-         WHERE workspace_id = $1 AND claim_fence = $2
-         FOR UPDATE",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .fetch_optional(connection)
-    .await?
-    .is_some())
-}
-
-async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE rippling_check_schedules SET lease_until = NULL
-         WHERE workspace_id = $1 AND claim_fence = $2",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// Runs the check whenever the operator's schedule is due. A failed run is recorded and the
-/// schedule carries on; only an operator turns it off.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let deadline = deadline();
-        match claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => {
-                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("Rippling schedule could not be read"),
+        Err(RunError::Store) => {
+            tracing::error!(workspace = %claim.workspace, "Rippling run could not be recorded");
+            false
         }
     }
 }

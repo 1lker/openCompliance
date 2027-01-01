@@ -17,15 +17,15 @@ use tokio::task::JoinHandle;
 use crate::{
     AppState, access::AccessPolicy, access_reviews, audit_engagement, auth0, aws_connector, azure,
     azure_devops, azure_entra_groups, bamboohr, bitbucket, check_drafts, cloudflare,
-    config::DueSoonWindow, control_register, crowdstrike_falcon, datadog, deel, devices,
+    config::DueSoonWindow, control_register, crowdstrike_falcon, datadog, devices,
     digitalocean_connector, email_domain, entra, evidence_documents, evidence_retention, fleet,
     github_routes, github_schedule, gitlab, google_cloud, google_routes, google_schedule,
     handoff_package, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, new_hires, notifications,
     offboarding, okta_connector, onepassword, ops_metrics, pagerduty_connector, people_source,
-    personio, platform_migration, qualys_vmdr, render_connector, rippling, sentinelone,
-    signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale,
-    tenable_vm, test_owners, vercel, vulnerabilities, websites,
+    personio, platform_migration, qualys_vmdr, render_connector, sentinelone, signin_throttle,
+    slack_connector, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm, test_owners,
+    vercel, vulnerabilities, websites,
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
@@ -148,14 +148,29 @@ fn account_connector<A: TokenAccount>(
     name: &'static str,
     load: fn(&AccessPolicy, bool) -> io::Result<Option<Arc<A>>>,
 ) -> (Option<Arc<Connector<A>>>, Option<JoinHandle<()>>) {
-    let connector = enabled_or_off(
-        name,
-        if state.access.multi_workspace {
-            for_each_workspace(|secret| Connector::for_each_workspace(secret, state.pool.clone()))
-        } else {
-            load(&state.access, oidc).map(|account| account.map(Connector::of))
-        },
-    );
+    let own = if state.access.multi_workspace {
+        None
+    } else {
+        enabled_or_off(name, load(&state.access, oidc))
+    };
+    loaded_account_connector(state, name, own)
+}
+
+/// [`account_connector`] for one whose settings the server read before: `own` is the account they
+/// name.
+fn loaded_account_connector<A: TokenAccount>(
+    state: &AppState,
+    name: &'static str,
+    own: Option<Arc<A>>,
+) -> (Option<Arc<Connector<A>>>, Option<JoinHandle<()>>) {
+    let connector = if state.access.multi_workspace {
+        enabled_or_off(
+            name,
+            for_each_workspace(|secret| Connector::for_each_workspace(secret, state.pool.clone())),
+        )
+    } else {
+        own.map(Connector::of)
+    };
     let schedule = connector
         .clone()
         .map(|connector| tokio::spawn(token_account::schedule(state.pool.clone(), connector)));
@@ -357,9 +372,7 @@ pub(super) async fn start_and_layer(
             },
         ))
     });
-    let rippling_schedule = rippling
-        .clone()
-        .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let (rippling, rippling_schedule) = loaded_account_connector(state, "Rippling", rippling);
     let jumpcloud = enabled_or_off(
         "JumpCloud",
         if state.access.multi_workspace {
@@ -525,9 +538,7 @@ pub(super) async fn start_and_layer(
     let bamboohr_schedule = bamboohr
         .clone()
         .map(|config| tokio::spawn(bamboohr::schedule(state.pool.clone(), config)));
-    let deel_schedule = deel
-        .clone()
-        .map(|config| tokio::spawn(deel::schedule(state.pool.clone(), config)));
+    let (deel, deel_schedule) = loaded_account_connector(state, "Deel", deel);
     let jira = enabled_or_off("Jira", jira::Config::load(&state.access, oidc));
     let jira_schedule = jira
         .clone()
@@ -636,8 +647,12 @@ pub(super) async fn start_and_layer(
                     }
                     check!(pagerduty, Pagerduty);
                     check!(snyk, Snyk);
-                    check!(rippling, Rippling);
-                    check!(deel, Deel);
+                    if let Some(rippling) = &rippling {
+                        let _ = rippling.look_up_accounts(&pool, loaded).await;
+                    }
+                    if let Some(deel) = &deel {
+                        let _ = deel.look_up_accounts(&pool, loaded).await;
+                    }
                 }
                 tokio::time::sleep(Duration::from_secs(30)).await;
             }

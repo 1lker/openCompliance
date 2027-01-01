@@ -16,13 +16,14 @@ use open_compliance_connectors::{
     connector_contract::{Provider, portable},
     connector_inventory::store as inventory_store,
     hr_roster::{self, Latest, Person, Roster, Status},
+    token_account::{claim_due, claim_now},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, RunError, Trigger, claim_due, claim_now, deadline,
+    Config, Connector, RunError, Trigger, deadline,
     routes::{configure_schedule, joiners_and_leavers, read, run_now},
     rules::{RULE, Receipt, TARGET_ID},
     run,
@@ -78,7 +79,7 @@ async fn session(pool: &PgPool, workspace: &str, member: &str, role: Role) -> He
 }
 
 type Answer = Result<(StatusCode, Value), (StatusCode, Value)>;
-type Deel = Option<Arc<Config>>;
+type Deel = Option<Arc<Connector>>;
 
 fn body<T: serde::Serialize>(value: T) -> Value {
     serde_json::to_value(value).unwrap()
@@ -245,7 +246,11 @@ async fn deel_routes_run_schedule_joiners_leavers_and_replay_offline() {
     let operator = session(&pool, &workspace, "priya", Role::Operator).await;
     let fake = FakeDeel::start().await;
     let (_dir, file) = token_file();
-    let deel = Some(Config::fixture(&workspace, fake.origin.clone(), file));
+    let deel = Some(Connector::of(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+    )));
 
     // Before first run: configured, no latestRun/roster, 404 on period.
     let (_, before) = shown(&state, &deel, &operator).await.unwrap();
@@ -413,7 +418,11 @@ async fn empty_listing_in_progress_lease_and_disconnected_connector_return_expec
     fake.clear();
     fake.set(0, vec![Page::ok(envelope(Vec::new(), 0, 0, 100))]);
     let (_dir, file) = token_file();
-    let deel = Some(Config::fixture(&workspace, fake.origin.clone(), file));
+    let deel = Some(Connector::of(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+    )));
 
     // Empty listing records InsufficientEvidence + roster_complete = false -> joiners-and-leavers 409.
     started(&state, &deel, &operator, &workspace, "priya")
@@ -432,7 +441,7 @@ async fn empty_listing_in_progress_lease_and_disconnected_connector_return_expec
     // Active lease -> POST /runs returns 409 deel_run_in_progress.
     {
         let mut conn = pool.acquire().await.unwrap();
-        let claim = claim_now(&mut conn, &workspace).await.unwrap();
+        let claim = claim_now::<Config>(&mut conn, &workspace).await.unwrap();
         assert!(claim.is_some());
     }
     let (status, err) = started(&state, &deel, &operator, &workspace, "priya")
@@ -471,7 +480,7 @@ async fn non_operators_are_refused_and_cross_workspace_404_bodies_are_byte_ident
     let other = access::random_token().unwrap();
     let fake = FakeDeel::start().await;
     let (_dir, file) = token_file();
-    let deel = Config::fixture(&owner, fake.origin.clone(), file);
+    let deel = Connector::of(Config::fixture(&owner, fake.origin.clone(), file));
 
     // Non-operator roles get 403 role_not_allowed on all 4 routes.
     let deel_opt = Some(deel.clone());
@@ -596,7 +605,7 @@ async fn disconnect_and_reconnect_deel_via_http_fails_closed_until_fresh_run_com
     let fake = FakeDeel::start().await;
     let (_dir, file) = token_file();
     let deel_cfg = Config::fixture(&workspace, fake.origin.clone(), file);
-    let deel = Some(Arc::clone(&deel_cfg));
+    let deel = Some(Connector::of(Arc::clone(&deel_cfg)));
     started(&state, &deel, &operator, &workspace, "priya")
         .await
         .unwrap();
@@ -613,7 +622,7 @@ async fn disconnect_and_reconnect_deel_via_http_fails_closed_until_fresh_run_com
         vec![Provider::Bamboohr, Provider::Deel]
     );
 
-    let router = app(&pool, None).layer(Extension(deel_cfg));
+    let router = app(&pool, None).layer(Extension(Connector::of(deel_cfg)));
     let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
     // Disconnect Deel through the real HTTP route -> advances Deel's connection_generation fence
@@ -707,13 +716,13 @@ async fn legal_hold_on_hr_roster_survives_deel_disconnect_and_reconnect_stays_fe
     let fake = FakeDeel::start().await;
     let (_dir, file) = token_file();
     let deel_cfg = Config::fixture(&workspace, fake.origin.clone(), file);
-    let deel = Some(Arc::clone(&deel_cfg));
+    let deel = Some(Connector::of(Arc::clone(&deel_cfg)));
     started(&state, &deel, &operator, &workspace, "priya")
         .await
         .unwrap();
     recorded_run(&pool, &workspace, 1).await;
 
-    let router = app(&pool, None).layer(Extension(deel_cfg));
+    let router = app(&pool, None).layer(Extension(Connector::of(deel_cfg)));
     let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
     // Place a legal hold on `people_records / hr_roster:deel`.
@@ -886,12 +895,15 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
     {
         let workspace = access::random_token().unwrap();
         let cfg = Config::fixture(&workspace, fake.origin.clone(), file.clone());
-        let router = app(&pool, None).layer(Extension(Arc::clone(&cfg)));
+        let router = app(&pool, None).layer(Extension(Connector::of(Arc::clone(&cfg))));
         let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
         let claim = {
             let mut tx = pool.begin().await.unwrap();
-            let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+            let claim = claim_now::<Config>(&mut tx, &workspace)
+                .await
+                .unwrap()
+                .unwrap();
             tx.commit().await.unwrap();
             claim
         };
@@ -970,12 +982,15 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
     {
         let workspace = access::random_token().unwrap();
         let cfg = Config::fixture(&workspace, fake.origin.clone(), file.clone());
-        let router = app(&pool, None).layer(Extension(Arc::clone(&cfg)));
+        let router = app(&pool, None).layer(Extension(Connector::of(Arc::clone(&cfg))));
         let _cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
         let claim = {
             let mut tx = pool.begin().await.unwrap();
-            let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+            let claim = claim_now::<Config>(&mut tx, &workspace)
+                .await
+                .unwrap()
+                .unwrap();
             tx.commit().await.unwrap();
             claim
         };
@@ -1055,7 +1070,7 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
     {
         let workspace = access::random_token().unwrap();
         let cfg = Config::fixture(&workspace, fake.origin.clone(), file);
-        let router = app(&pool, None).layer(Extension(Arc::clone(&cfg)));
+        let router = app(&pool, None).layer(Extension(Connector::of(Arc::clone(&cfg))));
         let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
 
         assert_eq!(
@@ -1083,7 +1098,10 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
 
         let claim_b1 = {
             let mut tx = pool.begin().await.unwrap();
-            let claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+            let claim = claim_now::<Config>(&mut tx, &workspace)
+                .await
+                .unwrap()
+                .unwrap();
             tx.commit().await.unwrap();
             claim
         };
@@ -1165,7 +1183,7 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
         .execute(&pool)
         .await
         .unwrap();
-        let claim_b2 = claim_due(&pool, &workspace)
+        let claim_b2 = claim_due::<Config>(&pool, Some(&workspace))
             .await
             .unwrap()
             .expect("due schedule must claim");
@@ -1232,7 +1250,12 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
         .fetch_one(&pool)
         .await
         .unwrap();
-        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(
+            claim_due::<Config>(&pool, Some(&workspace))
+                .await
+                .unwrap()
+                .is_none()
+        );
         let due_after: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
             "SELECT next_due_at FROM deel_check_schedules WHERE workspace_id = $1",
         )
@@ -1253,7 +1276,7 @@ async fn deel_in_flight_run_serializes_first_disconnect_and_fences_disconnect_re
             .0,
             StatusCode::OK
         );
-        let fresh = claim_due(&pool, &workspace)
+        let fresh = claim_due::<Config>(&pool, Some(&workspace))
             .await
             .unwrap()
             .expect("reconnected schedule must claim");

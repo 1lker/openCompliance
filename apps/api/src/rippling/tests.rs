@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, claim_now,
+    Config, Connector,
     routes::{configure_schedule, joiners_and_leavers, read, run_now},
     rules::{MAX_DAYS_SINCE_MDM_SYNC, PLATFORMS_IN_SCOPE, Parameters, Platform, RULE, Receipt},
     test_support::{CLEO, FakeRippling, Page, TOKEN, listing, parameters, token_file},
@@ -30,6 +30,7 @@ use crate::{
 use open_compliance_connectors::{
     hr_roster::{self, Recorded, Status},
     test_settings::{self, Change as SettingChange, Value as SettingValue},
+    token_account::claim_now,
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -75,7 +76,7 @@ async fn session(pool: &PgPool, workspace: &str, member: &str, role: Role) -> He
 }
 
 type Answer = Result<(StatusCode, Value), (StatusCode, Value)>;
-type Rippling = Option<Arc<Config>>;
+type Rippling = Option<Arc<Connector>>;
 
 fn body<T: serde::Serialize>(value: T) -> Value {
     serde_json::to_value(value).unwrap()
@@ -370,7 +371,11 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
     seed_settings(&pool, &workspace, "priya", &parameters()).await;
-    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
+    let rippling = Some(Connector::of(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+    )));
     let (_, before) = shown(&state, &rippling, &operator).await.unwrap();
     assert_eq!(before["configured"], true);
     assert_eq!(before["latestRun"], Value::Null);
@@ -504,11 +509,11 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
     seed_settings(&pool, &workspace, "priya", &parameters()).await;
-    let rippling = Some(Config::fixture(
+    let rippling = Some(Connector::of(Config::fixture(
         &workspace,
         fake.origin.clone(),
         file.clone(),
-    ));
+    )));
     // The same company, whose second page of workers fails.
     let broken = FakeRippling::start().await;
     broken.only_encrypted();
@@ -516,7 +521,11 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
         "/workers/?limit=100&cursor=page-2",
         vec![Page::status(StatusCode::BAD_GATEWAY)],
     );
-    let stopping = Some(Config::fixture(&workspace, broken.origin.clone(), file));
+    let stopping = Some(Connector::of(Config::fixture(
+        &workspace,
+        broken.origin.clone(),
+        file,
+    )));
 
     started(&state, &rippling, &operator, &workspace, "priya")
         .await
@@ -599,7 +608,11 @@ async fn an_empty_company_whose_token_is_refused_on_one_listing_records_its_run(
     );
     let (_directory, file) = token_file();
     seed_settings(&pool, &workspace, "priya", &parameters()).await;
-    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
+    let rippling = Some(Connector::of(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+    )));
     started(&state, &rippling, &operator, &workspace, "priya")
         .await
         .unwrap();
@@ -620,7 +633,11 @@ async fn reviewers_testers_and_participants_are_refused_every_rippling_route() {
     let workspace = access::random_token().unwrap();
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let rippling = Some(Config::fixture(&workspace, fake.origin.clone(), file));
+    let rippling = Some(Connector::of(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+    )));
     for (member, role) in [
         ("rahul", Role::Reviewer),
         ("tomas", Role::Tester),
@@ -660,7 +677,11 @@ async fn another_workspaces_rippling_connection_reads_exactly_like_none() {
     let other = access::random_token().unwrap();
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let rippling = Some(Config::fixture(&owner, fake.origin.clone(), file));
+    let rippling = Some(Connector::of(Config::fixture(
+        &owner,
+        fake.origin.clone(),
+        file,
+    )));
     let operator = session(&pool, &other, "omar", Role::Operator).await;
 
     let (_, seen) = shown(&state, &rippling, &operator).await.unwrap();
@@ -708,7 +729,7 @@ async fn the_routes_refuse_a_bad_period_another_member_another_origin_and_a_seco
     let workspace = access::random_token().unwrap();
     let fake = FakeRippling::start().await;
     let (_directory, file) = token_file();
-    let config = Config::fixture(&workspace, fake.origin.clone(), file);
+    let config = Connector::of(Config::fixture(&workspace, fake.origin.clone(), file));
     let deployment = app(&pool, None).layer(Extension(config.clone()));
     let cookie = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     for query in [
@@ -746,7 +767,12 @@ async fn the_routes_refuse_a_bad_period_another_member_another_origin_and_a_seco
     assert_eq!(status, StatusCode::FORBIDDEN);
 
     let mut tx = pool.begin().await.unwrap();
-    assert!(claim_now(&mut tx, &workspace).await.unwrap().is_some());
+    assert!(
+        claim_now::<Config>(&mut tx, &workspace)
+            .await
+            .unwrap()
+            .is_some()
+    );
     tx.commit().await.unwrap();
     let (status, error) = started(&state, &rippling, &operator, &workspace, "omar")
         .await
@@ -776,7 +802,7 @@ async fn rippling_test_settings_refuse_invalid_values_and_unauthorized_roles() {
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
     let (_directory, file) = token_file();
-    let config = Config::fixture(&workspace, fake.origin.clone(), file);
+    let config = Connector::of(Config::fixture(&workspace, fake.origin.clone(), file));
     let deployment = app(&pool, None).layer(Extension(config));
     let rule = RULE.id;
 

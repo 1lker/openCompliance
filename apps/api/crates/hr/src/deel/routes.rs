@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    Config, Failure, PROVIDER, Trigger,
+    Config, Connector, Failure, PROVIDER, Trigger,
     rules::{self, Assessment, Outcome, Receipt},
 };
 use crate::{
@@ -27,6 +27,7 @@ use crate::{
     connector_inventory::{self, CollectionState, ConnectedFence},
     errors,
     hr_roster::{JoinersAndLeavers, Person, Roster},
+    token_account::{self, configured_for},
 };
 
 /// Every Deel Organization token Read-only preset scope documented for the connection screen and
@@ -114,7 +115,8 @@ pub struct Run {
 #[schema(as = DeelConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has a Deel organization configured in the deployment settings.
+    /// Whether this workspace has a Deel organization connected: in the deployment settings or, on a
+    /// server that hosts several workspaces, with the token it saved.
     configured: bool,
     health: HealthState,
     /// True when the connector was disconnected on the Connectors screen.
@@ -157,14 +159,7 @@ pub struct Period {
     to: NaiveDate,
 }
 
-type Deel = Option<Extension<Arc<Config>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(deel: &Deel, workspace: &str) -> Option<Arc<Config>> {
-    deel.as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+type Deel = Option<Extension<Arc<Connector>>>;
 
 /// The request names the signed-in member; one naming anyone else is refused.
 fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
@@ -319,7 +314,10 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let configured = configured_for(&deel, &member.workspace_id).is_some();
+    let configured = configured_for(&deel, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .is_some();
     let connection = read_connection(&mut tx, configured, member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -353,7 +351,10 @@ pub async fn joiners_and_leavers(
     if period.to < period.from {
         return Err(errors::invalid());
     }
-    let _config = configured_for(&deel, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let _config = configured_for(&deel, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let latest = latest_receipt(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
@@ -397,16 +398,19 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&deel, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&deel, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::connected_fence(&mut tx, &member.workspace_id, PROVIDER)
-            .await
-            .map_err(errors::database_unavailable)?
-    else {
+    if connector_inventory::connected_fence(&mut tx, &member.workspace_id, PROVIDER)
+        .await
+        .map_err(errors::database_unavailable)?
+        == ConnectedFence::Disconnected
+    {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
-    };
-    let claim = super::claim_now_with_fence(&mut tx, &member.workspace_id, inventory_fence)
+    }
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::DeelRunInProgress))?;
@@ -455,7 +459,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let _config = configured_for(&deel, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let _config = configured_for(&deel, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

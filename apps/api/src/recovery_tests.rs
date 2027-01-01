@@ -489,7 +489,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         let catch_up = crate::github_schedule::settings().unwrap();
         assert!(!crate::github_schedule::run_once(&state, &catch_up).await.unwrap());
         assert!(crate::okta_connector::claim_due(&pool, &workspace).await.unwrap().is_none());
-        assert!(crate::rippling::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(claim_due::<crate::rippling::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         assert!(claim_due::<crate::supabase::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         assert!(claim_due::<crate::vercel::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         assert!(claim_due::<crate::cloudflare::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());

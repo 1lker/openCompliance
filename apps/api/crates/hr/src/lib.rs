@@ -11,7 +11,10 @@ use std::sync::Arc;
 
 pub use open_compliance_connectors::hr_roster;
 use open_compliance_connectors::{
-    connector_contract, connector_inventory, startup::enabled_or_off, test_settings,
+    connector_contract, connector_inventory,
+    startup::enabled_or_off,
+    test_settings,
+    token_account::{self, TokenAccount as _},
     training_roster,
 };
 use open_compliance_core::{
@@ -79,7 +82,8 @@ fn load_hr_connectors_with(
     )
 }
 
-/// Loads Rippling, BambooHR, and Deel configurations from deployment settings.
+/// Loads Rippling, BambooHR, and Deel configurations from deployment settings. A server that hosts
+/// several workspaces has no such settings: there each workspace connects its own Rippling and Deel.
 pub fn load_hr_connectors(
     policy: &access::AccessPolicy,
     oidc_configured: bool,

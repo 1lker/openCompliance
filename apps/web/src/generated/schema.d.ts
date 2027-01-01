@@ -27696,7 +27696,10 @@ export interface components {
         };
         DeelConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Deel organization configured in the deployment settings. */
+            /**
+             * @description Whether this workspace has a Deel organization connected: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the token it saved.
+             */
             configured: boolean;
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
@@ -49219,7 +49222,10 @@ export interface components {
         };
         RipplingConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Rippling company connected in the deployment settings. */
+            /**
+             * @description Whether this workspace has a Rippling company connected: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected on the Connectors screen: scheduled runs are

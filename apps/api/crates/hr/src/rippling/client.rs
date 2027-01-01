@@ -179,6 +179,7 @@ struct RawDevice {
 }
 
 /// The Rippling REST API at one origin.
+#[derive(Clone)]
 pub struct Rippling {
     client: Client,
     origin: Url,
@@ -192,50 +193,6 @@ impl fmt::Debug for Rippling {
             .debug_struct("Rippling")
             .field("origin", &self.origin.as_str())
             .finish_non_exhaustive()
-    }
-}
-
-impl super::Config {
-    /// Best-effort account metadata only. Provider responses and credentials stay local.
-    pub async fn verified_account(&self) -> Option<String> {
-        self.account_for(self.active_credential().await?).await
-    }
-
-    pub(super) async fn active_credential(&self) -> Option<Token> {
-        open_compliance_connectors::saved_settings::credential(
-            open_compliance_connectors::connector_contract::Provider::Rippling,
-            super::TOKEN_FILE,
-            &self.token_file,
-            Token::new,
-        )
-        .await
-    }
-
-    pub async fn accepts_replacement(
-        &self,
-        candidate: &open_compliance_connectors::saved_settings::Candidate<'_>,
-        expected: &str,
-    ) -> bool {
-        let Some(value) = candidate.get(super::TOKEN_FILE).and_then(Token::new) else {
-            return false;
-        };
-        self.account_for(value).await.as_deref() == Some(expected)
-    }
-
-    async fn account_for(&self, token: Token) -> Option<String> {
-        let until = super::deadline();
-        let url = self.rippling.origin.join("/companies").ok()?;
-        let bytes = self.rippling.fetch(url, &token, until).await.ok()?;
-        let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-        if !data["next_link"].is_null() {
-            return None;
-        }
-        let company = match data["results"].as_array().map(Vec::as_slice) {
-            Some([company]) => company,
-            None => &data,
-            _ => return None,
-        };
-        Some(company["id"].as_str()?.to_owned())
     }
 }
 
@@ -253,6 +210,22 @@ impl Rippling {
             origin,
             backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    /// The ID of the company `token` opens. None when Rippling does not name exactly one.
+    pub(super) async fn company_id(&self, token: &Token, deadline: Instant) -> Option<String> {
+        let url = self.origin.join("/companies").ok()?;
+        let bytes = self.fetch(url, token, deadline).await.ok()?;
+        let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        if !data["next_link"].is_null() {
+            return None;
+        }
+        let company = match data["results"].as_array().map(Vec::as_slice) {
+            Some([company]) => company,
+            None => &data,
+            _ => return None,
+        };
+        Some(company["id"].as_str()?.to_owned())
     }
 
     /// The same backoff schedule counted in `unit` instead of seconds.

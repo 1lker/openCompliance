@@ -391,8 +391,14 @@ pub(super) async fn verify(
                 let config = read_account!(notion);
                 Box::pin(config.accepts_replacement(&proposed, account)).await
             }
-            Provider::Deel => same_account!(deel),
-            Provider::Rippling => same_account!(rippling),
+            Provider::Deel => {
+                let config = read_account!(deel);
+                Box::pin(config.accepts_replacement(&proposed, account)).await
+            }
+            Provider::Rippling => {
+                let config = read_account!(rippling);
+                Box::pin(config.accepts_replacement(&proposed, account)).await
+            }
             Provider::Knowbe4 => {
                 let config = read_account!(knowbe4);
                 Box::pin(config.accepts_replacement(&proposed, account)).await

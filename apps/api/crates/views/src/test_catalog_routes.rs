@@ -55,7 +55,7 @@ pub(crate) type AzureConfig = Option<Extension<Arc<azure::Config>>>;
 pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
-pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Connector>>>;
 pub(crate) type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
 pub(crate) type SupabaseConfig = Option<Extension<Arc<supabase::Connector>>>;
 pub(crate) type VercelConfig = Option<Extension<Arc<vercel::Connector>>>;
@@ -97,7 +97,7 @@ pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Connector>>>;
 pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Connector>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
 pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
-pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
+pub(crate) type DeelConfig = Option<Extension<Arc<deel::Connector>>>;
 pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 pub(crate) type SnykConfig = Option<Extension<Arc<snyk::Config>>>;
@@ -397,7 +397,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             deel: parts
                 .extensions
-                .get::<Arc<deel::Config>>()
+                .get::<Arc<deel::Connector>>()
                 .cloned()
                 .map(Extension),
             jira: parts
@@ -412,7 +412,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             rippling: parts
                 .extensions
-                .get::<Arc<rippling::Config>>()
+                .get::<Arc<rippling::Connector>>()
                 .cloned()
                 .map(Extension),
             snyk: parts
@@ -756,39 +756,8 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // Rippling is configured by the deployment for one workspace; before its first run it reads
-    // as configured.
-    let rippling = if rippling::routes::configured_for(rippling, workspace).is_some() {
-        match connector_inventory::collection_state(tx, workspace, Provider::Rippling, true)
-            .await
-            .map_err(errors::database_unavailable)?
-        {
-            CollectionState::Connected => match health::current(tx, workspace, Provider::Rippling)
-                .await
-                .map_err(errors::database_unavailable)?
-            {
-                HealthState::NotConfigured => HealthState::Configured,
-                recorded => recorded,
-            },
-            CollectionState::NotConfigured | CollectionState::Disconnected => {
-                HealthState::NotConfigured
-            }
-        }
-    } else {
-        HealthState::NotConfigured
-    };
-    let rippling_interval_hours = if rippling != HealthState::NotConfigured {
-        sqlx::query_scalar::<_, i32>(
-            "SELECT interval_hours FROM rippling_check_schedules
-             WHERE workspace_id = $1 AND enabled",
-        )
-        .bind(workspace)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(errors::database_unavailable)?
-    } else {
-        None
-    };
+    let (rippling, rippling_interval_hours) =
+        account_health_and_schedule(tx, workspace, rippling).await?;
     let jumpcloud_configured =
         jumpcloud_connector::routes::configured_for(jumpcloud, tx, workspace)
             .await
@@ -1251,14 +1220,8 @@ pub(crate) async fn sources(
         "bamboohr_check_schedules",
     )
     .await?;
-    let (deel, deel_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Deel,
-        deel::routes::configured_for(&platforms.deel, workspace).is_some(),
-        "deel_check_schedules",
-    )
-    .await?;
+    let (deel, deel_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.deel).await?;
     // Jira Cloud is configured by the deployment for one workspace; before its first run it reads
     // as configured.
     let jira_configured = jira::routes::configured_for(&platforms.jira, workspace).is_some();
