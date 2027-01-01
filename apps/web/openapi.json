@@ -150477,7 +150477,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Datadog site connected in deployment settings."
+            "description": "Whether this workspace has a Datadog site connected: in the deployment settings or, on a server\nthat hosts several workspaces, with the site and keys it saved."
           },
           "disconnected": {
             "type": "boolean",

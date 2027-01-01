@@ -29,6 +29,7 @@ use crate::{
     connector_contract::{
         CoverageState, Outcome as ContractOutcome, health::HealthState, portable,
     },
+    token_account::TokenAccount,
 };
 
 const WORKSPACE: &str = "northwind";

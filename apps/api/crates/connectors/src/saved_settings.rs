@@ -72,6 +72,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Clerk,
     Provider::Cloudflare,
     Provider::Confluence,
+    Provider::Datadog,
     Provider::Deel,
     Provider::Digitalocean,
     Provider::Doppler,
@@ -249,6 +250,41 @@ impl WorkspaceSecrets {
             )
         }))
     }
+
+    /// The two secrets `workspace` saved as `keys`, or `None` unless it saved both and both open.
+    /// They are read in one statement, which takes their locks in the order of [`lock_own`].
+    pub async fn read_pair<'e, T>(
+        &self,
+        executor: impl PgExecutor<'e>,
+        workspace: &str,
+        provider: Provider,
+        keys: [&str; 2],
+        parse: impl FnOnce(&str, &str) -> Option<T>,
+    ) -> Result<Option<T>, sqlx::Error> {
+        let saved: Vec<(String, Option<Vec<u8>>)> = sqlx::query_as(
+            "SELECT setting, sealed_value FROM connector_settings
+              WHERE workspace_id = $1 AND provider = $2 AND setting = ANY($3)
+              ORDER BY setting FOR SHARE",
+        )
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(keys)
+        .fetch_all(executor)
+        .await?;
+        let sealed = |key: &str| saved.iter().find(|(name, _)| name == key)?.1.as_deref();
+        let [first, second] = keys;
+        let Some((left, right)) = sealed(first).zip(sealed(second)) else {
+            return Ok(None);
+        };
+        use open_compliance_core::server_secret::open;
+        let aad = |key| aad(Scope::Workspace(workspace), provider, key);
+        Ok(open(&self.0, &aad(first), left, |left| {
+            open(&self.0, &aad(second), right, |right| {
+                let left = std::str::from_utf8(left).ok()?;
+                parse(left, std::str::from_utf8(right).ok()?)
+            })
+        }))
+    }
 }
 
 /// The plain value `workspace` saved for itself as `key`, if it saved one. Never the
@@ -371,6 +407,7 @@ fn read_every_time(provider: Provider) -> Option<Vec<&'static str>> {
         | Provider::Clerk
         | Provider::Cloudflare
         | Provider::Confluence
+        | Provider::Datadog
         | Provider::Deel
         | Provider::Doppler
         | Provider::Hetzner

@@ -19,9 +19,10 @@ use open_compliance_cloudflare::cloudflare::{self, test_support::FakeCloudflare}
 use open_compliance_confluence::confluence;
 use open_compliance_connectors::token_account::{
     Connector, TokenAccount,
-    test_support::{OwnAccounts, client_id, run_due_once, serve},
+    test_support::{OwnAccounts, client_id, paired_with, run_due_once, serve},
 };
 use open_compliance_core::scratch_database::ScratchDatabase;
+use open_compliance_datadog::datadog;
 use open_compliance_doppler::doppler;
 use open_compliance_hetzner::hetzner;
 use open_compliance_hibob::hibob;
@@ -465,6 +466,9 @@ struct Admin {
     app: axum::Router,
     session: String,
     connector: &'static str,
+    /// The settings of a token and of the secret that goes with it, for a provider that takes a
+    /// pair: a save of the token alone also sends the other.
+    pair: Option<(&'static str, &'static str)>,
 }
 
 impl Admin {
@@ -490,6 +494,7 @@ impl Admin {
             app: app.clone(),
             session,
             connector,
+            pair: None,
         }
     }
 
@@ -569,6 +574,13 @@ impl Admin {
 
     /// Saves or removes settings; no answer shows a value saved as a secret.
     async fn save(&self, changes: &[(&str, Option<&str>)], replace: bool) -> (StatusCode, Value) {
+        let names = |name| changes.iter().find(|(key, _)| *key == name);
+        let second = self.pair.and_then(|(token, second)| {
+            let (_, token) = names(token).filter(|_| names(second).is_none())?;
+            Some((second, token.map(paired_with)))
+        });
+        let mut changes = changes.to_vec();
+        changes.extend(second.iter().map(|(key, value)| (*key, value.as_deref())));
         let listed: Vec<_> = changes
             .iter()
             .map(|(key, value)| json!({"key": key, "value": value}))
@@ -1613,10 +1625,12 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
             .layer(axum::Extension(secret.clone()))
     });
     let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
-    // The account as the connector's page and its runs name it. KnowBe4 names the region it is served
-    // in, which two workspaces can share, Sentry and Terraform their address before the organization,
+    // The account as the connector's page and its runs name it. Datadog and KnowBe4 name the region it is
+    // served in, which two workspaces can share, Sentry and Terraform their address before the organization,
     // and PostHog also the project after it. The runs of Deel and Rippling name nothing but people.
     let read_as = |name: &str| match (provider, name) {
+        ("datadog", "moved") => "datadoghq.eu".to_owned(),
+        ("datadog", _) => "datadoghq.com".to_owned(),
         ("deel" | "rippling", _) => format!("ada@{}.example", accounts.id(name)),
         ("knowbe4", "moved") => "https://eu.api.knowbe4.com".to_owned(),
         ("knowbe4", _) => "https://us.api.knowbe4.com".to_owned(),
@@ -1650,6 +1664,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         "deel" => ("receipt->'inputs'->'people'->0->>'workEmail'", ""),
         "rippling" => ("receipt->'inputs'->'workers'->0->>'workEmail'", ""),
         "bamboohr" => ("subdomain", "subdomain"),
+        "datadog" => ("site", "site"),
         "knowbe4" => ("base_url", "baseUrl"),
         "snowflake" => ("account", "account"),
         // The page names the client before a run has read which tenant it opens.
@@ -1714,8 +1729,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         account.into_iter().chain([token]).collect()
     }
     let named_by = (!token_only).then_some(account_setting);
-    let north = Admin::sign_in(pool, app, provider, "north", "nora").await;
-    let south = Admin::sign_in(pool, app, provider, "south", "sam").await;
+    let mut north = Admin::sign_in(pool, app, provider, "north", "nora").await;
+    let mut south = Admin::sign_in(pool, app, provider, "south", "sam").await;
+    for admin in [&mut north, &mut south] {
+        admin.pair = A::PAIRED.map(|second| (token_setting, second));
+    }
     let run_now = |workspace: &'static str, member: &'static str| {
         let admin = if workspace == "north" { &north } else { &south };
         let body = json!({"workspaceId": workspace, "memberId": member});
@@ -1872,6 +1890,22 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         wrong.push((*other, Some(&*north_next)));
         all_wrong.push(wrong);
     }
+    // One secret of a pair opens nothing without the other.
+    let paired_next = paired_with(&north_next);
+    if let Some(second) = A::PAIRED {
+        for half in [(token_setting, &north_token), (second, &paired_next)] {
+            let missing = if half.0 == second {
+                token_setting
+            } else {
+                second
+            };
+            all_wrong.push(vec![
+                (account_setting, Some(&*north_account)),
+                (half.0, Some(half.1.as_str())),
+                (missing, None),
+            ]);
+        }
+    }
     for wrong in all_wrong {
         let (status, body) = north.save(&wrong, false).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
@@ -1967,6 +2001,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     let (refused, body) = north.save(&[(token_setting, Some(wrong))], true).await;
     assert_eq!(refused, StatusCode::CONFLICT, "{body}");
     assert!(of("north").await == before);
+    if let Some(second) = A::PAIRED {
+        let mixed = [token_of_south, (second, Some(paired_next.as_str()))];
+        let (refused, body) = north.save(&mixed, true).await;
+        assert_eq!(refused, StatusCode::CONFLICT, "{body}");
+    }
     let (status, replaced) = north.save(&[next], true).await;
     assert_eq!(status, StatusCode::OK, "{replaced}");
     assert!(of("north").await != before && of("south").await == other);
@@ -2117,7 +2156,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     // None of it loaded the server's connectors again, which would have interrupted every workspace.
     assert!(!reloads.has_changed().unwrap());
     let left: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM connector_settings WHERE provider = $1 AND workspace_id IS NOT NULL",
+        "SELECT count(*) FROM connector_settings
+          WHERE provider = $1 AND workspace_id IN ('north', 'south')",
     )
     .bind(provider)
     .fetch_one(pool)
@@ -2233,8 +2273,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     use tower::ServiceExt;
 
     const ORIGIN: &str = "http://127.0.0.1:3000";
-    const SETTINGS: &str = "/api/connectors/datadog/settings";
-    const SWITCH: &str = "/api/connectors/datadog/switch";
+    // A connector that a shared installation does not offer to its workspaces.
+    const SETTINGS: &str = "/api/connectors/sentinelone/settings";
+    const SWITCH: &str = "/api/connectors/sentinelone/switch";
     const IDENTITY: &str = "/api/installation/identity";
 
     oidc_store::activate_policy(pool, None, true).await.unwrap();
@@ -2320,7 +2361,7 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
         .await
         .unwrap()
         .unwrap();
-    use open_compliance_datadog::datadog::{self, test_support as dd};
+    use open_compliance_datadog::datadog::test_support as dd;
     let fake = dd::FakeDatadog::start().await;
     let (_dir, api, app_key) = dd::key_files();
     let config = datadog::Config::fixture("globex", fake.origin.clone(), api, app_key);
@@ -2492,6 +2533,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::under(".atlassian.net", "ATATT-");
     let origin = serve(accounts.clone(), confluence::test_support::own_site).await;
     workspaces_read_with_their_own_token::<confluence::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("org-", "");
+    let origin = serve(accounts.clone(), datadog::test_support::own_organization).await;
+    workspaces_read_with_their_own_token::<datadog::Config>(pool, &origin, accounts, None).await;
     let accounts = OwnAccounts::uuids("");
     let origin = serve(accounts.clone(), sophos_central::test_support::own_tenant).await;
     workspaces_read_with_their_own_token::<sophos_central::Config>(pool, &origin, accounts, None)
@@ -2550,8 +2594,10 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;
-    let update =
-        json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.com"}]});
+    let update = json!({"changes":[{
+        "key":"OPEN_COMPLIANCE_SENTINELONE_URL",
+        "value":"https://usea1-example.sentinelone.net"
+    }]});
     let drill = json!({"workspaceId":"acme","memberId":"alice","mode":"drill"});
     for multi in [true, false] {
         let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();

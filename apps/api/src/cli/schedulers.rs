@@ -518,10 +518,8 @@ pub(super) async fn start_and_layer(
         let pool = state.pool.clone();
         tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
     });
-    let datadog = enabled_or_off("Datadog", datadog::Config::load(&state.access, oidc));
-    let datadog_schedule = datadog
-        .clone()
-        .map(|config| tokio::spawn(datadog::schedule(state.pool.clone(), config)));
+    let (datadog, datadog_schedule) =
+        account_connector(state, oidc, "Datadog", datadog::Config::load);
     let (knowbe4, knowbe4_schedule) =
         account_connector(state, oidc, "KnowBe4", knowbe4::Config::load);
     let (onepassword, onepassword_schedule) =
@@ -628,7 +626,9 @@ pub(super) async fn start_and_layer(
                     crate::installation_identity::is_paused(&pool).await,
                     Ok(false)
                 ) {
-                    check!(datadog, Datadog);
+                    if let Some(datadog) = &datadog {
+                        let _ = datadog.look_up_accounts(&pool, loaded).await;
+                    }
                     check!(tenable_vm, TenableVm);
                     check!(qualys_vmdr, QualysVmdr);
                     if let Some(notion) = &notion {

@@ -11,6 +11,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Shared installations: each workspace can also connect its own Deel organization and Rippling company from Connectors.
 - Shared installations: each workspace can also connect its own BambooHR company from Connectors.
 - Shared installations: each workspace can also connect its own Zendesk account from Connectors.
+- Shared installations: each workspace can also connect its own Datadog organization from Connectors, with both keys
+  saved together.
 - Shared installations: each workspace can also connect its own Sophos Central tenant from Connectors. On every server, a
   new Sophos client ID and secret are now saved together only when they open the tenant that was read before. Migration
   `0732_sophos_central_identity`.

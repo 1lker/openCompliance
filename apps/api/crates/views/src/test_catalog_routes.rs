@@ -92,7 +92,7 @@ pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falcon::Config>>>;
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
-pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
+pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Connector>>>;
 pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Connector>>>;
 pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Connector>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
@@ -372,7 +372,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             datadog: parts
                 .extensions
-                .get::<Arc<datadog::Config>>()
+                .get::<Arc<datadog::Connector>>()
                 .cloned()
                 .map(Extension),
             knowbe4: parts
@@ -1142,36 +1142,8 @@ pub(crate) async fn sources(
         } else {
             None
         };
-    // Datadog is configured by the deployment for one workspace; before its first run it reads as
-    // configured.
-    let datadog_configured =
-        datadog::routes::configured_for(&platforms.datadog, workspace).is_some();
-    let datadog = if datadog_configured {
-        match connector_inventory::collection_state(tx, workspace, Provider::Datadog, true)
-            .await
-            .map_err(errors::database_unavailable)?
-        {
-            CollectionState::Connected => match health::current(tx, workspace, Provider::Datadog)
-                .await
-                .map_err(errors::database_unavailable)?
-            {
-                HealthState::NotConfigured => HealthState::Configured,
-                recorded => recorded,
-            },
-            CollectionState::NotConfigured | CollectionState::Disconnected => {
-                HealthState::NotConfigured
-            }
-        }
-    } else {
-        HealthState::NotConfigured
-    };
-    let datadog_interval_hours = if datadog != HealthState::NotConfigured {
-        datadog::interval_hours(tx, workspace)
-            .await
-            .map_err(errors::database_unavailable)?
-    } else {
-        None
-    };
+    let (datadog, datadog_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.datadog).await?;
     let (knowbe4, knowbe4_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.knowbe4).await?;
     let (onepassword, onepassword_interval_hours) =

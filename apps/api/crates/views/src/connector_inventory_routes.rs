@@ -24,7 +24,7 @@ use crate::{
         store,
     },
     connector_settings_routes::seals_connection,
-    crowdstrike_falcon, datadog, deel, device_roster, digitalocean_connector, entra, errors, fleet,
+    crowdstrike_falcon, deel, device_roster, digitalocean_connector, entra, errors, fleet,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_cloud, google_routes, intune, jamf_pro, jira, jumpcloud_connector, linear,
@@ -590,19 +590,7 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = datadog::routes::configured_for(&platforms.datadog, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Datadog,
-            resources: vec![config.site().to_owned()],
-            selected_by_id: false,
-            secret: config.secret_reference(),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.datadog, database, workspace).await?);
     items.extend(account_read(&platforms.knowbe4, database, workspace).await?);
     items.extend(account_read(&platforms.onepassword, database, workspace).await?);
     if let Some(config) =

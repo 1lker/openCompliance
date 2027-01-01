@@ -760,21 +760,21 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint,
             Listed::Only(defender_scopes),
         ));
-        // Datadog reads the deployment's official Datadog site. Keeping that target in scope
+        // Datadog reads one organization, by its official Datadog site. Keeping that target in scope
         // preserves unread scopes, partial reasons, and earlier complete run times while
         // `datadog_decided` keeps the test uncovered unless the latest run replays to a decided
         // outcome under current settings.
-        let mut datadog_scopes = BTreeSet::new();
         let mut datadog_decided = false;
-        if let Some(config) = datadog::routes::configured_for(&platforms.datadog, workspace) {
-            datadog_scopes.insert(config.site().to_owned());
+        let datadog =
+            token_account::configured_for(&platforms.datadog, connection, workspace).await?;
+        if let Some(config) = &datadog {
             let settings =
                 test_settings::resolve(connection, workspace, &datadog::PARAMETERS).await?;
             datadog_decided =
                 datadog::latest_run_decided(connection, workspace, config.site(), &settings)
                     .await?;
         }
-        listed.push((Provider::Datadog, Listed::Only(datadog_scopes)));
+        listed.push(one_account(datadog.as_deref()));
         // KnowBe4 reads one console, by its regional base URL. Keeping that target in scope preserves
         // unread scopes, partial reasons, unset settings, and earlier complete run times while
         // `knowbe4_decided` keeps the test uncovered unless the latest run replays to a decided

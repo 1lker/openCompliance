@@ -27310,7 +27310,10 @@ export interface components {
         };
         DatadogConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Datadog site connected in deployment settings. */
+            /**
+             * @description Whether this workspace has a Datadog site connected: in the deployment settings or, on a server
+             *     that hosts several workspaces, with the site and keys it saved.
+             */
             configured: boolean;
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
