@@ -1011,6 +1011,11 @@ const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
         None,
     ),
     (
+        Provider::Personio,
+        "OPEN_COMPLIANCE_PERSONIO_CLIENT_ID",
+        None,
+    ),
+    (
         Provider::Posthog,
         "OPEN_COMPLIANCE_POSTHOG_ORGANIZATION",
         None,

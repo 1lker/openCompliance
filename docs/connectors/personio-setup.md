@@ -19,7 +19,7 @@ Connected looks like this: the **Personio** row on **Connectors** reads **Connec
 
 On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Personio account with its own API credential, and no other workspace can see or use them.
 
-When you remove the settings, turn the connector off or disconnect it, the people it listed no longer count in the tests about people. After you connect it again, those tests wait for the next read.
+When you remove the settings, turn the connector off or disconnect it, the people it listed no longer count in the tests about people. After you connect it again, those tests wait for the next read. The same holds when you enter another client ID, also one of the same account.
 
 ## Personio settings
 

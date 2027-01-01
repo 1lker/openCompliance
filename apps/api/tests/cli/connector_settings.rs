@@ -1972,6 +1972,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         arrived.notified().await;
         let (status, body) = north.save(&moved, true).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        // The people of the earlier account count no more, before the new one is read.
+        assert_eq!(people("north").await, (keeps_people, Vec::new()));
         release.notify_one();
     });
     assert_eq!(runs, [("north".to_owned(), read_as("moved")), run("south")]);
