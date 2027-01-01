@@ -964,10 +964,10 @@ async fn migration_0218_preserves_existing_explicit_review_dates() {
              INSERT INTO program_policy_publications (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from, next_review_on)
                  SELECT 'ws-0218', id, 1, 'bob', 'pub-' || request_id,
                         (statement_timestamp() AT TIME ZONE 'UTC')::date - 10,
-                        CASE WHEN request_id = 'pol-pub' THEN DATE '2027-03-01' ELSE DATE '2027-02-01' END
+                        CASE WHEN request_id = 'pol-pub' THEN DATE '2099-03-01' ELSE DATE '2099-02-01' END
                  FROM program_policies WHERE workspace_id = 'ws-0218';
              INSERT INTO program_policy_periodic_reviews (workspace_id, policy_id, revision, next_review_on, note, reviewed_by_member_id, request_id)
-                 SELECT 'ws-0218', id, 1, DATE '2027-05-01', 'Reviewed', 'bob', 'per-1'
+                 SELECT 'ws-0218', id, 1, DATE '2099-05-01', 'Reviewed', 'bob', 'per-1'
                  FROM program_policies WHERE workspace_id = 'ws-0218' AND request_id = 'pol-per';",
         )
         .execute(&pool)
@@ -987,8 +987,8 @@ async fn migration_0218_preserves_existing_explicit_review_dates() {
         assert_eq!(
             rows,
             vec![
-                ("pol-per".to_owned(), "2027-05-01".to_owned()),
-                ("pol-pub".to_owned(), "2027-03-01".to_owned()),
+                ("pol-per".to_owned(), "2099-05-01".to_owned()),
+                ("pol-pub".to_owned(), "2099-03-01".to_owned()),
             ]
         );
     })

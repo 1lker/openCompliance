@@ -149,6 +149,7 @@ const labels = new Map<string, () => string>([
   ["custom_list_created", () => translate("events.custom_list_created")],
   ["custom_list_removed", () => translate("events.custom_list_removed")],
   ["custom_list_sent", () => translate("events.custom_list_sent")],
+  ["code_check_sent", () => translate("events.code_check_sent")],
   ["aws_account_added", () => translate("events.aws_account_added")],
   ["aws_account_removed", () => translate("events.aws_account_removed")],
   ["aws_schedule_configured", () => translate("events.aws_schedule_configured")],

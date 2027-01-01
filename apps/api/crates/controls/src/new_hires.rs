@@ -1125,7 +1125,9 @@ async fn recorded_steps(
                          = (snapshot.workspace_id, snapshot.provider)
                     WHERE snapshot.workspace_id = $1 AND connector.disconnected_at IS NULL
                       AND snapshot.connection_generation
-                          = COALESCE(connector.connection_generation, 0)),
+                          = COALESCE(connector.connection_generation, 0)
+                      AND NOT connector_source_gone(snapshot.workspace_id, snapshot.provider,
+                                                    snapshot.as_of, statement_timestamp())),
                 EXISTS (SELECT 1 FROM people_joins_screening_imports WHERE workspace_id = $1)",
     )
     .bind(workspace)

@@ -2882,5 +2882,14 @@
     "listConfirmed": "Tenuto a mano e confermato",
     "leftOut": "Esclusi da questo test",
     "leftOutHint": "Nessuno conta come superato."
+  },
+  "codeChecks": {
+    "title": "Nelle pull request",
+    "hint": "Dal piano, prima di applicarlo. Mai il risultato di questo test.",
+    "failed": "Non verrebbe superato",
+    "insufficient_evidence": "Non decidibile",
+    "passed": "Verrebbe superato",
+    "before": "Non superato già prima",
+    "excepted": "Coperto da un’eccezione"
   }
 }

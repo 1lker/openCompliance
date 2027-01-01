@@ -111,6 +111,7 @@
   "api": "API tokens",
   "embedding": "Embed in another platform",
   "cli": "Command-line client",
+  "infrastructure-code": "Infrastructure code check",
   "ai-drafting": "AI drafting",
   "operate": "Operations and security",
   "operations": "Operations",

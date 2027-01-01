@@ -14,6 +14,7 @@ export type TestScopeState = components["schemas"]["TestScopeState"];
 export type UnknownTestRule = components["schemas"]["UnknownTestRule"];
 /** A test's page as the API sends it, with its settings decoded. */
 export type TestRuleDetail = Omit<components["schemas"]["TestRuleDetail"], "settings"> & { settings: TestSetting[] };
+export type CodeCheck = components["schemas"]["CodeCheck"];
 export type TestRun = components["schemas"]["TestRun"];
 export type TestStarterControl = components["schemas"]["TestStarterControl"];
 export type TestDetachedControl = components["schemas"]["TestDetachedControl"];
@@ -65,7 +66,7 @@ export async function readRule(access: WorkspaceAccess, ruleId: string, after: s
   const payload = await read(`${catalogPath}/${encodeURIComponent(ruleId)}${query}`, access, signal);
   if (!isRecord(payload.entry) || !Array.isArray(payload.runs) || !Array.isArray(payload.controls)
     || !Array.isArray(payload.intendedControls) || !Array.isArray(payload.starterControls)
-    || !Array.isArray(payload.detachedControls)
+    || !Array.isArray(payload.detachedControls) || !Array.isArray(payload.codeChecks)
     || !Array.isArray(payload.leftOut) || !payload.leftOut.every(isLeftOutResource)) throw new ApiError(500);
   let settings: TestSetting[];
   try {

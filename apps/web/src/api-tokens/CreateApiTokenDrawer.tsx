@@ -115,7 +115,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     if (scope === "create_evidence") return canUploadControls;
     if (scope === "write_controls" && !meets(access, "contribution:own_controls")) return false;
     if (scope === "write_tasks" && !meets(access, "contribution:assigned_work")) return false;
-    if (scope === "manage_frameworks" || scope.startsWith("write_") || scope === "export_audit_handoff" || scope === "record_changes" || scope === "push_records") return meets(access, "program_management:workspace");
+    if (scope === "manage_frameworks" || scope.startsWith("write_") || scope === "export_audit_handoff" || scope === "record_changes" || scope === "push_records" || scope === "read_code_check_settings" || scope === "push_code_check_results") return meets(access, "program_management:workspace");
     return true;
   });
   const canSend = availableScopes.includes("push_records");

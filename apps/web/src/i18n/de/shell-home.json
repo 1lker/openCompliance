@@ -1158,6 +1158,7 @@
     "custom_list_created": "hat eine Liste hinzugefügt",
     "custom_list_removed": "hat eine Liste entfernt",
     "custom_list_sent": "hat Datensätze an eine Liste gesendet",
+    "code_check_sent": "hat das Ergebnis einer Codeprüfung gesendet",
     "member_added": "hat das Mitglied hinzugefügt",
     "custom_role_created": "hat die eigene Rolle erstellt",
     "custom_role_deleted": "hat eine eigene Rolle gelöscht",
@@ -1640,6 +1641,7 @@
     "custom_list_created": "hat die Liste <target/> hinzugefügt",
     "custom_list_removed": "hat die Liste <target/> entfernt",
     "custom_list_sent": "hat Datensätze an die Liste <target/> gesendet",
+    "code_check_sent": "hat das Ergebnis einer Codeprüfung gesendet · <target/>",
     "member_added": "hat das Mitglied <target/> hinzugefügt",
     "custom_role_created": "hat die eigene Rolle <target/> erstellt",
     "custom_role_deleted": "hat die eigene Rolle <target/> gelöscht",
@@ -2197,6 +2199,7 @@
     "failed": "Die Versionshinweise konnten nicht geladen werden",
     "onGitHub": "Versionen auf GitHub",
     "news": {
+      "laterEdition": "Zu neuer Ausgabe wechseln",
       "chooseMenu": "Menü des Teams festlegen",
       "knownExploited": "Ausgenutzte Lücken",
       "ownData": "Tests mit eigenen Daten",

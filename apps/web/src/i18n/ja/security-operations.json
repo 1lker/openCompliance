@@ -2821,5 +2821,14 @@
     "listConfirmed": "手動で管理し、確認済み",
     "leftOut": "このテストから除外",
     "leftOutHint": "合格として数えられるものはありません。"
+  },
+  "codeChecks": {
+    "title": "プルリクエスト",
+    "hint": "適用前の計画から読み取ります。このテストの結果にはなりません。",
+    "failed": "不合格になる見込み",
+    "insufficient_evidence": "判定できません",
+    "passed": "合格する見込み",
+    "before": "以前から不合格",
+    "excepted": "例外の対象"
   }
 }

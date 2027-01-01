@@ -6,6 +6,7 @@ use std::{collections::HashMap, sync::Mutex};
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 
+use open_compliance_connectors::lifecycle_catalog::{LifecycleService, longest_supported_version};
 use open_compliance_entra::entra::{
     Config as EntraConfig, Credentials as EntraCredentials,
     source::{Fetch as EntraFetch, SourceError as EntraSourceError},
@@ -684,17 +685,21 @@ fn compliant() -> Recorded {
         collect::WEB_APPS_API,
         json!([{ "id": WEBAPP_ID, "name": "northwind-portal" }]),
     );
+    // Some tests judge this subscription with today's clock, so its versions follow the catalog.
+    let web_app_runtime = longest_supported_version(LifecycleService::AzureRuntime, "app-service");
+    let aks_minor =
+        longest_supported_version(LifecycleService::AzureRuntime, "aks").trim_start_matches("aks:");
     recorded.set(
         format!(
             "{RESOURCE_MANAGER}{WEBAPP_ID}/config/web?api-version={}",
             collect::WEB_APPS_API
         ),
-        Ok(json!({ "name": "web", "properties": { "linuxFxVersion": "NODE|22-lts" } })),
+        Ok(json!({ "name": "web", "properties": { "linuxFxVersion": web_app_runtime } })),
     );
     recorded.list(
         "Microsoft.ContainerService/managedClusters",
         collect::AKS_API,
-        json!([{ "id": AKS_ID, "name": "northwind-aks", "properties": { "currentKubernetesVersion": "1.35.1" } }]),
+        json!([{ "id": AKS_ID, "name": "northwind-aks", "properties": { "currentKubernetesVersion": format!("{aks_minor}.1") } }]),
     );
     recorded
 }

@@ -189,6 +189,37 @@ async fn runs_outside_an_approved_exception_in_force_are_not_covered() {
         )
         .await;
     assert_eq!(f.covered().await, vec![accepted], "{uncovered:?}");
+
+    // The check of infrastructure code hears of the one that would cover the next failing run, and
+    // of nothing that is pending, rejected, expired, fixed, or approved for an earlier version.
+    let as_version = async |version: &str| {
+        sqlx::query(
+            "UPDATE connector_check_records
+             SET provider = 'aws', rule_id = 'aws-rds-not-public', rule_version = $2
+             WHERE workspace_id = $1",
+        )
+        .bind(&w)
+        .bind(version)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        let mut connection = f.pool.acquire().await.unwrap();
+        let read = crate::check_review::exceptions::code_check::of_workspace(&mut connection, &w);
+        serde_json::to_value(read.await.unwrap()).unwrap()
+    };
+    let current = "aws-rds-not-public@1";
+    let read = as_version(current).await;
+    assert_eq!(read["backupDays"], 7);
+    let read = read["exceptions"].as_array().unwrap();
+    assert_eq!(read.len(), 1, "{read:?}");
+    assert_eq!(read[0]["id"], scoped.as_str());
+    assert_eq!(read[0]["resources"], json!(["google-user/1"]));
+    assert_eq!(read[0]["wholeTest"], false);
+    let earlier = as_version("aws-rds-not-public@0").await;
+    assert_eq!(earlier["exceptions"], json!([]));
+    let fixed = now - Duration::minutes(10);
+    f.google_run("C04chosen", fixed, &[true], None).await;
+    assert_eq!(as_version(current).await["exceptions"], json!([]));
 }
 
 #[tokio::test]

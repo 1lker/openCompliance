@@ -237,6 +237,30 @@ fn all_three_rules_pass_and_replay_offline_when_configured_and_compliant() {
         assert_eq!(result.outcome(), expected, "{id}");
         assert_eq!(replay(&result), expected, "{id}");
     }
+
+    // ChromeOS 160 reaches Stable on 2027-01-06: from that day 156 is no longer latest or previous.
+    for (day, version, expected) in [
+        ("2027-01-05", "156", Outcome::Passed),
+        ("2027-01-05", "160", Outcome::InsufficientEvidence),
+        ("2027-01-06", "156", Outcome::Failed),
+        ("2027-01-06", "158", Outcome::Passed),
+        ("2027-01-06", "160", Outcome::Passed),
+    ] {
+        let finished_at = at(&format!("{day}T10:00:05Z"));
+        let mut reading = passing_reading();
+        let chromeos = &mut reading.devices.chromeos.as_mut().unwrap()[0];
+        chromeos.os_version = Some(format!("{version}.0.1.1"));
+        chromeos.last_sync = Some(format!("{day}T10:00:00Z"));
+        reading.devices.mobile.as_mut().unwrap()[0].last_sync = Some(format!("{day}T10:00:00Z"));
+        let run = Run {
+            started_at: finished_at,
+            finished_at,
+            ..run(&granted)
+        };
+        let [_, _, _, currency] = results(&run, &reading, &configured_settings());
+        assert_eq!(currency.outcome(), expected, "{version} on {day}");
+        assert_eq!(replay(&currency), expected, "{version} on {day}");
+    }
 }
 
 #[test]

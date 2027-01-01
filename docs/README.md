@@ -71,6 +71,7 @@ The guides describe the `main` branch. If you run a release, read them [as they 
 - [AI drafting](ai-drafting.md): optional policy and questionnaire drafts with your own provider and key, off by default
 - [API tokens](api.md): the versioned API, custom rules, evidence uploads and the MCP server for AI assistants
 - [The oc command-line client](cli.md): read records, submit evidence, run connector checks and export an audit handoff from scripts and CI
+- [Check infrastructure code before it goes live](infrastructure-code.md): which requirements a Terraform change would break, on your computer or in a pull request
 - [Task sync and Slack commands](task-sync.md): Linear issues and Asana tasks that follow a task's owner and completion state
 - [Verify evidence offline](offline-verification.md): evidence bundles and signed audit handoff packages
 - [Change approval example](approval-example.md): a synthetic workspace with one member per role

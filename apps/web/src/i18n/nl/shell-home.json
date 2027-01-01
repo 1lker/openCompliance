@@ -1158,6 +1158,7 @@
     "custom_list_created": "voegde een lijst toe",
     "custom_list_removed": "verwijderde een lijst",
     "custom_list_sent": "stuurde records naar een lijst",
+    "code_check_sent": "stuurde het resultaat van een codecontrole",
     "member_added": "voegde een lid toe",
     "custom_role_created": "maakte een aangepaste rol aan",
     "custom_role_deleted": "wiste een aangepaste rol",
@@ -1640,6 +1641,7 @@
     "custom_list_created": "voegde een lijst toe: <target/>",
     "custom_list_removed": "verwijderde een lijst: <target/>",
     "custom_list_sent": "stuurde records naar een lijst: <target/>",
+    "code_check_sent": "stuurde het resultaat van een codecontrole: <target/>",
     "member_added": "voegde een lid toe: <target/>",
     "custom_role_created": "maakte een aangepaste rol aan: <target/>",
     "custom_role_deleted": "wiste een aangepaste rol: <target/>",
@@ -2197,6 +2199,7 @@
     "failed": "De release-opmerkingen konden niet worden geladen",
     "onGitHub": "Releases op GitHub",
     "news": {
+      "laterEdition": "Naar een nieuwe editie",
       "chooseMenu": "Menu van het team kiezen",
       "knownExploited": "Misbruikte kwetsbaarheden",
       "ownData": "Tests op eigen gegevens",

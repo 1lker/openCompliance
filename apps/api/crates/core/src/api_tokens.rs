@@ -64,6 +64,11 @@ pub enum Scope {
     RecordChanges,
     /// List and read records visible to the creator.
     ReadRecords,
+    /// Read the test limits and approved exceptions that `oc check plan` applies to infrastructure
+    /// code. No result, evidence or any other record.
+    ReadCodeCheckSettings,
+    /// Send what `oc check plan` said about a pull request. It reads nothing and is no evidence.
+    PushCodeCheckResults,
     /// Submit a manual evidence reference on an accessible control.
     CreateEvidence,
     /// Trigger a configured connector without reading its settings.
@@ -94,13 +99,15 @@ pub enum Scope {
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 21] = [
+pub const SCOPES: [Scope; 23] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::PushRecords,
     Scope::UploadEvidence,
     Scope::RecordChanges,
     Scope::ReadRecords,
+    Scope::ReadCodeCheckSettings,
+    Scope::PushCodeCheckResults,
     Scope::CreateEvidence,
     Scope::RunConnectorCheck,
     Scope::ExportAuditHandoff,
@@ -145,6 +152,8 @@ impl Scope {
             | Self::WriteVendors
             | Self::RecordChanges
             | Self::PushRecords
+            | Self::ReadCodeCheckSettings
+            | Self::PushCodeCheckResults
             | Self::ExportAuditHandoff => route_guard::MANAGE_PROGRAM.admits(member),
             Self::ReadRecords
             | Self::RunConnectorCheck
@@ -175,6 +184,8 @@ impl Scope {
             Self::UploadEvidence => "upload_evidence",
             Self::RecordChanges => "record_changes",
             Self::ReadRecords => "read_records",
+            Self::ReadCodeCheckSettings => "read_code_check_settings",
+            Self::PushCodeCheckResults => "push_code_check_results",
             Self::CreateEvidence => "create_evidence",
             Self::RunConnectorCheck => "run_connector_check",
             Self::ExportAuditHandoff => "export_audit_handoff",
