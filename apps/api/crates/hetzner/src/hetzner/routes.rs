@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, TARGET, Trigger,
+    Config, Connector, Failure, TARGET, Trigger,
     client::Project,
     rules::{self, Assessment, Outcome, Parameters, Receipt, SourceError},
 };
@@ -26,8 +26,9 @@ use crate::{
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
-    connector_inventory::{self, CollectionState, ConnectedFence},
+    connector_inventory::{self, CollectionState},
     errors,
+    token_account::{self, configured_for},
 };
 
 /// The one Hetzner credential the connector uses and why.
@@ -171,15 +172,7 @@ impl ProjectRead {
     }
 }
 
-type Hetzner = Option<Extension<Arc<Config>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(hetzner: &Hetzner, workspace: &str) -> Option<Arc<Config>> {
-    hetzner
-        .as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+type Hetzner = Option<Extension<Arc<Connector>>>;
 
 /// The request names the signed-in member; one naming anyone else is refused.
 fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
@@ -362,7 +355,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&hetzner, &member.workspace_id);
+    let config = configured_for(&hetzner, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -395,16 +390,17 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&hetzner, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&hetzner, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    let ConnectedFence::Connected(inventory_fence) =
-        connector_inventory::lock_connected_fence(&mut tx, &member.workspace_id, Provider::Hetzner)
-            .await
-            .map_err(errors::database_unavailable)?
-    else {
-        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
-    };
-    let claim = super::store::claim_now_with_fence(&mut tx, &member.workspace_id, inventory_fence)
+    connector_inventory::lock_provider(&mut tx, &member.workspace_id, Provider::Hetzner)
+        .await
+        .map_err(errors::database_unavailable)?;
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Hetzner)
+        .await?;
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::HetznerRunInProgress))?;
@@ -453,7 +449,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&hetzner, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&hetzner, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

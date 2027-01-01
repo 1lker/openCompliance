@@ -313,8 +313,13 @@ pub(super) async fn verify(
     // A Hetzner connection has one token per project, so one save may rename, add, remove and
     // re-key projects. The tokens only ever reach Hetzner's own host.
     if provider == Provider::Hetzner {
-        let config = crate::hetzner::routes::configured_for(&configs.hetzner, workspace)
-            .ok_or_else(changed)?;
+        let config = {
+            let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+            configured_for(&configs.hetzner, &mut conn, workspace)
+                .await
+                .map_err(errors::database_unavailable)?
+                .ok_or_else(changed)?
+        };
         return match Box::pin(config.accepts_edit(&fields, changes)).await {
             // Hetzner never says which project a token opens, so results read with other tokens
             // count no more. Another name for a project changes nothing that was read.

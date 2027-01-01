@@ -78,7 +78,7 @@ pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Connector>>>;
 pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Connector>>>;
 pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Connector>>>;
 pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Connector>>>;
-pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Config>>>;
+pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Connector>>>;
 pub(crate) type TerraformConfig = Option<Extension<Arc<terraform::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Connector>>>;
@@ -307,7 +307,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             hetzner: parts
                 .extensions
-                .get::<Arc<hetzner::Config>>()
+                .get::<Arc<hetzner::Connector>>()
                 .cloned()
                 .map(Extension),
             terraform: parts
@@ -977,14 +977,8 @@ pub(crate) async fn sources(
         account_health_and_schedule(tx, workspace, &platforms.clerk).await?;
     let (doppler, doppler_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.doppler).await?;
-    let (hetzner, hetzner_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Hetzner,
-        hetzner::routes::configured_for(&platforms.hetzner, workspace).is_some(),
-        "hetzner_check_schedules",
-    )
-    .await?;
+    let (hetzner, hetzner_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.hetzner).await?;
     let (terraform, terraform_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,

@@ -23,6 +23,7 @@ use open_compliance_connectors::token_account::{
 };
 use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_doppler::doppler;
+use open_compliance_hetzner::hetzner;
 use open_compliance_kandji::kandji;
 use open_compliance_knowbe4::knowbe4;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
@@ -1633,6 +1634,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         "onepassword" => ("account_id", "accountId"),
         "knowbe4" => ("base_url", "baseUrl"),
         "snowflake" => ("account", "account"),
+        // Every workspace has the same target: the project is the name it gave.
+        "hetzner" => (
+            "receipt->'inputs'->'projects'->0->>'name'",
+            "projects/0/name",
+        ),
         _ => ("target", "target"),
     };
     // The other settings that go with an account's token, such as an email address.
@@ -1647,6 +1653,9 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
                 "OPEN_COMPLIANCE_POSTHOG_PROJECT" => posthog::test_support::PROJECT.to_owned(),
                 "OPEN_COMPLIANCE_SENTRY_URL" => "https://us.sentry.io".to_owned(),
                 "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL" => "https://api.1password.eu".to_owned(),
+                // One workspace reads a second project, with the second token.
+                "OPEN_COMPLIANCE_HETZNER_PROJECT_2" if name != "south" => "second".to_owned(),
+                key if key.starts_with("OPEN_COMPLIANCE_HETZNER_PROJECT_") => return None,
                 key if key.ends_with("_CLIENT_ID") => client_id(name),
                 key if key.starts_with("OPEN_COMPLIANCE_SNOWFLAKE_") => "READER".to_owned(),
                 _ => format!("admin@{name}.example"),
@@ -1731,7 +1740,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     // Where the setting is a name the administrator gave, the account is the one the provider
     // names, and the name may hold a space or a slash but no line break.
     let named = account_identity::tracked(A::PROVIDER);
-    let unfit = if named {
+    let unfit = if A::valid_account("account /north") {
         "account\nnorth"
     } else {
         "account /north"
@@ -1794,8 +1803,11 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(status, StatusCode::OK, "{saved}");
     let shown = north.read().await;
     assert_eq!(
-        (&shown["configured"], &shown[target.1]),
-        (&json!(true), &json!(read_as("north")))
+        (
+            &shown["configured"],
+            shown.pointer(&format!("/{}", target.1))
+        ),
+        (&json!(true), Some(&json!(read_as("north"))))
     );
     // Access reviews list it only when it reads accounts.
     let reads_accounts = connector_inventory::accounts::provider(provider).is_some();
@@ -1847,14 +1859,17 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(connected, StatusCode::OK, "{body}");
     assert_eq!(collect().await, [run("south")]);
 
-    // A replacement has to open the same account.
+    // A replacement has to open the same account. Hetzner does not say which project a token opens,
+    // so there it only has to open one.
+    let tied = provider != "hetzner";
     let (before, other) = (of("north").await, of("south").await);
     let next = (token_setting, Some(north_next.as_str()));
     if named {
         let loaded = chrono::Utc::now();
         connector.look_up_accounts(pool, loaded).await.unwrap();
     }
-    let (refused, body) = north.save(&[token_of_south], true).await;
+    let wrong = if tied { &south_token } else { "unknown" };
+    let (refused, body) = north.save(&[(token_setting, Some(wrong))], true).await;
     assert_eq!(refused, StatusCode::CONFLICT, "{body}");
     assert!(of("north").await == before);
     let (status, replaced) = north.save(&[next], true).await;
@@ -1871,6 +1886,18 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     all_due().await;
     assert_eq!(collect().await, [run("north"), run("south")]);
     assert_used([&north_next, &south_token]);
+    if !tied {
+        // A run that read with an earlier token is not recorded: it may have read another project.
+        all_due().await;
+        let (arrived, release) = accounts.hold(&accounts.id("north"));
+        let (runs, _) = tokio::join!(collect(), async {
+            arrived.notified().await;
+            let (status, body) = north.save(&[own], true).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            release.notify_one();
+        });
+        assert_eq!(runs, [run("north"), run("south")]);
+    }
 
     // Another account is saved in place, here while a run reads the earlier one: that run is not
     // recorded, the new account is read at once, and the other workspace keeps its own.
@@ -2334,6 +2361,10 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::uuids("phx_");
     let origin = serve(accounts.clone(), posthog::test_support::own_organization).await;
     workspaces_read_with_their_own_token::<posthog::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("hetzner-", "hc_");
+    let origin = serve(accounts.clone(), hetzner::test_support::own_project).await;
+    let second = Some(("OPEN_COMPLIANCE_HETZNER_TOKEN_2_FILE", "hc_"));
+    workspaces_read_with_their_own_token::<hetzner::Config>(pool, &origin, accounts, second).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;
