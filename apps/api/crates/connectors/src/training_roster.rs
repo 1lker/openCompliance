@@ -132,8 +132,9 @@ pub async fn record(
     Ok(())
 }
 
-/// Reads every active (non-disconnected and current-generation in `connector_inventory`) training
-/// completion snapshot recorded for `workspace`, ordered deterministically by `provider ASC`.
+/// Reads every active training completion snapshot recorded for `workspace`, ordered by `provider ASC`:
+/// of the current connection, and read since its source was last disconnected, turned off, without
+/// its settings or set to another account. The others stay stored, as retention and legal holds ask.
 pub async fn latest(
     connection: &mut PgConnection,
     workspace: &str,
@@ -160,6 +161,8 @@ pub async fn latest_for_people(
          WHERE t.workspace_id = $1
            AND ci.disconnected_at IS NULL
            AND t.connection_generation = COALESCE(ci.connection_generation, 0)
+           AND NOT connector_source_gone(
+               t.workspace_id, t.provider, t.as_of, statement_timestamp())
          ORDER BY t.provider ASC",
     )
     .bind(workspace)

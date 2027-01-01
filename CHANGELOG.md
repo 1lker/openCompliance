@@ -6,6 +6,64 @@ data through the last two releases to `main` and restores it onto a new server (
 backup taken before the update into a new install ([Backup, restore, and upgrade](docs/workspace-recovery.md)).
 
 ## Unreleased
+
+- A new audit that starts from an earlier one takes the edition of a custom framework that is in use now, not an edition
+  that was replaced since, and the form says so. In the API, `carry-over` names it in `frameworkEditionInUse`.
+- The page of a replaced edition of a framework says which edition it is and links to the one in use
+  (`editionInUse` in the API).
+- The evidence list of a new audit no longer gives the first day of the audit period as the day a policy came into force.
+- Settings > Features shows no switches until the saved choice is read. Before, every feature looked like it was in the
+  menu for a moment, and stayed that way when the read failed.
+- Support dates of Chrome and ChromeOS run to late April 2027 (versions 161 to 167), and Tomcat 9.0 has its end date,
+  31 March 2027. Which ChromeOS release is the latest or the previous one now follows Google's schedule: from 6 January
+  2027 a device still on ChromeOS 156 fails that test.
+
+## 0.7.0 (2026-12-30)
+
+Open Compliance is still in **alpha**: keep backups, and read "Before you update" first.
+
+You can go straight to this release from any earlier version; coming from 0.5.0 or older, read "Before you update" of
+0.6.0 too.
+
+**New in this release**
+
+- **Move to a later edition of a framework** you imported or wrote yourself. The framework's page compares the two
+  editions and moves your controls. Each framework that ships with Open Compliance has one edition so far.
+- **Shared installations: eight more services connect per workspace.** Notion, Confluence, Kandji (Iru), Auth0,
+  Tailscale, 1Password, KnowBe4 and Snowflake.
+
+**Before you update**
+
+- **Fewer evidence requests where you published your own framework again.** Its earlier edition no longer asks for
+  anything in evidence requests, My work and required documents. A control mapped only to that edition is no longer
+  asked for its evidence: map it to the edition in use where it still belongs.
+- **Training from a KnowBe4 you removed stops counting.** Where KnowBe4 is turned off, its saved settings are removed or
+  another console was entered, people can show as not trained. The training counts again from KnowBe4's next run.
+- **From now on, removing or replacing the saved settings of a device manager** takes its devices off the Devices list
+  and out of the endpoint security tests. The update itself removes no device.
+- **Back up first**, as before every update ([Before an update](docs/updates.md#before-an-update)). 0.6.0 refuses a
+  database that 0.7.0 has migrated.
+
+**Migrations** the update applies (5):
+`0667_framework_edition_moves`, `0728_own_account_identities`, `0729_replaced_editions_ask_no_test`,
+`0730_code_check_settings_scope`, `0731_code_check_results`.
+
+**Everything that changed**
+
+- A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
+  the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
+  mappings, and an audit under way stays on it. A requirement that did not change keeps the decision that it does not
+  apply, and the chosen level goes on. Lists, evidence requests, My work and new applicability statements go by the
+  edition in use, also for a custom framework that was published again in the editor. Migrations
+  `0667_framework_edition_moves` and `0729_replaced_editions_ask_no_test`.
+- Training records that KnowBe4 delivered no longer count in the annual training check, the people list and new-hire
+  steps once KnowBe4 is turned off, its saved settings are removed or another console is entered. They count again from
+  its next run, and nothing stored is deleted.
+- Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
+  now also takes its devices off the Devices list and out of endpoint security tests.
+- A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
+  the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
+- The form of a custom test names a column that no record of its list holds any more.
 - `oc check plan --server` applies the backup limit and the approved exceptions of your workspace to infrastructure
   code, also in the GitHub Action (`server` and `token`). It sends nothing about the plan. The new token scope
   `read_code_check_settings` reads only these settings. Migration `0730_code_check_settings_scope`. See
@@ -14,6 +72,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `oc check plan --report` or the GitHub Action with `report`. The results are no evidence and never change the test's
   own result. New token scope `push_code_check_results`. Migration `0731_code_check_results`. See
   [Check infrastructure code](docs/infrastructure-code.md#show-the-result-on-the-tests-page).
+- Importing a policy from a PDF file with very long lines is faster. The text that is read stays the same.
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
   workspace from Connectors. Migration `0728_own_account_identities`.
 - Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from
@@ -26,20 +85,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Shared installations: each workspace can also connect its own PostHog project from Connectors.
 - Shared installations: each workspace can also connect its own HCP Terraform organization from Connectors.
 - Shared installations: each workspace can also connect its own Hetzner Cloud projects from Connectors.
-- Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
-  now also takes its devices off the Devices list and out of endpoint security tests.
-- A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
-  the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
-
-- A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
-  the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
-  mappings, and an audit under way stays on it. A requirement that did not change keeps the decision that it does not
-  apply, and the chosen level goes on. Lists, evidence requests, My work and new applicability statements go by the
-  edition in use, also for a custom framework that was published again in the editor. Migration
-  `0667_framework_edition_moves`.
-- A workspace that moved to a later edition of a shipped framework and then switched every shipped framework off counts
-  every test again. The earlier edition still left out the tests that belong to a framework. Migration
-  `0729_replaced_editions_ask_no_test`.
 
 ## 0.6.0 (2026-12-28)
 

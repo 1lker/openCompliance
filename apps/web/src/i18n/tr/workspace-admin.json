@@ -3196,6 +3196,7 @@
     "checks": "Doğrulamalar"
   },
   "areas": {
+    "loading": "Özellikler yükleniyor",
     "shown": "Menüye geri geldi: {{area}}",
     "hidden": "Menüden kaldırıldı: {{area}}. Kayıtlar kalır.",
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
@@ -3228,9 +3229,9 @@
     "turnOff": "Menüden kaldır",
     "keepOn": "Menüde kalsın",
     "inUse": "Hâlâ menüde: {{area}} içinde açık iş var.",
-    "part": "Özelliklerin içeriği",
-    "loadError": "Özelliklerin içeriği yüklenemedi",
-    "refreshError": "Özelliklerin içeriği yenilenemedi",
+    "part": "Özellikler",
+    "loadError": "Özellikler yüklenemedi",
+    "refreshError": "Özellikler yenilenemedi",
     "waiting": {
       "public_page": "Herkese açık sayfası yayında",
       "waiting_requests": "Karar bekleyen istekler var",

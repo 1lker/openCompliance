@@ -6,6 +6,8 @@ use std::{collections::HashMap, sync::Mutex};
 use chrono::{Duration, TimeZone, Utc};
 use serde_json::{Value, json};
 
+use open_compliance_connectors::lifecycle_catalog::{LifecycleService, longest_supported_version};
+
 use super::{
     Parameters, Scope,
     accounts::accounts,
@@ -670,11 +672,16 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
             "name": format!("apps/{PROJECT}/services/default")
         }] })),
     );
+    // Some tests judge this project with today's clock, so its versions follow the catalog.
+    let app_engine_runtime =
+        longest_supported_version(LifecycleService::GoogleCloudRuntime, "app-engine");
+    let gke_minor = longest_supported_version(LifecycleService::GoogleCloudRuntime, "gke")
+        .trim_start_matches("gke:");
     source.set(
         format!("{APP_ENGINE}/apps/{PROJECT}/services/default/versions"),
         Ok(json!({ "versions": [{
             "id": "v2",
-            "runtime": "nodejs22",
+            "runtime": app_engine_runtime,
             "servingStatus": "SERVING"
         }] })),
     );
@@ -682,7 +689,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
         Ok(json!({ "clusters": [{
             "name": "prod-gke",
-            "currentMasterVersion": "1.35.2-gke.1100",
+            "currentMasterVersion": format!("{gke_minor}.2-gke.1100"),
             "releaseChannel": { "channel": "REGULAR" }
         }] })),
     );

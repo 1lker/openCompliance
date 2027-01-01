@@ -3196,6 +3196,7 @@
     "checks": "Controles"
   },
   "areas": {
+    "loading": "Functies laden",
     "shown": "Terug in het menu: {{area}}",
     "hidden": "Uit het menu gehaald: {{area}}. De records blijven.",
     "failed": "Kan de wijziging niet opslaan. Probeer het opnieuw.",
@@ -3228,9 +3229,9 @@
     "turnOff": "Uit het menu halen",
     "keepOn": "In menu houden",
     "inUse": "Nog in het menu: {{area}} bevat open werk.",
-    "part": "De inhoud van de functies",
-    "loadError": "De inhoud van de functies kon niet worden geladen",
-    "refreshError": "De inhoud van de functies kon niet worden vernieuwd",
+    "part": "Functies",
+    "loadError": "De functies konden niet worden geladen",
+    "refreshError": "De functies konden niet worden vernieuwd",
     "waiting": {
       "public_page": "De openbare pagina staat online",
       "waiting_requests": "Aanvragen wachten op een beslissing",

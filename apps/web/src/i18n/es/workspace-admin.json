@@ -3283,6 +3283,7 @@
     "checks": "Comprobaciones"
   },
   "areas": {
+    "loading": "Cargando funciones",
     "shown": "De vuelta en el menú: {{area}}",
     "hidden": "Fuera del menú: {{area}}. Los registros se conservan.",
     "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
@@ -3317,9 +3318,9 @@
     "turnOff": "Quitar del menú",
     "keepOn": "Mantener en el menú",
     "inUse": "Sigue en el menú: {{area}} contiene trabajo pendiente.",
-    "part": "El contenido de las funciones",
-    "loadError": "No se pudo cargar el contenido de las funciones",
-    "refreshError": "No se pudo actualizar el contenido de las funciones",
+    "part": "Funciones",
+    "loadError": "No se pudieron cargar las funciones",
+    "refreshError": "No se pudieron actualizar las funciones",
     "waiting": {
       "public_page": "Su página pública está abierta",
       "waiting_requests": "Hay solicitudes por resolver",

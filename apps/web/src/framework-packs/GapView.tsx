@@ -1106,8 +1106,20 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const hasOriginLabel = view.pack.origin === "custom" || Boolean(view.pack.assignedIdentifiers);
-  const { laterEdition } = view;
-  const editionNotice = view.superseded ? (<Text key="edition" color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : laterEdition ? (
+  const { laterEdition, editionInUse } = view;
+  const editionNotice = view.superseded ? (
+    <Text key="edition" color="secondary">
+      {t("editionIsEarlierAndReadOnly", { value: formatPackEdition(view.pack) })}
+      {editionInUse && (
+        <>
+          {" "}
+          <TextLink href={packHref({ ...pack, edition: editionInUse })}>
+            {t("openEdition", { value: formatPackEdition({ ...pack, edition: editionInUse }) })}
+          </TextLink>
+        </>
+      )}
+    </Text>
+  ) : laterEdition ? (
     <RowWithAction
       key="edition"
       summary={<Text color="secondary">{t("aLaterEditionIsAvailable", { value: formatPackEdition({ ...pack, edition: laterEdition }) })}</Text>}

@@ -3196,6 +3196,7 @@
     "checks": "Checks"
   },
   "areas": {
+    "loading": "Loading features",
     "shown": "Back in the menu: {{area}}",
     "hidden": "Taken off the menu: {{area}}. The records stay.",
     "failed": "Could not save the change. Try again.",
@@ -3228,9 +3229,9 @@
     "turnOff": "Take off the menu",
     "keepOn": "Keep in menu",
     "inUse": "Still in the menu: {{area}} holds open work.",
-    "part": "What each feature holds",
-    "loadError": "What each feature holds could not be loaded",
-    "refreshError": "What each feature holds could not be refreshed",
+    "part": "Features",
+    "loadError": "The features could not be loaded",
+    "refreshError": "The features could not be refreshed",
     "waiting": {
       "public_page": "Its public page is open",
       "waiting_requests": "Requests wait for a decision",

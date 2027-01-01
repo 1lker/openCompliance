@@ -2199,6 +2199,7 @@
     "failed": "Die Versionshinweise konnten nicht geladen werden",
     "onGitHub": "Versionen auf GitHub",
     "news": {
+      "laterEdition": "Zu neuer Ausgabe wechseln",
       "chooseMenu": "Menü des Teams festlegen",
       "knownExploited": "Ausgenutzte Lücken",
       "ownData": "Tests mit eigenen Daten",
