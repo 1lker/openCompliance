@@ -18,6 +18,8 @@ HCP Terraform in Europe has [groups instead of teams](https://developer.hashicor
 
 If your Terraform Enterprise certificate comes from a private authority, add that authority's PEM certificate as **Private certificate authority**.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Terraform organization with its own token, and no other workspace can see or use them. **Terraform address** takes only `https://app.terraform.io` and `https://app.eu.terraform.io` there, not a Terraform Enterprise server, and **Private certificate authority** stays empty.
+
 ## Terraform settings
 
 | Setting | Value |

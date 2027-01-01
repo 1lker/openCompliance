@@ -83,6 +83,7 @@ You can go straight to this release from any earlier version; coming from 0.5.0 
 - Shared installations: each workspace can also connect its own Snowflake account from Connectors.
 - Shared installations: each workspace can also connect its own Sentry organization on sentry.io from Connectors.
 - Shared installations: each workspace can also connect its own PostHog project from Connectors.
+- Shared installations: each workspace can also connect its own HCP Terraform organization from Connectors.
 - Shared installations: each workspace can also connect its own Hetzner Cloud projects from Connectors.
 
 ## 0.6.0 (2026-12-28)

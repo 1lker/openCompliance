@@ -7,12 +7,18 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::http_support::https_host_origin;
+use open_compliance_connectors::{
+    http_support::https_host_origin,
+    saved_settings::{self, Change, Current},
+};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -22,8 +28,8 @@ use self::{
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
@@ -33,6 +39,7 @@ use crate::{
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_TERRAFORM_WORKSPACE";
@@ -47,13 +54,14 @@ pub const SETTINGS: [&str; 5] = [WORKSPACE, API_URL, ORGANIZATION, AUTH_TOKEN_FI
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "terraform_collected";
 
-/// The Terraform connection settings of this installation. The token and the certificate are read
-/// from their files when each run starts, so a rotated one needs no restart; the token never
-/// prints.
+/// The Terraform organization that one workspace reads. The token and the certificate are read when
+/// each run starts, so a rotated one needs no restart; the token never prints.
 pub struct Config {
     workspace: String,
     target: String,
-    token_file: PathBuf,
+    /// Where Terraform answers, as the settings hold it: empty for `app.terraform.io`.
+    address: String,
+    token: TokenSource,
     terraform: Terraform,
 }
 
@@ -77,7 +85,121 @@ fn organization_name(value: &str) -> Option<String> {
     .then(|| name.to_owned())
 }
 
+/// The origin a saved address names; [`DEFAULT_URL`] when none is saved.
+fn origin(address: &str) -> Option<Url> {
+    let address = address.trim();
+    https_host_origin(if address.is_empty() {
+        DEFAULT_URL
+    } else {
+        address
+    })
+}
+
+/// The Terraform connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Terraform;
+
+    const PROVIDER: Provider = Provider::Terraform;
+    const ACCOUNT: &'static str = ORGANIZATION;
+    const TOKEN: &'static str = AUTH_TOKEN_FILE;
+    const REST: &'static [&'static str] = &[API_URL];
+    const OPTIONAL: &'static [&'static str] = Self::REST;
+    const ORIGIN: &'static str = DEFAULT_URL;
+
+    fn client(origin: Url) -> Option<Terraform> {
+        Terraform::for_own_service(origin).ok()
+    }
+
+    fn valid_account(organization: &str) -> bool {
+        organization_name(organization).is_some()
+    }
+
+    /// A workspace of a shared installation may name only HashiCorp's own services. An administrator
+    /// of the installation may also name a Terraform Enterprise server, but one of a workspace must
+    /// not point the server at a host of the installation's network.
+    fn valid_rest(_key: &str, address: &str) -> bool {
+        origin(address).is_some_and(|origin| client::hosted(&origin))
+    }
+
+    fn named(organization: String) -> Option<String> {
+        organization_name(&organization)
+    }
+
+    fn new(
+        workspace: String,
+        organization: String,
+        token: TokenSource,
+        terraform: Terraform,
+    ) -> Self {
+        let config = Self {
+            workspace,
+            target: String::new(),
+            address: String::new(),
+            token,
+            terraform: terraform.of(organization),
+        };
+        config.at(String::new())
+    }
+
+    fn with_rest(self, rest: Vec<String>) -> Self {
+        self.at(rest.into_iter().next().unwrap_or_default())
+    }
+
+    fn rest(&self) -> &[String] {
+        std::slice::from_ref(&self.address)
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The organization the connection reads, as host and name, such as
+    /// `app.terraform.io/northwind`: the same name on another server is another organization.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn account(&self) -> &str {
+        self.terraform.organization_name()
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
+/// Whether a workspace can connect with its own settings once `changes` are saved over `fields`. A
+/// certificate is for a Terraform Enterprise server, which no workspace can name.
+pub fn valid_setup(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    token_account::valid_setup::<Config>(fields, changes)
+        && !saved_settings::set_after(fields, changes, CA_FILE)
+}
+
 impl Config {
+    /// The same organization at `address`, as the settings hold it.
+    fn at(mut self, address: String) -> Self {
+        // Neither a save nor a start of the server takes a value that is no address.
+        if let Some(origin) = origin(&address) {
+            let host = origin.host_str().unwrap_or_default();
+            let port = origin.port().map(|port| format!(":{port}"));
+            self.target = format!("{host}{}/{}", port.unwrap_or_default(), self.account());
+            self.terraform = self.terraform.at(host);
+        }
+        self.address = address;
+        self
+    }
+
     /// Reads the connected organization with a proposed token, without recording evidence or
     /// changing health. A token that could change Terraform or read secrets is not accepted.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
@@ -86,21 +208,6 @@ impl Config {
         };
         let data = collect(&self.terraform, &token, &Parameters::default(), deadline()).await;
         data.organization.is_ok() && data.workspaces.error.is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The organization the connection reads, as host and name, such as
-    /// `app.terraform.io/northwind`: the same name on another server is another organization.
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
-    /// Where the token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// The file with the private authority's certificates, when the server has one.
@@ -137,14 +244,8 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let origin: Url = https_host_origin(
-            read(API_URL)
-                .as_deref()
-                .map(str::trim)
-                .filter(|address| !address.is_empty())
-                .unwrap_or(DEFAULT_URL),
-        )
-        .ok_or_else(|| {
+        let address = read(API_URL).unwrap_or_default();
+        let origin = origin(&address).ok_or_else(|| {
             invalid_setting(
                 API_URL,
                 "must be the https:// address of Terraform, with a DNS name and no path",
@@ -171,17 +272,13 @@ impl Config {
                 "must name the Terraform team token file on the server",
             )
         })?;
-        let host = match origin.port() {
-            Some(port) => format!("{}:{port}", origin.host_str().unwrap_or_default()),
-            None => origin.host_str().unwrap_or_default().to_owned(),
-        }
-        .to_ascii_lowercase();
-        Ok(Some(Arc::new(Self {
+        let config = Self::new(
             workspace,
-            target: format!("{host}/{organization}"),
-            token_file,
-            terraform: Terraform::new(origin, organization, file(CA_FILE)),
-        })))
+            organization,
+            TokenSource::File(token_file),
+            Terraform::new(origin, file(CA_FILE)),
+        );
+        Ok(Some(Arc::new(config.with_rest(vec![address]))))
     }
 }
 
@@ -265,13 +362,7 @@ pub async fn observe(
 ) -> Collected {
     let started_at = Utc::now();
     let parameters = Parameters::from_settings(&settings);
-    let token = open_compliance_connectors::saved_settings::credential(
-        Provider::Terraform,
-        AUTH_TOKEN_FILE,
-        &config.token_file,
-        AuthToken::new,
-    )
-    .await;
+    let token = config.read_token(AuthToken::new).await;
     let data = match token {
         None => Data::unread(SourceError::SecretUnreadable),
         Some(token) => collect(&config.terraform, &token, &parameters, deadline).await,

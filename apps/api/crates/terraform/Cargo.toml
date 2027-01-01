@@ -9,6 +9,10 @@ publish.workspace = true
 [lib]
 test = false
 
+[features]
+# Test helpers other crates' tests use. Enabled only through [dev-dependencies].
+test-support = ["open-compliance-connectors/test-support"]
+
 [dependencies]
 axum.workspace = true
 chrono.workspace = true

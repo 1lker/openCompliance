@@ -325,7 +325,8 @@ impl OptionalConfiguration {
             return Self::from_result(result);
         };
         if live::terraform::certificate_readable(config.certificate_file()).await
-            && live::terraform::token_readable(Path::new(&config.token_file())).await
+            && let Some(path) = config.token_file()
+            && live::terraform::token_readable(path).await
         {
             Self::Configured
         } else {

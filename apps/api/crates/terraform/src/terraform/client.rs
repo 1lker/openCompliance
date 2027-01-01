@@ -9,7 +9,9 @@ use std::{
 };
 
 use chrono::Utc;
-use open_compliance_connectors::{http::retry_after_header, saved_settings, secret_file};
+use open_compliance_connectors::{
+    http::retry_after_header, http_support::build_accounts_client, saved_settings, secret_file,
+};
 use open_compliance_core::{
     http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT, USER_AGENT},
     net_guard::{ServerResolver, is_refused_address},
@@ -76,10 +78,14 @@ pub fn certificates(pem: &str) -> Option<Vec<Certificate>> {
 }
 
 /// One Terraform address and the organization read there.
+#[derive(Clone)]
 pub struct Terraform {
     origin: Url,
     organization: String,
     ca_file: Option<PathBuf>,
+    /// The client the workspaces of a shared installation read HashiCorp's own services with. None
+    /// where each run makes its own, with the certificate as it is then.
+    shared: Option<Client>,
 }
 
 /// One run's connection.
@@ -92,7 +98,7 @@ pub(super) struct Session<'a> {
 }
 
 /// Whether HashiCorp runs the server at `origin`, on the usual HTTPS port.
-fn hosted(origin: &Url) -> bool {
+pub(super) fn hosted(origin: &Url) -> bool {
     origin.port().is_none() && origin.host_str().is_some_and(|host| HOSTED.contains(&host))
 }
 
@@ -112,12 +118,41 @@ fn plain_id(id: &str) -> bool {
 }
 
 impl Terraform {
-    pub(super) fn new(origin: Url, organization: String, ca_file: Option<PathBuf>) -> Self {
+    /// The Terraform at `origin`, which may be a Terraform Enterprise server.
+    pub(super) fn new(origin: Url, ca_file: Option<PathBuf>) -> Self {
         Self {
             origin,
-            organization,
+            organization: String::new(),
             ca_file,
+            shared: None,
         }
+    }
+
+    /// HashiCorp's own service at `origin`. [`Self::at`] picks the one in Europe.
+    pub(super) fn for_own_service(origin: Url) -> reqwest::Result<Self> {
+        let client = build_accounts_client(&origin, REQUEST_TIMEOUT)?;
+        Ok(Self {
+            shared: Some(client),
+            ..Self::new(origin, None)
+        })
+    }
+
+    pub(super) fn of(self, organization: String) -> Self {
+        Self {
+            organization,
+            ..self
+        }
+    }
+
+    /// The same organization name at `host`, which comes from a valid address.
+    pub(super) fn at(mut self, host: &str) -> Self {
+        // It is a host name, so this never fails.
+        let _ = self.origin.set_host(Some(host));
+        self
+    }
+
+    pub(super) fn organization_name(&self) -> &str {
+        &self.organization
     }
 
     fn in_europe(&self) -> bool {
@@ -129,6 +164,9 @@ impl Terraform {
     }
 
     async fn client(&self) -> Result<Client, SourceError> {
+        if let Some(client) = &self.shared {
+            return Ok(client.clone());
+        }
         let mut client = Client::builder()
             .https_only(true)
             .redirect(Policy::none())

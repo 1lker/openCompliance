@@ -519,7 +519,7 @@ pub(super) async fn verify(
             }
 
             Provider::Posthog => verify_account!(posthog),
-            Provider::Terraform => verify!(terraform),
+            Provider::Terraform => verify_account!(terraform),
             Provider::Snyk => {
                 let config = crate::snyk::routes::configured_for(&configs.snyk, workspace)
                     .ok_or_else(changed)?;

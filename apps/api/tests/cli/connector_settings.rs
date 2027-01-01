@@ -35,6 +35,7 @@ use open_compliance_sentry::sentry;
 use open_compliance_snowflake::snowflake;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
 use open_compliance_tailscale::tailscale;
+use open_compliance_terraform::terraform;
 use open_compliance_vercel::vercel::{self, test_support::FakeVercel};
 use serde_json::{Value, json};
 use url::Url;
@@ -1604,8 +1605,8 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     });
     let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
     // The account as the connector's page and its runs name it. KnowBe4 names the region it is served
-    // in, which two workspaces can share, Sentry its address before the organization, and PostHog also
-    // the project after it.
+    // in, which two workspaces can share, Sentry and Terraform their address before the organization,
+    // and PostHog also the project after it.
     let read_as = |name: &str| match (provider, name) {
         ("knowbe4", "moved") => "https://eu.api.knowbe4.com".to_owned(),
         ("knowbe4", _) => "https://us.api.knowbe4.com".to_owned(),
@@ -1613,13 +1614,15 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         ("posthog", _) => format!("eu.posthog.com/{}/42", accounts.id(name)),
         ("sentry", "moved") => format!("sentry.io/{}", accounts.id(name)),
         ("sentry", _) => format!("us.sentry.io/{}", accounts.id(name)),
+        ("terraform", "moved") => format!("app.terraform.io/{}", accounts.id(name)),
+        ("terraform", _) => format!("app.eu.terraform.io/{}", accounts.id(name)),
         _ => accounts.id(name),
     };
     // Where the provider serves each account at an address of its own, the setting is the address
     // and the account its host name.
     let [north_account, south_account, moved_account] = ["north", "south", "moved"].map(|name| {
         let id = match provider {
-            "posthog" | "sentry" => accounts.id(name),
+            "posthog" | "sentry" | "terraform" => accounts.id(name),
             _ => read_as(name),
         };
         if A::valid_account(&id) {
@@ -1646,12 +1649,17 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         let value = move |key: &str| {
             Some(match key {
                 // Another account is saved without the setting it can do without.
-                "OPEN_COMPLIANCE_POSTHOG_URL" | "OPEN_COMPLIANCE_SENTRY_URL" if name == "moved" => {
+                "OPEN_COMPLIANCE_POSTHOG_URL"
+                | "OPEN_COMPLIANCE_SENTRY_URL"
+                | "OPEN_COMPLIANCE_TERRAFORM_URL"
+                    if name == "moved" =>
+                {
                     return None;
                 }
                 "OPEN_COMPLIANCE_POSTHOG_URL" => "https://eu.posthog.com".to_owned(),
                 "OPEN_COMPLIANCE_POSTHOG_PROJECT" => posthog::test_support::PROJECT.to_owned(),
                 "OPEN_COMPLIANCE_SENTRY_URL" => "https://us.sentry.io".to_owned(),
+                "OPEN_COMPLIANCE_TERRAFORM_URL" => "https://app.eu.terraform.io".to_owned(),
                 "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL" => "https://api.1password.eu".to_owned(),
                 // One workspace reads a second project, with the second token.
                 "OPEN_COMPLIANCE_HETZNER_PROJECT_2" if name != "south" => "second".to_owned(),
@@ -1758,16 +1766,26 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     // An administrator of the installation may name these, but not one of a workspace: a host
     // outside the provider's own domain, and whichever account a token belongs to.
     let not_own = match provider {
-        "auth0" => Some((account_setting, "auth.north.example")),
-        "posthog" => Some((
+        "auth0" => vec![(account_setting, "auth.north.example")],
+        "posthog" => vec![(
             "OPEN_COMPLIANCE_POSTHOG_URL",
             "https://posthog.north.example:8443",
-        )),
-        "sentry" => Some(("OPEN_COMPLIANCE_SENTRY_URL", "https://sentry.north.example")),
-        "tailscale" => Some((account_setting, "-")),
-        _ => None,
+        )],
+        "sentry" => vec![("OPEN_COMPLIANCE_SENTRY_URL", "https://sentry.north.example")],
+        "tailscale" => vec![(account_setting, "-")],
+        "terraform" => vec![
+            (
+                "OPEN_COMPLIANCE_TERRAFORM_URL",
+                "https://terraform.north.example",
+            ),
+            (
+                "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
+                "-----BEGIN CERTIFICATE-----\nnorth\n-----END CERTIFICATE-----",
+            ),
+        ],
+        _ => Vec::new(),
     };
-    if let Some((setting, value)) = not_own {
+    for (setting, value) in not_own {
         let mut wrong = vec![(account_setting, Some(&*north_account)), own];
         wrong.extend(set(&north_rest));
         wrong.retain(|(key, _)| *key != setting);
@@ -2365,6 +2383,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let origin = serve(accounts.clone(), hetzner::test_support::own_project).await;
     let second = Some(("OPEN_COMPLIANCE_HETZNER_TOKEN_2_FILE", "hc_"));
     workspaces_read_with_their_own_token::<hetzner::Config>(pool, &origin, accounts, second).await;
+    let accounts = OwnAccounts::named("team-", "");
+    let origin = serve(accounts.clone(), terraform::test_support::own_organization).await;
+    workspaces_read_with_their_own_token::<terraform::Config>(pool, &origin, accounts, None).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

@@ -628,10 +628,10 @@ impl Configured {
         let hetzner =
             token_account::configured_for(&platforms.hetzner, connection, workspace).await?;
         listed.push(one_account(hetzner.as_deref()));
-        let mut terraform_scopes = BTreeSet::new();
         let mut terraform_decided = BTreeSet::new();
-        if let Some(config) = terraform::routes::configured_for(&platforms.terraform, workspace) {
-            terraform_scopes.insert(config.target().to_owned());
+        let terraform =
+            token_account::configured_for(&platforms.terraform, connection, workspace).await?;
+        if let Some(config) = &terraform {
             for rule in terraform::rules::RULES {
                 if terraform::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -640,7 +640,7 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Terraform, Listed::Only(terraform_scopes)));
+        listed.push(one_account(terraform.as_deref()));
         let mut kubernetes_scopes = BTreeSet::new();
         let mut kubernetes_decided = BTreeSet::new();
         if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
