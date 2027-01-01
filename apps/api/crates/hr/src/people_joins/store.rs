@@ -794,6 +794,9 @@ pub async fn has_workspace_activity(
              WHERE r.workspace_id = $1
                AND ci.disconnected_at IS NULL
                AND r.connection_generation = COALESCE(ci.connection_generation, 0)
+               AND NOT connector_source_gone(
+                   r.workspace_id, r.provider, r.as_of, statement_timestamp()
+               )
          ) OR EXISTS (
              SELECT 1 FROM people_joins_screening_imports WHERE workspace_id = $1
          ) OR EXISTS (

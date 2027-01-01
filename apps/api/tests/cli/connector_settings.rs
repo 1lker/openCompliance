@@ -24,12 +24,14 @@ use open_compliance_connectors::token_account::{
 use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_doppler::doppler;
 use open_compliance_hetzner::hetzner;
+use open_compliance_hibob::hibob;
 use open_compliance_kandji::kandji;
 use open_compliance_knowbe4::knowbe4;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
 use open_compliance_notion::notion;
 use open_compliance_onepassword::onepassword;
 use open_compliance_openai::openai;
+use open_compliance_personio::personio;
 use open_compliance_posthog::posthog;
 use open_compliance_sentry::sentry;
 use open_compliance_snowflake::snowflake;
@@ -1591,7 +1593,9 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     second: Option<(&'static str, &'static str)>,
 ) {
     use open_compliance_connectors::{
-        account_identity, connector_inventory, device_roster, saved_settings,
+        account_identity, connector_inventory, device_roster,
+        hr_roster::{self, Latest},
+        saved_settings,
     };
     use open_compliance_core::{access, server_secret::EncryptionSecret};
     use sqlx::AssertSqlSafe;
@@ -1633,7 +1637,7 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     });
     let target = match provider {
         "kandji" => ("api_host", "apiHost"),
-        "auth0" | "tailscale" => ("scope_id", "scopeId"),
+        "auth0" | "hibob" | "personio" | "tailscale" => ("scope_id", "scopeId"),
         "onepassword" => ("account_id", "accountId"),
         "knowbe4" => ("base_url", "baseUrl"),
         "snowflake" => ("account", "account"),
@@ -1745,6 +1749,34 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         .unwrap()
     };
 
+    // For an HR system: whether the tests about people wait for it or read it, and the work emails
+    // they get from it.
+    let people = |workspace: &'static str| async move {
+        let mut connection = pool.acquire().await.unwrap();
+        let systems = hr_roster::connected_hr_systems(&mut connection, workspace)
+            .await
+            .unwrap();
+        let emails: Vec<_> = match hr_roster::latest(&mut connection, workspace).await.unwrap() {
+            Latest::One(recorded) if recorded.roster.complete => {
+                let people = recorded.roster.people.into_iter();
+                people.filter_map(|person| person.work_email).collect()
+            }
+            _ => Vec::new(),
+        };
+        (systems.contains(&A::PROVIDER), emails)
+    };
+    let keeps_people = hr_roster::is_provider(A::PROVIDER);
+    let staff = |name: &str| {
+        let names: &[&str] = match provider {
+            "hibob" => &["ada", "ben"],
+            "personio" => &["ada"],
+            _ => &[],
+        };
+        let account = accounts.id(name);
+        let emails = names.iter().map(|name| format!("{name}@{account}.example"));
+        (keeps_people, emails.collect::<Vec<_>>())
+    };
+
     // Where the setting is a name the administrator gave, the account is the one the provider
     // names, and the name may hold a space or a slash but no line break.
     let named = account_identity::tracked(A::PROVIDER);
@@ -1833,7 +1865,10 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     assert!(!south.reviewable().await);
     assert_eq!(south.read().await["configured"], false);
     assert_eq!(run_now("south", "sam").await, missing);
+    assert_eq!(people("north").await, (keeps_people, Vec::new()));
     assert_eq!(collect().await, [run("north")]);
+    assert_eq!(people("north").await, staff("north"));
+    assert_eq!(people("south").await, (false, Vec::new()));
     let token_of_south = (token_setting, Some(south_token.as_str()));
     let mut of_south = vec![(account_setting, Some(&*south_account)), token_of_south];
     of_south.extend(set(&south_rest));
@@ -1848,11 +1883,13 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(collect().await, [run("north"), run("south")]);
     assert_used([&north_token, &south_token]);
     assert_eq!(collect().await, []);
+    assert_eq!(people("south").await, staff("south"));
 
     // Turning one off stops only that one, also a run that is reading, and keeps its schedule due.
     south.switch(false).await;
     assert_eq!(south.read().await["configured"], false);
     assert_eq!(run_now("south", "sam").await, missing);
+    assert_eq!(people("south").await, (false, Vec::new()));
     all_due().await;
     let (arrived, release) = accounts.hold(&accounts.id("north"));
     let (runs, _) = tokio::join!(collect(), async {
@@ -1935,9 +1972,12 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
         arrived.notified().await;
         let (status, body) = north.save(&moved, true).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        // The people of the earlier account count no more, before the new one is read.
+        assert_eq!(people("north").await, (keeps_people, Vec::new()));
         release.notify_one();
     });
     assert_eq!(runs, [("north".to_owned(), read_as("moved")), run("south")]);
+    assert_eq!(people("north").await, staff("moved"));
     // What was set up for the earlier account never gets the token of the new one.
     let token = earlier.read_token(|token| Some(token.to_owned())).await;
     assert!(token.is_none(), "a token goes only to its own account");
@@ -1957,7 +1997,9 @@ async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     });
     assert_eq!(runs, [run("south")]);
     assert_eq!(run_now("north", "nora").await, missing);
-    // The devices that a device manager listed leave with its settings.
+    // So do the people of an HR system, and the devices that a device manager listed.
+    assert_eq!(people("north").await, (false, Vec::new()));
+    assert_eq!(people("south").await, staff("south"));
     let listing: Vec<String> = sqlx::query_scalar(
         "SELECT workspace_id FROM device_rosters WHERE provider = $1 ORDER BY workspace_id",
     )
@@ -2363,6 +2405,13 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::under(".example", "tskey-client-");
     let origin = serve(accounts.clone(), tailscale::test_support::own_tailnet).await;
     workspaces_read_with_their_own_token::<tailscale::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("SERVICE-", "");
+    let origin = serve(accounts.clone(), hibob::test_support::own_company).await;
+    workspaces_read_with_their_own_token::<hibob::Config>(pool, &origin, accounts, None).await;
+    // Personio's account is the client ID itself.
+    let accounts = OwnAccounts::named("client-", "");
+    let origin = serve(accounts.clone(), personio::test_support::own_account).await;
+    workspaces_read_with_their_own_token::<personio::Config>(pool, &origin, accounts, None).await;
     let accounts = OwnAccounts::of_length(26, "");
     let origin = serve(accounts.clone(), onepassword::test_support::own_account).await;
     workspaces_read_with_their_own_token::<onepassword::Config>(pool, &origin, accounts, None)

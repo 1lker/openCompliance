@@ -29,6 +29,10 @@ The **Connect HiBob** form asks for **Service user ID** and **Service user token
 
 Connected looks like this: the **HiBob** row on **Connectors** reads **Connected**, and the roster check shows a result.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own HiBob company with its own service user, and no other workspace can see or use them.
+
+When you remove the settings, turn the connector off or disconnect it, the people it listed no longer count in the tests about people. After you connect it again, those tests wait for the next read. The same holds when you enter another service user ID, also one of the same company.
+
 ## When the result is insufficient evidence
 
 HiBob answers without an error when the service user may not see something, so the connector looks for what is missing:

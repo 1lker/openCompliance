@@ -493,32 +493,31 @@ impl Configured {
             }
         }
         listed.push((Provider::Fleet, Listed::Only(fleet_scopes)));
-        let mut personio_scopes = BTreeSet::new();
         let mut personio_decided = BTreeSet::new();
-        if let Some(config) = personio::routes::configured_for(&platforms.personio, workspace) {
-            personio_scopes.insert(config.scope_id().to_owned());
+        let personio =
+            token_account::configured_for(&platforms.personio, connection, workspace).await?;
+        if let Some(config) = &personio {
             for rule in personio::rules::RULES {
-                if personio::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                if personio::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
                 {
                     personio_decided.insert(rule.id);
                 }
             }
         }
-        listed.push((Provider::Personio, Listed::Only(personio_scopes)));
-        let mut hibob_scopes = BTreeSet::new();
+        listed.push(one_account(personio.as_deref()));
         let mut hibob_decided = BTreeSet::new();
-        if let Some(config) = hibob::routes::configured_for(&platforms.hibob, workspace) {
-            hibob_scopes.insert(config.scope_id().to_owned());
+        let hibob = token_account::configured_for(&platforms.hibob, connection, workspace).await?;
+        if let Some(config) = &hibob {
             for rule in hibob::rules::RULES {
-                if hibob::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                if hibob::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
                 {
                     hibob_decided.insert(rule.id);
                 }
             }
         }
-        listed.push((Provider::Hibob, Listed::Only(hibob_scopes)));
+        listed.push(one_account(hibob.as_deref()));
         let mut auth0_decided = BTreeSet::new();
         let auth0 = token_account::configured_for(&platforms.auth0, connection, workspace).await?;
         if let Some(config) = &auth0 {

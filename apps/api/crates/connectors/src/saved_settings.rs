@@ -74,6 +74,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Digitalocean,
     Provider::Doppler,
     Provider::Hetzner,
+    Provider::Hibob,
     Provider::Jumpcloud,
     Provider::Kandji,
     Provider::Knowbe4,
@@ -82,6 +83,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Notion,
     Provider::Onepassword,
     Provider::Openai,
+    Provider::Personio,
     Provider::Posthog,
     Provider::Render,
     Provider::Sentry,
@@ -345,12 +347,14 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Confluence
         | Provider::Doppler
         | Provider::Hetzner
+        | Provider::Hibob
         | Provider::Kandji
         | Provider::Knowbe4
         | Provider::Netlify
         | Provider::Notion
         | Provider::Onepassword
         | Provider::Openai
+        | Provider::Personio
         | Provider::Posthog
         | Provider::Sentry
         | Provider::Snowflake
@@ -1004,6 +1008,11 @@ const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
     (
         Provider::Pagerduty,
         "OPEN_COMPLIANCE_PAGERDUTY_REGION",
+        None,
+    ),
+    (
+        Provider::Personio,
+        "OPEN_COMPLIANCE_PERSONIO_CLIENT_ID",
         None,
     ),
     (

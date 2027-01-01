@@ -433,14 +433,9 @@ pub(super) async fn start_and_layer(
     let fleet_schedule = fleet
         .clone()
         .map(|config| tokio::spawn(fleet::schedule(state.pool.clone(), config)));
-    let personio = enabled_or_off("Personio", personio::Config::load(&state.access, oidc));
-    let personio_schedule = personio
-        .clone()
-        .map(|config| tokio::spawn(personio::schedule(state.pool.clone(), config)));
-    let hibob = enabled_or_off("HiBob", hibob::Config::load(&state.access, oidc));
-    let hibob_schedule = hibob
-        .clone()
-        .map(|config| tokio::spawn(hibob::schedule(state.pool.clone(), config)));
+    let (personio, personio_schedule) =
+        account_connector(state, oidc, "Personio", personio::Config::load);
+    let (hibob, hibob_schedule) = account_connector(state, oidc, "HiBob", hibob::Config::load);
     let (auth0, auth0_schedule) = account_connector(state, oidc, "Auth0", auth0::Config::load);
     let (tailscale, tailscale_schedule) =
         account_connector(state, oidc, "Tailscale", tailscale::Config::load);

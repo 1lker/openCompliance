@@ -270,13 +270,15 @@ async fn reply(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if method == Method::POST && uri.path().ends_with("/oauth/token") {
+    let post = method == Method::POST;
+    if post && (uri.path().ends_with("/oauth/token") || uri.path().ends_with("/auth/token")) {
         return match accounts.access_token(&headers, &body) {
             Some(token) => Json(json!({"access_token": token})).into_response(),
             None => StatusCode::UNAUTHORIZED.into_response(),
         };
     }
-    if method != Method::GET {
+    // A search reads, though its question is in the body.
+    if method != Method::GET && !(post && uri.path().ends_with("/search")) {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
     let Some(account) = accounts.opened_by(&headers).await else {

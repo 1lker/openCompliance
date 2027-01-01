@@ -7,11 +7,15 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use url::Url;
 use utoipa::ToSchema;
 
 use self::{
@@ -19,17 +23,18 @@ use self::{
     rules::{Inputs, Receipt, RosterParameters, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_PERSONIO_WORKSPACE";
@@ -42,12 +47,12 @@ pub const SETTINGS: [&str; 3] = [WORKSPACE, CLIENT_ID, CLIENT_SECRET_FILE];
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "personio_collected";
 
-/// The Personio connection settings of this installation. The client secret is read from its
-/// file when each run starts, so a rotated secret needs no restart; it never prints.
+/// The Personio account that one workspace reads. The client secret is read when each run starts, so a
+/// replaced one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     scope_id: String,
-    secret_file: PathBuf,
+    secret: TokenSource,
     personio: Personio,
 }
 
@@ -61,28 +66,68 @@ impl fmt::Debug for Config {
     }
 }
 
+/// The Personio connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Personio;
+
+    const PROVIDER: Provider = Provider::Personio;
+    const ACCOUNT: &'static str = CLIENT_ID;
+    const TOKEN: &'static str = CLIENT_SECRET_FILE;
+    const ORIGIN: &'static str = "https://api.personio.de/";
+
+    fn client(origin: Url) -> Option<Personio> {
+        Personio::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        valid_client_id(account.trim())
+    }
+
+    fn new(workspace: String, scope_id: String, secret: TokenSource, personio: Personio) -> Self {
+        Self {
+            workspace,
+            scope_id,
+            secret,
+            personio,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The API credential's client ID, which names the Personio account this connector reads.
+    fn target(&self) -> &str {
+        &self.scope_id
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.secret
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Read from the connected target without recording evidence or changing health.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
         let Some(token) = ClientSecret::new(value) else {
             return false;
         };
-        let listing = self.personio.list_people(&token, deadline()).await;
+        let listing = self
+            .personio
+            .list_people(&self.scope_id, &token, deadline())
+            .await;
         listing.error.is_none() && listing.employments_error.is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The API credential's client ID, which names the Personio account this connector reads.
-    pub fn scope_id(&self) -> &str {
-        &self.scope_id
-    }
-
-    /// Where the client secret is read from; the secret itself stays in memory only.
-    pub fn secret_file(&self) -> String {
-        self.secret_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Personio setting is present. Refuses to start
@@ -114,7 +159,7 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let client_id = read(CLIENT_ID)
+        let scope_id = read(CLIENT_ID)
             .map(|id| id.trim().to_owned())
             .filter(|id| valid_client_id(id))
             .ok_or_else(|| {
@@ -133,15 +178,11 @@ impl Config {
                     "must name the Personio API client secret file on the server",
                 )
             })?;
-        let scope_id = client_id.clone();
-        let personio = Personio::new(client_id)
-            .map_err(|_| io::Error::other("no HTTPS client for Personio"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            scope_id,
-            secret_file,
-            personio,
-        })))
+        let secret = TokenSource::File(secret_file);
+        let client = Self::production()?;
+        Ok(Some(Arc::new(Self::new(
+            workspace, scope_id, secret, client,
+        ))))
     }
 }
 
@@ -226,8 +267,8 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads Personio for one run without holding a transaction: loads the client secret through
-/// the active credential source, lists `GET /v2/persons`, and evaluates `personio.roster-complete@1`.
+/// Reads Personio for one run without holding a transaction: reads the client secret,
+/// lists `GET /v2/persons`, and evaluates `personio.roster-complete@1`.
 pub async fn observe(
     config: &Config,
     settings: &Settings,
@@ -243,13 +284,7 @@ pub async fn observe(
         employments_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Personio,
-        CLIENT_SECRET_FILE,
-        &config.secret_file,
-        ClientSecret::new,
-    )
-    .await;
+    let token = config.read_token(ClientSecret::new).await;
 
     let failure = match token {
         None => {
@@ -257,7 +292,10 @@ pub async fn observe(
             Some(Failure::SecretUnreadable)
         }
         Some(token) => {
-            let listing = config.personio.list_people(&token, deadline).await;
+            let listing = config
+                .personio
+                .list_people(&config.scope_id, &token, deadline)
+                .await;
             inputs.people = listing.people;
             inputs.people_error = listing.error;
             inputs.employments_error = listing.employments_error;

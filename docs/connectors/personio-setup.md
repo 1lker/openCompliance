@@ -17,6 +17,10 @@ The **Connect Personio** form asks for **Client ID** and **Client secret**.
 
 Connected looks like this: the **Personio** row on **Connectors** reads **Connected**, and the roster check shows a result. The roster then feeds the leaver checks of other connectors.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Personio account with its own API credential, and no other workspace can see or use them.
+
+When you remove the settings, turn the connector off or disconnect it, the people it listed no longer count in the tests about people. After you connect it again, those tests wait for the next read. The same holds when you enter another client ID, also one of the same account.
+
 ## Personio settings
 
 | Setting | Value |

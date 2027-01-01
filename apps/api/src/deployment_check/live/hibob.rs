@@ -4,6 +4,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     hibob::{Config, SETTINGS, client::ServiceToken},
@@ -95,7 +97,9 @@ pub(crate) async fn secret_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::HibobConnection;
-    if secret_readable(Path::new(&config.secret_file())).await {
+    if let Some(path) = config.token_file()
+        && secret_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the token from OPEN_COMPLIANCE_HIBOB_TOKEN_FILE.")
     } else {

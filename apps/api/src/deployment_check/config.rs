@@ -185,7 +185,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::personio::secret_readable(Path::new(&config.secret_file())).await {
+        if let Some(path) = config.token_file()
+            && live::personio::secret_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid
@@ -195,7 +197,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::hibob::secret_readable(Path::new(&config.secret_file())).await {
+        if let Some(path) = config.token_file()
+            && live::hibob::secret_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid

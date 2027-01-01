@@ -68,8 +68,8 @@ pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Connector>>>;
 pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
-pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
-pub(crate) type HibobConfig = Option<Extension<Arc<hibob::Config>>>;
+pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Connector>>>;
+pub(crate) type HibobConfig = Option<Extension<Arc<hibob::Connector>>>;
 pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Connector>>>;
 pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Connector>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
@@ -257,12 +257,12 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             personio: parts
                 .extensions
-                .get::<Arc<personio::Config>>()
+                .get::<Arc<personio::Connector>>()
                 .cloned()
                 .map(Extension),
             hibob: parts
                 .extensions
-                .get::<Arc<hibob::Config>>()
+                .get::<Arc<hibob::Connector>>()
                 .cloned()
                 .map(Extension),
             auth0: parts
@@ -933,22 +933,10 @@ pub(crate) async fn sources(
         "fleet_check_schedules",
     )
     .await?;
-    let (personio, personio_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Personio,
-        personio::routes::configured_for(&platforms.personio, workspace).is_some(),
-        "personio_check_schedules",
-    )
-    .await?;
-    let (hibob, hibob_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Hibob,
-        hibob::routes::configured_for(&platforms.hibob, workspace).is_some(),
-        "hibob_check_schedules",
-    )
-    .await?;
+    let (personio, personio_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.personio).await?;
+    let (hibob, hibob_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.hibob).await?;
     let (auth0, auth0_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.auth0).await?;
     let (tailscale, tailscale_interval_hours) =

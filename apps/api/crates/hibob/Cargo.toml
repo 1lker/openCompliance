@@ -18,7 +18,10 @@ serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+url.workspace = true
 utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
 
+[features]
+test-support = ["open-compliance-connectors/test-support"]

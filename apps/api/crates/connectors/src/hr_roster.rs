@@ -1499,13 +1499,16 @@ async fn read_hr(
                AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
                AND ci.disconnected_at IS NULL
                AND r.connection_generation = COALESCE(ci.connection_generation, 0)
+               AND NOT connector_source_gone(
+                   r.workspace_id, r.provider, r.as_of, statement_timestamp()
+               )
          ),
          active_uncollected AS (
              SELECT ci.provider, ci.updated_at AS as_of
              FROM connector_inventory ci
              WHERE ci.workspace_id = $1
                AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
-               AND ci.disconnected_at IS NULL
+               AND connector_stopped_at($1, ci.provider) IS NULL
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = ci.provider)
              UNION
              SELECT cfg.provider, statement_timestamp() AS as_of
@@ -1515,6 +1518,17 @@ async fn read_hr(
                AND NOT EXISTS (
                    SELECT 1 FROM connector_inventory ci
                    WHERE ci.workspace_id = $1 AND ci.provider = cfg.provider
+               )
+             UNION
+             SELECT own.provider, statement_timestamp() AS as_of
+             FROM connector_settings own
+             WHERE own.workspace_id = $1 AND own.sealed_value IS NOT NULL
+               AND own.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
+               AND connector_stopped_at($1, own.provider) IS NULL
+               AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = own.provider)
+               AND NOT EXISTS (
+                   SELECT 1 FROM connector_inventory ci
+                   WHERE ci.workspace_id = $1 AND ci.provider = own.provider
                )
          )
          SELECT er.provider, er.as_of, er.complete, er.roster
@@ -1561,10 +1575,9 @@ async fn read_hr(
 }
 
 /// The people of `workspace`: those of the identity provider an operator chose as the source
-/// ([`people_source`]), else the active HR people roster state, skipping any HR provider
-/// disconnected or fenced by an older `connection_generation` in `connector_inventory`. Returns
-/// [`Latest::None`]
-/// before any active HR connector has recorded a current-generation roster, and [`Latest::One`]
+/// ([`people_source`]), else the active HR people roster state, skipping any HR provider that is
+/// disconnected, turned off or without the settings it needs, and what was read before it was
+/// connected again. Returns [`Latest::None`] before any active HR connector has recorded a current-generation roster, and [`Latest::One`]
 /// containing either the single active HR source's roster or a composed multi-HR roster (failing
 /// closed whenever any active connected or configured HR provider has an incomplete roster or has
 /// not yet recorded its first roster).

@@ -4,6 +4,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     personio::{Config, SETTINGS, client::ClientSecret},
@@ -95,7 +97,9 @@ pub(crate) async fn secret_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::PersonioConnection;
-    if secret_readable(Path::new(&config.secret_file())).await {
+    if let Some(path) = config.token_file()
+        && secret_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the client secret from OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE.")
     } else {

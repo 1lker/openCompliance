@@ -27,10 +27,9 @@ use crate::{
     crowdstrike_falcon, datadog, deel, device_roster, digitalocean_connector, entra, errors, fleet,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    gitlab, google_cloud, google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector,
-    linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
-    pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snyk,
-    sophos_central, tenable_vm,
+    gitlab, google_cloud, google_routes, intune, jamf_pro, jira, jumpcloud_connector, linear,
+    microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector, pagerduty_connector,
+    qualys_vmdr, render_connector, rippling, sentinelone, snyk, sophos_central, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
@@ -506,32 +505,8 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = personio::routes::configured_for(&platforms.personio, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Personio,
-            resources: vec![config.scope_id().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.secret_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = hibob::routes::configured_for(&platforms.hibob, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Hibob,
-            resources: vec![config.scope_id().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.secret_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.personio, database, workspace).await?);
+    items.extend(account_read(&platforms.hibob, database, workspace).await?);
     items.extend(account_read(&platforms.auth0, database, workspace).await?);
     items.extend(account_read(&platforms.tailscale, database, workspace).await?);
     if let Some(config) = sentinelone::routes::configured_for(&platforms.sentinelone, workspace) {
@@ -710,12 +685,15 @@ async fn bootstraps(
            AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
            AND ci.disconnected_at IS NULL
            AND r.connection_generation = COALESCE(ci.connection_generation, 0)
+           AND NOT connector_source_gone(
+               r.workspace_id, r.provider, r.as_of, statement_timestamp()
+           )
          UNION
          SELECT ci.provider
          FROM connector_inventory ci
          WHERE ci.workspace_id = $1
            AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
-           AND ci.disconnected_at IS NULL
+           AND connector_stopped_at($1, ci.provider) IS NULL
          ORDER BY provider",
     )
     .bind(workspace)
@@ -887,24 +865,29 @@ async fn bootstraps(
     Ok(items)
 }
 
-fn is_hr_configured(
+async fn is_hr_configured(
+    connection: &mut PgConnection,
     provider: Provider,
     workspace: &str,
     rippling: &RipplingConfig,
     platforms: &PlatformConfigs,
-) -> bool {
-    match provider {
+) -> Result<bool, sqlx::Error> {
+    Ok(match provider {
         Provider::Rippling => rippling::routes::configured_for(rippling, workspace).is_some(),
         Provider::Bamboohr => {
             bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some()
         }
         Provider::Deel => deel::routes::configured_for(&platforms.deel, workspace).is_some(),
         Provider::Personio => {
-            personio::routes::configured_for(&platforms.personio, workspace).is_some()
+            token_account::configured_for(&platforms.personio, connection, workspace)
+                .await?
+                .is_some()
         }
-        Provider::Hibob => hibob::routes::configured_for(&platforms.hibob, workspace).is_some(),
+        Provider::Hibob => token_account::configured_for(&platforms.hibob, connection, workspace)
+            .await?
+            .is_some(),
         _ => false,
-    }
+    })
 }
 
 fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Connection> {
@@ -1681,15 +1664,22 @@ async fn set_connected(
     {
         return Err(errors::not_found());
     }
-    let unconfigured_hr =
-        matches!(
-            provider,
-            Provider::Rippling
-                | Provider::Bamboohr
-                | Provider::Deel
-                | Provider::Personio
-                | Provider::Hibob
-        ) && !is_hr_configured(provider, &member.workspace_id, &rippling, &platforms);
+    let unconfigured_hr = matches!(
+        provider,
+        Provider::Rippling
+            | Provider::Bamboohr
+            | Provider::Deel
+            | Provider::Personio
+            | Provider::Hibob
+    ) && !is_hr_configured(
+        &mut tx,
+        provider,
+        &member.workspace_id,
+        &rippling,
+        &platforms,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     if connected && unconfigured_hr {
         return Err(errors::not_found());
     }

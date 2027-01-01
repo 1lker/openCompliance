@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Shared installations: each workspace can also connect its own HiBob company and Personio account from Connectors.
+- Removing the saved settings of an HR system (BambooHR, Deel, HiBob, Personio or Rippling) or turning its connector
+  off now also takes the people it listed out of the tests about people, as Disconnect does. After it is connected
+  again, those tests wait for its next read.
 - A new audit that starts from an earlier one takes the edition of a custom framework that is in use now, not an edition
   that was replaced since, and the form says so. In the API, `carry-over` names it in `frameworkEditionInUse`.
 - The page of a replaced edition of a framework says which edition it is and links to the one in use

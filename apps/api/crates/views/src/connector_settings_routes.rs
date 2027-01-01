@@ -27,8 +27,9 @@ use crate::{
     anthropic, auth0, aws_connector, azure_devops, bitbucket, clerk, cloudflare, confluence,
     connector_contract::{Provider, schedule},
     connector_inventory, device_roster, digitalocean_connector, doppler, errors, gitlab, hetzner,
-    jumpcloud_connector, kandji, knowbe4, mongodb_atlas_connector, netlify, notion, onepassword,
-    openai, posthog, render_connector, sentry, snowflake, supabase, tailscale, terraform,
+    hibob, jumpcloud_connector, kandji, knowbe4, mongodb_atlas_connector, netlify, notion,
+    onepassword, openai, personio, posthog, render_connector, sentry, snowflake, supabase,
+    tailscale, terraform,
     test_catalog_routes::{GitlabConfig, JumpcloudConfig, PlatformConfigs},
     token_account::valid_setup,
     vercel,
@@ -596,9 +597,7 @@ pub async fn save(
     {
         return Err(errors::invalid());
     }
-    if !payload.replace
-        && connection.provider == Provider::Hibob
-        && !crate::hibob::valid_changes(&changes)
+    if !payload.replace && connection.provider == Provider::Hibob && !hibob::valid_changes(&changes)
     {
         return Err(errors::invalid());
     }
@@ -712,7 +711,9 @@ pub async fn save(
             Provider::Notion => Some(valid_setup::<notion::Config> as ValidSetup),
             Provider::Onepassword => Some(valid_setup::<onepassword::Config> as ValidSetup),
             Provider::Openai => Some(valid_setup::<openai::Config> as ValidSetup),
+            Provider::Personio => Some(valid_setup::<personio::Config> as ValidSetup),
             Provider::Hetzner => Some(hetzner::valid_setup as ValidSetup),
+            Provider::Hibob => Some(valid_setup::<hibob::Config> as ValidSetup),
             Provider::Posthog => Some(valid_setup::<posthog::Config> as ValidSetup),
             Provider::Sentry => Some(valid_setup::<sentry::Config> as ValidSetup),
             Provider::Snowflake => Some(valid_setup::<snowflake::Config> as ValidSetup),
