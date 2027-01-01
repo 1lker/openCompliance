@@ -3,6 +3,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     posthog::{Config, SETTINGS, client::AuthToken},
@@ -101,7 +103,9 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::PosthogConnection;
-    if token_readable(Path::new(&config.token_file())).await {
+    if let Some(path) = config.token_file()
+        && token_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the auth token from OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE.")
     } else {

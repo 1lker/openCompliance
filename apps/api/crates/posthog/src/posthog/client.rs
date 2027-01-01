@@ -55,6 +55,8 @@ impl AuthToken {
     }
 }
 
+/// The PostHog at one origin.
+#[derive(Clone)]
 pub struct Posthog {
     pub(super) origin: Url,
 }
@@ -132,6 +134,13 @@ impl Session {
 }
 
 impl Posthog {
+    /// The same for the PostHog at `host`, which `api_origin` made.
+    pub(super) fn at(mut self, host: &str) -> Self {
+        // It is a host name, so this never fails.
+        let _ = self.origin.set_host(Some(host));
+        self
+    }
+
     pub(super) async fn collect(
         &self,
         key: &AuthToken,
@@ -187,8 +196,7 @@ impl Posthog {
         let domains = if matches!(
             self.origin.host_str(),
             Some("us.posthog.com" | "eu.posthog.com")
-        ) || (cfg!(test) && self.origin.host_str() == Some("127.0.0.1"))
-        {
+        ) {
             api.list(&format!("{root}domains/"), false, None).await
         } else {
             Source::gap(SourceError::Unsupported)
@@ -256,16 +264,19 @@ impl Posthog {
     }
     async fn session(&self) -> Result<Session, SourceError> {
         let host = self.origin.host_str().ok_or(SourceError::InvalidResponse)?;
+        let timeout = Duration::from_secs(20);
+        // Plain HTTP is a local test fixture: no setting accepts it.
+        #[cfg(any(test, feature = "test-support"))]
+        if self.origin.scheme() == "http" {
+            use open_compliance_connectors::http_support::build_accounts_client;
+            return build_accounts_client(&self.origin, timeout)
+                .map(|client| Session { client })
+                .map_err(|_| SourceError::Unavailable);
+        }
         let builder = Client::builder()
             .redirect(Policy::none())
             .no_proxy()
-            .timeout(Duration::from_secs(20));
-        #[cfg(test)]
-        if host == "127.0.0.1" {
-            return Ok(Session {
-                client: builder.build().unwrap(),
-            });
-        }
+            .timeout(timeout);
         // Resolve once per collection and pin all connections to those addresses, including retries.
         let addresses: Vec<_> = tokio::net::lookup_host((host, self.origin.port().unwrap_or(443)))
             .await

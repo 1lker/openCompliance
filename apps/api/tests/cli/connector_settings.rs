@@ -29,6 +29,7 @@ use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
 use open_compliance_notion::notion;
 use open_compliance_onepassword::onepassword;
 use open_compliance_openai::openai;
+use open_compliance_posthog::posthog;
 use open_compliance_sentry::sentry;
 use open_compliance_snowflake::snowflake;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
@@ -1563,12 +1564,25 @@ async fn workspaces_connect_mongodb_atlas_with_their_own_service_account(pool: &
     assert_eq!(left, 0);
 }
 
+/// [`two_workspaces_read_with_their_own_token`] on the heap: made in the caller, the state of each
+/// call would take its own part of the test's stack.
+fn workspaces_read_with_their_own_token<'a, A: TokenAccount>(
+    pool: &'a sqlx::PgPool,
+    origin: &'a Url,
+    accounts: OwnAccounts,
+    second: Option<(&'static str, &'static str)>,
+) -> std::pin::Pin<Box<dyn Future<Output = ()> + 'a>> {
+    Box::pin(two_workspaces_read_with_their_own_token::<A>(
+        pool, origin, accounts, second,
+    ))
+}
+
 /// A connector that keeps no connection of its own: every run reads the account a workspace saved
 /// with the token it saved. Two workspaces each connect one, and neither can read, replace or stop
 /// the other's. `origin` is a synthetic provider and `accounts` those it adds. `second` is the
 /// setting of a token a workspace may leave out, with what the provider starts it with. Leaves no
 /// saved setting.
-async fn workspaces_read_with_their_own_token<A: TokenAccount>(
+async fn two_workspaces_read_with_their_own_token<A: TokenAccount>(
     pool: &sqlx::PgPool,
     origin: &Url,
     accounts: OwnAccounts,
@@ -1589,10 +1603,13 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     });
     let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
     // The account as the connector's page and its runs name it. KnowBe4 names the region it is served
-    // in, which two workspaces can share, and Sentry its address before the organization.
+    // in, which two workspaces can share, Sentry its address before the organization, and PostHog also
+    // the project after it.
     let read_as = |name: &str| match (provider, name) {
         ("knowbe4", "moved") => "https://eu.api.knowbe4.com".to_owned(),
         ("knowbe4", _) => "https://us.api.knowbe4.com".to_owned(),
+        ("posthog", "moved") => format!("us.posthog.com/{}/42", accounts.id(name)),
+        ("posthog", _) => format!("eu.posthog.com/{}/42", accounts.id(name)),
         ("sentry", "moved") => format!("sentry.io/{}", accounts.id(name)),
         ("sentry", _) => format!("us.sentry.io/{}", accounts.id(name)),
         _ => accounts.id(name),
@@ -1601,7 +1618,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     // and the account its host name.
     let [north_account, south_account, moved_account] = ["north", "south", "moved"].map(|name| {
         let id = match provider {
-            "sentry" => accounts.id(name),
+            "posthog" | "sentry" => accounts.id(name),
             _ => read_as(name),
         };
         if A::valid_account(&id) {
@@ -1623,7 +1640,11 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         let value = move |key: &str| {
             Some(match key {
                 // Another account is saved without the setting it can do without.
-                "OPEN_COMPLIANCE_SENTRY_URL" if name == "moved" => return None,
+                "OPEN_COMPLIANCE_POSTHOG_URL" | "OPEN_COMPLIANCE_SENTRY_URL" if name == "moved" => {
+                    return None;
+                }
+                "OPEN_COMPLIANCE_POSTHOG_URL" => "https://eu.posthog.com".to_owned(),
+                "OPEN_COMPLIANCE_POSTHOG_PROJECT" => posthog::test_support::PROJECT.to_owned(),
                 "OPEN_COMPLIANCE_SENTRY_URL" => "https://us.sentry.io".to_owned(),
                 "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL" => "https://api.1password.eu".to_owned(),
                 key if key.ends_with("_CLIENT_ID") => client_id(name),
@@ -1729,6 +1750,10 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     // outside the provider's own domain, and whichever account a token belongs to.
     let not_own = match provider {
         "auth0" => Some((account_setting, "auth.north.example")),
+        "posthog" => Some((
+            "OPEN_COMPLIANCE_POSTHOG_URL",
+            "https://posthog.north.example:8443",
+        )),
         "sentry" => Some(("OPEN_COMPLIANCE_SENTRY_URL", "https://sentry.north.example")),
         "tailscale" => Some((account_setting, "-")),
         _ => None,
@@ -2306,6 +2331,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::named("team-", "");
     let origin = serve(accounts.clone(), sentry::test_support::own_organization).await;
     workspaces_read_with_their_own_token::<sentry::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::uuids("phx_");
+    let origin = serve(accounts.clone(), posthog::test_support::own_organization).await;
+    workspaces_read_with_their_own_token::<posthog::Config>(pool, &origin, accounts, None).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

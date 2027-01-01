@@ -31,6 +31,8 @@ pub struct OwnAccounts {
     account: (&'static str, &'static str),
     /// How long its account IDs are, for one that writes them in capital letters and digits.
     length: Option<usize>,
+    /// Whether its account IDs are UUIDs.
+    uuid: bool,
     /// What the provider starts its tokens with.
     token: &'static str,
     keys: Option<SigningKeys>,
@@ -70,6 +72,7 @@ impl OwnAccounts {
         Self {
             account: (account, ""),
             length: None,
+            uuid: false,
             token,
             keys: None,
             inner: Arc::default(),
@@ -82,6 +85,7 @@ impl OwnAccounts {
         Self {
             account: ("", domain),
             length: None,
+            uuid: false,
             token,
             keys: None,
             inner: Arc::default(),
@@ -92,6 +96,14 @@ impl OwnAccounts {
     pub fn of_length(length: usize, token: &'static str) -> Self {
         Self {
             length: Some(length),
+            ..Self::named("", token)
+        }
+    }
+
+    /// None yet, for a provider whose account IDs are UUIDs.
+    pub fn uuids(token: &'static str) -> Self {
+        Self {
+            uuid: true,
             ..Self::named("", token)
         }
     }
@@ -108,6 +120,10 @@ impl OwnAccounts {
     pub fn id(&self, name: &str) -> String {
         if let Some(length) = self.length {
             return format!("{:0<length$}", name.to_ascii_uppercase());
+        }
+        if self.uuid {
+            let hex: String = name.bytes().map(|byte| format!("{byte:02x}")).collect();
+            return format!("{hex}-0000-4000-8000-000000000000", hex = &hex[..8]);
         }
         let (start, end) = self.account;
         format!("{start}{name}{end}")

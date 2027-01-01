@@ -82,7 +82,7 @@ pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Config>>>;
 pub(crate) type TerraformConfig = Option<Extension<Arc<terraform::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Connector>>>;
-pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
+pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Connector>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Connector>>>;
 pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Connector>>>;
 pub(crate) type ZendeskConfig = Option<Extension<Arc<zendesk::Config>>>;
@@ -327,7 +327,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             posthog: parts
                 .extensions
-                .get::<Arc<posthog::Config>>()
+                .get::<Arc<posthog::Connector>>()
                 .cloned()
                 .map(Extension),
             notion: parts
@@ -1003,14 +1003,8 @@ pub(crate) async fn sources(
     .await?;
     let (sentry, sentry_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.sentry).await?;
-    let (posthog, posthog_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Posthog,
-        posthog::routes::configured_for(&platforms.posthog, workspace).is_some(),
-        "posthog_check_schedules",
-    )
-    .await?;
+    let (posthog, posthog_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.posthog).await?;
     let (notion, notion_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.notion).await?;
     let (confluence, confluence_interval_hours) =
