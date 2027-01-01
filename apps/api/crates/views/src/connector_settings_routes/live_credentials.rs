@@ -386,7 +386,10 @@ pub(super) async fn verify(
             }};
         }
         let accepted = match provider {
-            Provider::Datadog => same_account!(datadog),
+            Provider::Datadog => {
+                let config = read_account!(datadog);
+                Box::pin(config.accepts_replacement(&proposed, account)).await
+            }
             Provider::TenableVm => same_account!(tenable_vm),
             Provider::QualysVmdr => same_account!(qualys_vmdr),
             Provider::Notion => {

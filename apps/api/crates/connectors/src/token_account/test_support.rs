@@ -184,6 +184,7 @@ impl OwnAccounts {
             (Some((key, password)), _) if password == "x" => key,
             (Some((_, token)), _) => token,
             (None, Some(value)) => value.to_str().ok()?.strip_prefix("Bearer ")?.to_owned(),
+            (None, None) if headers.contains_key("dd-api-key") => pair_of_datadog(headers)?,
             (None, None) => headers.get("x-api-key")?.to_str().ok()?.to_owned(),
         };
         let (account, gate) = {
@@ -212,6 +213,23 @@ pub fn client_id(name: &str) -> String {
 }
 
 const CLIENT: &str = "client-";
+
+/// The second secret that goes with `token`, at a provider that takes a pair.
+pub fn paired_with(token: &str) -> String {
+    format!("{PAIRED}{token}")
+}
+
+const PAIRED: &str = "paired-";
+
+/// The application key of a request to Datadog, if its API key belongs to the same pair. Datadog
+/// checks an API key by itself too, without the other.
+fn pair_of_datadog(headers: &HeaderMap) -> Option<String> {
+    let key = |name| headers.get(name)?.to_str().ok();
+    let token = key("dd-api-key")?.strip_prefix(PAIRED)?;
+    key("dd-application-key")
+        .is_none_or(|application| application == token)
+        .then(|| token.to_owned())
+}
 
 fn basic(headers: &HeaderMap) -> Option<(String, String)> {
     let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;

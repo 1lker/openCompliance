@@ -4,6 +4,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     connector_inventory::secret_reference,
@@ -103,22 +105,23 @@ pub(super) async fn probes(
     }
 }
 
+/// Whether the file at `path` is a readable regular file that `parse` takes the key of.
+async fn usable<T>(path: Option<&Path>, parse: impl FnOnce(&str) -> Option<T>) -> bool {
+    let Some(path) = path else {
+        return false;
+    };
+    let read = secret_reference::read_path(path).await;
+    read.is_ok_and(|value| parse(&value).is_some())
+}
+
 /// Checks that both the Datadog API key file and Application key file are readable regular files
 /// holding usable keys, without printing or logging their contents.
 pub(crate) async fn keys_check(config: &Config) -> KeyCheck {
-    let api_ok = secret_reference::read_path(Path::new(&config.api_key_file()))
-        .await
-        .ok()
-        .and_then(|value| ApiKey::new(&value))
-        .is_some();
+    let api_ok = usable(config.paired_file(), ApiKey::new).await;
     if !api_ok {
         return KeyCheck::ApiKeyUnreadable;
     }
-    let app_ok = secret_reference::read_path(Path::new(&config.app_key_file()))
-        .await
-        .ok()
-        .and_then(|value| AppKey::new(&value))
-        .is_some();
+    let app_ok = usable(config.token_file(), AppKey::new).await;
     if !app_ok {
         return KeyCheck::AppKeyUnreadable;
     }

@@ -56,6 +56,9 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     /// Every setting that can hold the token, for a provider that takes one of several kinds. A
     /// workspace saves one of them.
     const TOKENS: &'static [&'static str] = &[Self::TOKEN];
+    /// The setting of a second secret, for a provider whose token opens an account only together
+    /// with it. A workspace saves both or neither.
+    const PAIRED: Option<&'static str> = None;
     /// The other plain settings a run needs, such as the email address the token belongs to.
     const REST: &'static [&'static str] = &[];
     /// Those of [`Self::REST`] that a run does without. One that is not saved reads as empty.
@@ -110,6 +113,11 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
     }
 
     fn token(&self) -> &TokenSource;
+
+    /// The file [`Self::PAIRED`] is read from; none when the workspace saved it itself.
+    fn paired_file(&self) -> Option<&Path> {
+        None
+    }
 
     /// The account as the provider itself names it, for a connector whose [`Self::ACCOUNT`] does not
     /// tell two accounts apart: a replacement token is held to it. See [`account_identity`].
@@ -177,6 +185,34 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
                     // A save changes nothing until this ends, so the token is only sent to the
                     // account it was saved for.
                     self.still_set_up(&mut tx).await.ok()?.then_some(token)
+                }
+            }
+        }
+    }
+
+    /// The token and the secret of [`Self::PAIRED`] as they stand now, if both can be read. They
+    /// are read at once, so a save cannot mix the secrets of two accounts.
+    fn read_pair<T: Send>(
+        &self,
+        parse: impl FnOnce(&str, &str) -> Option<T> + Send,
+    ) -> impl Future<Output = Option<T>> + Send {
+        async move {
+            let paired = Self::PAIRED?;
+            let token = self.token_setting();
+            match self.token() {
+                TokenSource::File(path) => {
+                    let second = (paired, self.paired_file()?);
+                    saved_settings::secret_pair(Self::PROVIDER, (token, path), second, parse).await
+                }
+                TokenSource::Saved { pool, secrets } => {
+                    let mut tx = pool.begin().await.ok()?;
+                    let keys = [token, paired];
+                    let pair = secrets
+                        .read_pair(&mut *tx, self.workspace(), Self::PROVIDER, keys, parse)
+                        .await
+                        .ok()??;
+                    // As for a token alone: see `read_token`.
+                    self.still_set_up(&mut tx).await.ok()?.then_some(pair)
                 }
             }
         }
@@ -252,8 +288,8 @@ async fn own_account<A: TokenAccount>(
 }
 
 /// Whether a workspace can connect with its own settings once `changes` are saved over `fields`.
-/// No start of the server would report that the account cannot be one, that a token has none, or
-/// that two kinds of token are saved.
+/// No start of the server would report that the account cannot be one, that a token has none, that
+/// two kinds of token are saved, or only one secret of a pair.
 pub fn valid_setup<A: TokenAccount>(fields: &[Current], changes: &[(String, Change)]) -> bool {
     let set = |key| saved_settings::set_after(fields, changes, key);
     let changed = Candidate(changes);
@@ -263,6 +299,7 @@ pub fn valid_setup<A: TokenAccount>(fields: &[Current], changes: &[(String, Chan
             let value = changed.get(key);
             value.is_none_or(|value| A::valid_rest(key, value))
         })
+        && A::PAIRED.is_none_or(|key| set(key) == (tokens > 0))
         && (tokens == 0
             || (tokens == 1
                 && set(A::ACCOUNT)

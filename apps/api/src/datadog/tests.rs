@@ -7,13 +7,14 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::token_account::{claim_due, claim_now};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, RunError, claim_due, deadline,
+    Config, Connector, RunError, deadline,
     rules::{MIN_LOG_RETENTION_DAYS, RULE},
     run_scheduled,
     test_support::{
@@ -154,7 +155,7 @@ async fn permissions_cross_workspace_concurrency_disconnect_schedule_and_secret_
         app_key_file.clone(),
     );
 
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config.clone())));
     let unconfigured = app(&pool, None);
 
     let priya = sign_in(&pool, &deployment, &owner, "priya", Role::Operator).await;
@@ -418,7 +419,13 @@ async fn permissions_cross_workspace_concurrency_disconnect_schedule_and_secret_
     .execute(&pool)
     .await
     .unwrap();
-    let claim = claim_due(&pool, &owner).await.unwrap().unwrap();
+    // The schedule waits, and a run that was claimed anyway reads nothing.
+    let waiting = claim_due::<Config>(&pool, Some(&owner)).await.unwrap();
+    assert!(waiting.is_none());
+    let mut connection = pool.acquire().await.unwrap();
+    let claim = claim_now::<Config>(&mut connection, &owner).await;
+    drop(connection);
+    let claim = claim.unwrap().unwrap();
     let scheduled_outcome = run_scheduled(&pool, &config, &claim, deadline()).await;
     assert!(matches!(scheduled_outcome, Err(RunError::Disconnected)));
     assert_eq!(fake.validate_hits(), hits_before_disconnect);
@@ -508,7 +515,7 @@ async fn restored_install_pauses_datadog_runs_and_schedule_claims() {
             let (_dir, api_key_file, app_key_file) = key_files();
             let config =
                 Config::fixture(&workspace, fake.origin.clone(), api_key_file, app_key_file);
-            let deployment = app(&pool, None).layer(Extension(config));
+            let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
             let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
             sqlx::query(
@@ -541,7 +548,12 @@ async fn restored_install_pauses_datadog_runs_and_schedule_claims() {
             .await;
             assert_eq!(status, StatusCode::CONFLICT, "{err}");
             assert_eq!(err["error"], "collection_paused");
-            assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+            assert!(
+                claim_due::<Config>(&pool, Some(&workspace))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
             assert_eq!(fake.validate_hits(), 0);
         },
     )
@@ -562,7 +574,7 @@ async fn datadog_endpoint_status_truncated_and_single_detection_endpoint_failure
     let (_dir, api_key_file, app_key_file) = key_files();
     let config = Config::fixture(&workspace, fake.origin.clone(), api_key_file, app_key_file);
 
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
 

@@ -21,7 +21,10 @@ use tokio::net::TcpListener;
 use url::Url;
 
 use super::rules::{MIN_LOG_RETENTION_DAYS, PARAMETERS};
-use crate::test_settings::{Settings, Value as SettingValue};
+use crate::{
+    test_settings::{Settings, Value as SettingValue},
+    token_account::test_support::asks_host,
+};
 
 /// Clearly synthetic placeholder Datadog keys used only by tests.
 pub const API_KEY: &str = "datadog-fixture-api-key-9d4e2a1b";
@@ -355,6 +358,29 @@ impl FakeDatadog {
     pub fn secrets(&self) -> Vec<String> {
         self.inner.lock().unwrap().secrets.clone()
     }
+}
+
+/// What Datadog answers the keys of the organization with the ID `organization`, which has set
+/// nothing up yet. The one a test calls `moved` is served in the EU, any other in the US.
+pub fn own_organization(organization: &str, uri: &Uri, headers: &HeaderMap) -> Option<Value> {
+    let site = if organization.ends_with("moved") {
+        "datadoghq.eu"
+    } else {
+        "datadoghq.com"
+    };
+    if !asks_host(headers, &format!("api.{site}")) {
+        return None;
+    }
+    let named = json!({"org": {"data": {"type": "orgs", "id": organization}}});
+    Some(match uri.path() {
+        VALIDATE_PATH => json!({"valid": true}),
+        "/api/v2/current_user" => json!({"data": {"relationships": named}}),
+        INDEXES_PATH => json!({"indexes": []}),
+        ARCHIVES_PATH => json!({"data": []}),
+        "/api/v2/security_monitoring/rules" => security_rules_page(Vec::new(), Some(0), Some(0)),
+        "/api/v1/monitor" => json!([]),
+        _ => return None,
+    })
 }
 
 async fn handle(

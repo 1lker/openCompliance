@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, PROVIDER, RunTrigger,
+    Config, Connector, Failure, PROVIDER, RunTrigger,
     rules::{self, Assessment, Outcome, Parameters, Receipt, SourceError},
 };
 use crate::{
@@ -26,6 +26,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     errors, test_settings,
+    token_account::{self, configured_for},
 };
 
 /// What each read-only Datadog RBAC permission allows the connector to read (verified from
@@ -140,7 +141,8 @@ pub struct Run {
 #[schema(as = DatadogConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has a Datadog site connected in deployment settings.
+    /// Whether this workspace has a Datadog site connected: in the deployment settings or, on a server
+    /// that hosts several workspaces, with the site and keys it saved.
     configured: bool,
     /// The connected Datadog site parameter, such as `datadoghq.com` or `datadoghq.eu`.
     #[schema(required = true)]
@@ -164,15 +166,7 @@ pub struct Connection {
     latest_run: Option<Run>,
 }
 
-pub type DatadogConfig = Option<Extension<Arc<Config>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(datadog: &DatadogConfig, workspace: &str) -> Option<Arc<Config>> {
-    datadog
-        .as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+pub type DatadogConfig = Option<Extension<Arc<Connector>>>;
 
 /// The request body must name the signed-in member; naming any other workspace or member is
 /// refused.
@@ -383,7 +377,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&datadog, &member.workspace_id);
+    let config = configured_for(&datadog, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -416,10 +412,13 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&datadog, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&datadog, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
     connector_inventory::require_connected(&mut tx, &member.workspace_id, PROVIDER).await?;
-    let claim = super::claim_now(&mut tx, &member.workspace_id)
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::DatadogRunInProgress))?;
@@ -468,7 +467,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&datadog, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&datadog, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

@@ -19,13 +19,13 @@ use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUE
 use reqwest::{
     Client, Response, StatusCode,
     header::{self, HeaderMap, HeaderValue},
-    redirect::Policy,
 };
 use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
 
 use super::rules::{ArchiveState, LogArchive, LogIndex, Monitor, SecurityRule, SourceError};
+use crate::{http_support::build_accounts_client, token_account::TokenAccount};
 
 /// Official Datadog sites, site labels, and API origins verified from
 /// `https://docs.datadoghq.com/getting_started/site.md` (read 2026-12-08).
@@ -650,6 +650,7 @@ fn subsequent_page_error(error: SourceError) -> SourceError {
 }
 
 /// The Datadog REST API at one verified site origin.
+#[derive(Clone)]
 pub struct Datadog {
     client: Client,
     origin: Url,
@@ -674,13 +675,8 @@ impl super::Config {
     }
 
     pub(super) async fn active_credential(&self) -> Option<(ApiKey, AppKey)> {
-        open_compliance_connectors::saved_settings::secret_pair(
-            open_compliance_connectors::connector_contract::Provider::Datadog,
-            (super::API_KEY_FILE, &self.api_key_file),
-            (super::APP_KEY_FILE, &self.app_key_file),
-            |a, b| Some((ApiKey::new(a)?, AppKey::new(b)?)),
-        )
-        .await
+        self.read_pair(|app, api| Some((ApiKey::new(api)?, AppKey::new(app)?)))
+            .await
     }
 
     pub async fn accepts_replacement(
@@ -713,12 +709,7 @@ impl super::Config {
 
 impl Datadog {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+        let client = build_accounts_client(&origin, REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
@@ -727,6 +718,13 @@ impl Datadog {
             max_body_bytes: MAX_BODY_BYTES,
             max_pages: MAX_PAGES,
         })
+    }
+
+    /// The same client at the host of `site`, one of [`OFFICIAL_SITES`].
+    pub(super) fn at(mut self, site: &Url) -> Self {
+        // The site has a host name, so this never fails.
+        let _ = self.origin.set_host(site.host_str());
+        self
     }
 
     #[cfg(any(test, feature = "test-support"))]

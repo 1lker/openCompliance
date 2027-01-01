@@ -12,6 +12,10 @@ The **Connect Datadog** form requires **Site**, **API key** and **Application ke
 
 The **Datadog** row on **Connectors** shows **Connected** once connected. Check the result after the first run.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Datadog organization with its own two keys, and no other workspace can see or use them.
+
+When you replace the keys, save both together. Once Open Compliance has read the organization, it saves them only if they open the same one.
+
 ## Create a read-only service account and keys
 
 The person setting up Datadog needs **Service Account Write** to create the account and scope its key, **User Access Manage** to create a role and **API Keys Write** to create an API key. The Datadog Admin Role includes these permissions. Keep them off the connector's role.

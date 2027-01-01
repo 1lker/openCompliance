@@ -261,11 +261,13 @@ impl TestHarness {
                 ),
             ),
         ))
-        .layer(Extension(crate::datadog::Config::fixture(
-            &workspace,
-            synthetic_origin.clone(),
-            secret_path.clone(),
-            secret_path.clone(),
+        .layer(Extension(crate::datadog::Connector::of(
+            crate::datadog::Config::fixture(
+                &workspace,
+                synthetic_origin.clone(),
+                secret_path.clone(),
+                secret_path.clone(),
+            ),
         )))
         .layer(Extension(crate::knowbe4::Connector::of(
             crate::knowbe4::Config::fixture(
